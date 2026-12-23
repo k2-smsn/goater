@@ -192,7 +192,7 @@ export class Soundscape {
     this.play(name, level * fade, clamp((x - this.earX) / 13, -0.92, 0.92), dull, rate, echo * (0.4 + away / reach));
   }
 
-  // Plays the call of a goat, which carries much further than other sounds and gives a direction.
+  // Plays the call of a goat, which stays clear over a longer way than other sounds and gives a direction.
   private call(name: CallName, x: number, z: number, amount: number, echo: number, rate = 1): void {
     const away = distance(x, z, this.earX, this.earZ);
     const turn = angleDelta(this.earHeading, headingOf(x - this.earX, z - this.earZ));
@@ -247,10 +247,6 @@ export class Soundscape {
         return this.call('bleat', x, z, amount, 0.4);
       case 'goatStep':
         return this.playAt(event.terrain === MUD ? 'mud' : 'hoof', x, z, 0.15 + amount * 0.55, 20);
-      case 'wake':
-        return this.call('bleat', x, z, 1, 0.2, 1.12);
-      case 'join':
-        return this.call('bleat', x, z, 0.9, 0.2, 0.9);
       case 'bolt':
         return this.call('fright', x, z, 1, 0.4);
       case 'monsterStep':
@@ -265,6 +261,8 @@ export class Soundscape {
         return this.playHere('caught', 1);
       case 'won':
         return this.playHere('chime', 0.8);
+      case 'wake':
+      case 'join':
       case 'freeze':
       case 'goatHome':
         return;

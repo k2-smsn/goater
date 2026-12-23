@@ -4,7 +4,7 @@
 
 import { CONFIG } from '../config.ts';
 import { MUD } from './field.ts';
-import { angleDelta, clamp, DEG, distance, headingOf, lerp, smoothstep, turnTowards } from './maths.ts';
+import { angleDelta, clamp, DEG, distance, headingOf, lerp, turnTowards } from './maths.ts';
 import type { Simulation } from './simulation.ts';
 import { HOOF } from './tracks.ts';
 
@@ -23,6 +23,7 @@ export interface Goat {
   sinceStep: number;
   lit: boolean;
   home: boolean;
+  bleatsLeft: number;
   bleatIn: number;
 }
 
@@ -77,7 +78,7 @@ export class Herd {
     if (this.awake) this.walk(sim, dt);
     else this.waiting = this.leading = false;
     this.state = this.currentState();
-    for (const goat of this.goats) this.makeSounds(sim, goat, dt);
+    for (const goat of this.goats) this.call(sim, goat, dt);
     if (this.goats.every((goat) => goat.home)) this.state = 'home';
   }
 
@@ -267,21 +268,16 @@ export class Herd {
     return best;
   }
 
-  // SOUNDS THAT HELP TO FIND A GOAT
+  // CALLING
+  // A goat is quiet, as in real life. It only calls when the shepherd is near, which tells where to look.
 
-  private makeSounds(sim: Simulation, goat: Goat, dt: number): void {
-    if (goat.home) return;
-    goat.bleatIn -= dt * this.callRate(sim);
-    if (goat.bleatIn <= 0) {
-      goat.bleatIn = sim.rng.range(CONFIG.goat.bleatEveryMin, CONFIG.goat.bleatEveryMax);
-      sim.emit('bleat', goat.x, goat.z, this.awake ? 0.85 : 0.7);
-    }
-  }
-
-  // A frozen goat gets restless when nobody finds it, and calls more and more often.
-  private callRate(sim: Simulation): number {
-    const g = CONFIG.goat;
-    return this.awake ? 1 : lerp(1, g.restlessRate, smoothstep(g.restlessAfter, g.restlessFull, sim.searchTime));
+  private call(sim: Simulation, goat: Goat, dt: number): void {
+    goat.bleatIn -= dt;
+    if (goat.home || goat.bleatsLeft <= 0 || goat.bleatIn > 0) return;
+    if (distance(goat.x, goat.z, sim.player.x, sim.player.z) >= CONFIG.goat.bleatRadius) return;
+    goat.bleatsLeft--;
+    goat.bleatIn = CONFIG.goat.bleatCooldown;
+    sim.emit('bleat', goat.x, goat.z, this.awake ? 0.85 : 0.7);
   }
 }
 
@@ -300,7 +296,8 @@ export function createGoat(id: number, x: number, z: number, sim: Simulation): G
     sinceStep: 0,
     lit: false,
     home: false,
-    bleatIn: sim.rng.range(CONFIG.goat.firstBleatMin, CONFIG.goat.firstBleatMax),
+    bleatsLeft: CONFIG.goat.bleatsPerNight,
+    bleatIn: 0,
   };
 }
 

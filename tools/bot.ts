@@ -140,8 +140,8 @@ export class Bot {
     const target = pickHerd(view, herds);
     const goat = target.goats.find((g) => !g.home)!;
     const away = distance(view.player.x, view.player.z, goat.x, goat.z);
-    // A call from further away gives a person only a rough direction, so the bot does not use it.
-    const known = target.awake || away < CONFIG.goat.earshot * 0.5;
+    // A frozen goat only calls when the shepherd is this close.
+    const known = target.awake || away < CONFIG.goat.bleatRadius;
     if (target.awake) this.lastGoat = { x: goat.x, z: goat.z };
     if (!known && this.lastGoat !== null) this.goBack(view, input, this.lastGoat);
     else if (!known) this.search(view, input);
@@ -168,7 +168,8 @@ export class Bot {
     return true;
   }
 
-  // Walks a rough zigzag over the far part of the field, as a player without any clue would.
+  // Walks a rough zigzag over the far part of the field and then looks beside the base, as a player without any clue
+  // would.
   private search(view: BotView, input: Input): void {
     this.goal = 'search';
     if (this.sweep.length === 0) this.sweep = sweepPoints(view.field.size);
@@ -231,6 +232,8 @@ function sweepPoints(size: number): { x: number; z: number }[] {
     points.push({ x: left ? size * 0.18 : size * 0.82, z }, { x: left ? size * 0.82 : size * 0.18, z });
     left = !left;
   }
+  const z = size * 0.2;
+  points.push({ x: left ? size * 0.18 : size * 0.82, z }, { x: left ? size * 0.82 : size * 0.18, z });
   return points;
 }
 

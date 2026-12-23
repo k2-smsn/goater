@@ -89,17 +89,12 @@ export const CONFIG = {
     ignoreSeconds: 20,
     whistleRadius: 14,
     followGap: 2.2,
-    bleatEveryMin: 6,
-    bleatEveryMax: 12,
-    // The first call of a night comes soon, so the player knows which way to go.
-    firstBleatMin: 3,
-    firstBleatMax: 6,
-    // When no goat has been lit for a while, frozen goats slowly start to call this many times as often.
-    restlessAfter: 45,
-    restlessFull: 120,
-    restlessRate: 2.5,
+    // A goat bleats when the player comes this close, a few times each night, with a pause in seconds after each one.
+    bleatRadius: 30,
+    bleatsPerNight: 2,
+    bleatCooldown: 25,
     // How far a bleat carries to the player. It gives a direction.
-    earshot: 75,
+    earshot: 45,
   },
 
   monster: {
@@ -203,7 +198,7 @@ export const CONFIG = {
     growth: 5,
     maxSize: 135,
     maxGoats: 3,
-    // On the first night the goat starts between these distances from the base, so its calls are heard right away.
+    // On the first night the goat starts between these distances from the base, so it is not far to walk.
     // Any closer, and it would be home before the monster stops keeping its distance.
     firstGoatNear: 40,
     firstGoatFar: 50,

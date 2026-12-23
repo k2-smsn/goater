@@ -28,7 +28,7 @@ export function toStandard(data: Float32Array<ArrayBuffer>): Float32Array<ArrayB
 
 // CALLS
 // A call loses half of its loudness over the near distance, and less and less after that. So a bleat still gives a
-// direction from far away. Near its reach it fades to nothing.
+// direction when the goat is too far away to be seen. Near its reach it fades to nothing.
 
 interface Call {
   level: number;
