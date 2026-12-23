@@ -51,6 +51,8 @@ export function createGround(size: number, terrainMap: THREE.Texture, shared: Sh
         vec3 albedo = mix(soil * (0.75 + 0.5 * fine.a), wet, mud);
 
         Sight s = sightAt(vPlace, 0.0);
+        // Tall grass keeps the light away from the ground it grows on.
+        land.b *= 1.0 - 0.6 * land.r;
         vec3 normal = vec3(0.0, 1.0, 0.0);
         if (mud < 0.02) {
           gl_FragColor = finish(nightShade(albedo, normal, vPlace, land.b, s, vAir));

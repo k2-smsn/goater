@@ -15,6 +15,9 @@ const CHUNK = 8;
 const DETAIL_RADIUS = 12.5;
 const DETAIL_CHUNK = DETAIL_RADIUS + CHUNK * 0.71;
 const FAR_SHARE = 0.55;
+// The share of the light that reaches the roots. Tall grass keeps most of it out, and the ground below it gets as little.
+const AT_ROOTS_TALL = 0.3;
+const AT_ROOTS_SHORT = 0.9;
 const POOL = 64;
 
 export interface GrassQuality {
@@ -183,7 +186,7 @@ function createGrassMaterial(kind: Kind, uniforms: Record<string, THREE.IUniform
   return new THREE.ShaderMaterial({
     uniforms,
     side: THREE.DoubleSide,
-    defines: kind === 'tall' ? { TALL_GRASS: 1 } : {},
+    defines: kind === 'tall' ? { TALL_GRASS: 1, ROOTS: AT_ROOTS_TALL } : { ROOTS: AT_ROOTS_SHORT },
     vertexShader: `
       ${NIGHT_GLSL}
       attribute vec4 blade;
@@ -260,7 +263,10 @@ function createGrassMaterial(kind: Kind, uniforms: Record<string, THREE.IUniform
         vec3 normal = normalize(vec3(way.x * sin(bend) + across.y * 0.35, 0.75, way.y * sin(bend) - across.x * 0.35));
         // Mist over grass that is out of sight would hardly show, so it is left out there.
         float mist = s.vision > 0.0 ? mistAt(place) : 0.0;
-        vColor = nightShade(albedo, normal, place, land.b, s, vec2(cloudAt(root), mist));
+        // Blades stand in the shade of each other, so all light gets weaker on the way down to the roots.
+        float deep = mix(1.0, mix(ROOTS, 1.0, smoothstep(0.0, 0.85, t)), grown);
+        s.beam *= mix(1.0, deep, 0.7);
+        vColor = nightShade(albedo * mix(1.0, deep, 0.5), normal, place, land.b * deep, s, vec2(cloudAt(root), mist));
         gl_Position = projectionMatrix * viewMatrix * vec4(place, 1.0);
       }`,
     fragmentShader: `
