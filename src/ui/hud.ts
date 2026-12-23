@@ -102,6 +102,7 @@ export class Hud {
   // CAPTIONS
 
   react(event: GameEvent, sim: Simulation, camera: CameraRig): void {
+    if (event.kind === 'caught') this.clear();
     const kind = CAPTIONS[event.kind];
     if (!this.showCaptions || kind === undefined) return;
     const dx = event.x - sim.player.x;

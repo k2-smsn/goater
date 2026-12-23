@@ -22,6 +22,7 @@ import { createGround } from './ground.ts';
 import { Lens, warningLevel } from './lens.ts';
 import { LightBars } from './lightBars.ts';
 import type { SharedUniforms } from './materials.ts';
+import { Mauling } from './mauling.ts';
 import { MonsterModel } from './monsterModel.ts';
 import { createNightUniforms, feetLight } from './nightShader.ts';
 import { Scenery } from './scenery.ts';
@@ -39,6 +40,7 @@ const LAMP_AHEAD = 0.3;
 const ROOF_OPENS_WITHIN = 10;
 // How large the dark ground under each body is, and how tall the body is, in metres.
 const SHEPHERD_SHADOW = { halfWidth: 0.46, halfLength: 0.44, height: 1.75 };
+const LYING_SHADOW = { halfWidth: 0.42, halfLength: 1, height: 0.35 };
 const GOAT_SHADOW = { halfWidth: 0.5, halfLength: 0.9, height: 1.2 };
 const MONSTER_SHADOW = { halfWidth: 0.65, halfLength: 0.95, height: 1 };
 
@@ -77,6 +79,8 @@ export class View {
   private time = 0;
   private lightMix = 0;
   private crouchMix = 0;
+  // Only exists after the monster has caught the shepherd.
+  private mauling: Mauling | null = null;
 
   constructor(canvas: HTMLCanvasElement, quality: Quality) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias, powerPreference: 'high-performance', stencil: false });
@@ -118,6 +122,9 @@ export class View {
     // The light comes from just before the lantern, so its front is lit as well.
     const [lampX, lampY, lampZ] = lampPlace(sim.layout.base);
     this.shared.night.uLamp.value.set(lampX, lampY, lampZ + LAMP_AHEAD, 1);
+    this.mauling = null;
+    this.shepherd.standUp();
+    this.cameraRig.close = 0;
     this.cameraRig.keepInside(sim.field.size);
     this.cameraRig.jumpTo(sim.player.x, sim.player.z);
     this.lightMix = 0;
@@ -171,11 +178,14 @@ export class View {
     const z = lerp(player.prevZ, player.z, alpha);
     const facing = player.prevFacing + angleDelta(player.prevFacing, player.facing) * alpha;
     this.standOnFloor(sim, this.shepherd.rig, x, z, dt);
-    this.shepherd.pose(player, x, z, facing, sim.isTall(x, z) ? 1 : 0, this.time, dt);
+    if (sim.status === 'caught') this.maul(sim, x, z, dt);
+    else this.shepherd.pose(player, x, z, facing, sim.isTall(x, z) ? 1 : 0, this.time, dt);
     this.updateSight(sim, x, z, facing, dt);
     this.glows.begin();
     this.shadows.begin();
-    this.shadows.add(sim.layout.base, x, z, facing, this.shepherd.rig.lift, SHEPHERD_SHADOW, 1, this.moonAt(this.shepherd.rig));
+    const lies = this.mauling !== null && this.mauling.fallen > 0.6;
+    const heading = lies ? this.shepherd.rig.root.rotation.y : facing;
+    this.shadows.add(sim.layout.base, x, z, heading, this.shepherd.rig.lift, lies ? LYING_SHADOW : SHEPHERD_SHADOW, 1, this.moonAt(this.shepherd.rig));
     this.trail.follow(x, z);
     if (player.speed > 0.2 || player.crouching) this.trail.push(x, z, player.crouching ? 0.75 : 0.62, 1);
     this.drawMonster(sim, alpha, dt);
@@ -221,6 +231,18 @@ export class View {
     return () => target.traverse((object) => object.layers.set(0));
   }
 
+  // THE MAULING
+
+  private maul(sim: Simulation, x: number, z: number, dt: number): void {
+    this.mauling ??= new Mauling({ x, z }, sim.monster, (atX, atZ) => sim.field.isBlocked(atX, atZ, 0.2));
+    const { mauling } = this;
+    mauling.update(dt);
+    this.shepherd.fall(mauling, x, z, this.time);
+    this.trail.push(x, z, 2.6 * Math.min(1, 0.4 + mauling.fallen), 1);
+    if (mauling.hits()) this.cameraRig.bump(0.75);
+    this.cameraRig.close = mauling.close;
+  }
+
   // WHAT CAN BE SEEN
 
   private updateSight(sim: Simulation, x: number, z: number, facing: number, dt: number): void {
@@ -229,24 +251,31 @@ export class View {
     const night = this.shared.night;
     this.lightMix = approach(this.lightMix, player.lightOn ? 1 : 0, dt / CONFIG.light.switchTime);
     this.crouchMix = approach(this.crouchMix, player.crouching ? 1 : 0, dt * 4);
-    const range = lerp(v.darkRange, v.lightRange, this.lightMix) * lerp(1, v.crouchFactor, this.crouchMix * (1 - this.lightMix));
+    const sees = lerp(v.darkRange, v.lightRange, this.lightMix) * lerp(1, v.crouchFactor, this.crouchMix * (1 - this.lightMix));
+    // On the ground, the shepherd only sees far where the fallen flashlight still shines.
+    const range = this.mauling === null ? sees : lerp(0.1, sees, this.mauling.light);
     const half = lerp(v.darkHalfAngle, v.lightHalfAngle, this.lightMix) * DEG;
     night.uTime.value = this.time;
     night.uGust.value = gustAt(this.time);
-    night.uEye.value.set(x, z);
-    night.uAim.value.set(Math.sin(facing), Math.cos(facing));
     this.shepherd.lens(night.uHand.value);
+    // A flashlight that has fallen out of the hand shows the field from where it lies.
+    const dropped = this.mauling !== null && player.lightOn ? this.mauling.torch.free : 0;
+    const eyeX = lerp(x, night.uHand.value.x, dropped);
+    const eyeZ = lerp(z, night.uHand.value.z, dropped);
+    const aim = dropped > 0 ? facing + angleDelta(facing, this.shepherd.aim()) * Math.min(1, dropped * 3) : facing;
+    night.uEye.value.set(eyeX, eyeZ);
+    night.uAim.value.set(Math.sin(aim), Math.cos(aim));
     night.uGlare.value = this.lightMix;
     night.uFeet.value = feetLight(Math.hypot(x - sim.layout.base.lantern.x, z - sim.layout.base.lantern.z));
     night.uCone.value.set(Math.cos(half * 0.72), Math.cos(half), range, v.nearRadius);
     const beamHalf = CONFIG.light.halfAngle * DEG;
-    night.uBeam.value.set(Math.cos(beamHalf * 0.8), Math.cos(beamHalf * 1.12), CONFIG.light.range, this.beamPower(sim));
+    night.uBeam.value.set(Math.cos(beamHalf * 0.8), Math.cos(beamHalf * 1.12), CONFIG.light.range, this.beamPower(sim) * (this.mauling?.light ?? 1));
     night.uReveal.value = this.reveal ? 1 : 0;
     night.uLamp.value.w = 1 + Math.sin(this.time * 9.1) * 0.03 + Math.sin(this.time * 23.7) * 0.025;
     this.shared.uFrameSeed.value = (this.time * 13.7) % 1;
     // Close to the shepherd, the cone of the flashlight is drawn a good deal to the side of where it is measured. So with
     // the light on, the sight map has to know as many directions as with the light off.
-    this.sight.update(sim.field, x, z, facing, v.darkHalfAngle * DEG * 1.25, Math.max(range, CONFIG.light.range));
+    this.sight.update(sim.field, eyeX, eyeZ, aim, v.darkHalfAngle * DEG * 1.25, Math.max(range, CONFIG.light.range));
   }
 
   // A tired battery dims the beam first and makes it flicker near the end.
@@ -286,7 +315,9 @@ export class View {
 
   private addLampGlows(): void {
     const hand = this.shared.night.uHand.value;
-    this.glows.add(hand.x, hand.y, hand.z, 0.75, 1, 0.86, 0.6, this.shared.night.uBeam.value.w * 0.9);
+    // On the ground the halo has to be small, or the ground cuts through it.
+    const size = this.mauling === null ? 0.75 : lerp(0.75, 0.22, this.mauling.torch.free);
+    this.glows.add(hand.x, hand.y, hand.z, size, 1, 0.86, 0.6, this.shared.night.uBeam.value.w * 0.9);
     const lamp = this.shared.night.uLamp.value;
     this.glows.add(lamp.x, lamp.y, lamp.z - LAMP_AHEAD, 2.4, 1, 0.55, 0.2, lamp.w * 0.5);
   }
@@ -319,7 +350,7 @@ export class View {
     uThreat.value.set(toMonsterX / Math.max(away, 0.01), -toMonsterZ / Math.max(away, 0.01), approach(uThreat.value.z, warning, dt * 1.4));
     uDread.value = approach(uDread.value, sim.status === 'playing' ? monsterDread(sim, away) : 0, dt * 0.9);
     uHidden.value = approach(uHidden.value, sim.player.hidden ? 1 : 0, dt * 2.5);
-    uCaught.value = approach(uCaught.value, sim.status === 'caught' ? 0.93 : 0, dt * (sim.status === 'caught' ? 1.6 : 9));
+    uCaught.value = this.mauling === null ? approach(uCaught.value, 0, dt * 9) : this.mauling.dark * 0.95;
     uPulse.value = Math.sin(this.time * 6.5) ** 2;
     this.shared.night.uDread.value = uDread.value;
     if (uDread.value > 0.55 && sim.monster.state === 'chase') this.cameraRig.bump(uDread.value * 0.35);
@@ -359,22 +390,24 @@ export class View {
 
   private drawMonster(sim: Simulation, alpha: number, dt: number): void {
     const { monster } = sim;
-    const x = lerp(monster.prevX, monster.x, alpha);
-    const z = lerp(monster.prevZ, monster.z, alpha);
-    const heading = monster.prevHeading + angleDelta(monster.prevHeading, monster.heading) * alpha;
+    const { mauling } = this;
+    const x = mauling?.monster.x ?? lerp(monster.prevX, monster.x, alpha);
+    const z = mauling?.monster.z ?? lerp(monster.prevZ, monster.z, alpha);
+    const heading = mauling?.heading ?? monster.prevHeading + angleDelta(monster.prevHeading, monster.heading) * alpha;
     const risen = this.monster.rise > 0.55;
     const flat = !risen && monster.state !== 'mimic';
-    const seen = this.visibility(sim, x, z, risen ? 99 : CONFIG.vision.animalGrassDepth * 0.5, flat);
+    const seen = mauling !== null ? 1 : this.visibility(sim, x, z, risen ? 99 : CONFIG.vision.animalGrassDepth * 0.5, flat);
     this.monsterFade = approach(this.monsterFade, seen, dt * 7);
     if (monster.state === 'mimic' && monster.lit) this.mimicBar = approach(this.mimicBar, 1, dt * 5);
     else this.mimicBar = approach(this.mimicBar, 0, dt * 3);
     this.monster.rig.mesh.visible = this.monsterFade > 0.02;
     this.monster.rig.uniforms.uFade.value = this.monsterFade;
-    this.monster.pose(monster, x, z, heading, alpha, this.time, dt, sim.player);
+    this.monster.pose(monster, x, z, heading, alpha, this.time, dt, sim.player, mauling && { lift: mauling.monster.y, strikes: mauling.strikes });
     this.shadows.add(sim.layout.base, x, z, heading, 0, MONSTER_SHADOW, this.monsterFade, this.moonAt(this.monster.rig));
     this.trail.push(x, z, 0.75, 0.95);
     this.showRoar(sim, x, z, heading, dt);
-    if (this.monsterFade > 0.4) this.sight.addShadow(x, z, sim.player.x, sim.player.z, 0.4);
+    const eye = this.shared.night.uEye.value;
+    if (this.monsterFade > 0.4) this.sight.addShadow(x, z, eye.x, eye.y, 0.4);
   }
 
   // The roar shows in the air, bends the grass around the monster, and shakes the picture when it is close.

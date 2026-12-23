@@ -282,8 +282,8 @@ const TURN_HUNT = [0, 0.13, 0.5, 0.62] as const;
 
 // What the monster does in the picture after it has caught the shepherd, which the rules know nothing about.
 export interface Attack {
-  // Seconds since the catch.
-  time: number;
+  // How high it is above the ground while it leaps.
+  lift: number;
   // How far each hand has come down in its strike, from 0 for raised to 1 for down.
   strikes: readonly [number, number];
 }
@@ -337,7 +337,7 @@ export class MonsterModel {
 
     const aware = attack !== null || chasing || monster.warns || (this.sinceRoar < 2.2 && monster.state !== 'mimic');
     const towards = clamp(angleDelta(heading, headingOf(player.x - x, player.z - z)), -1.15, 1.15);
-    this.look = lerp(this.look, aware ? towards : 0, 1 - Math.exp(-dt * 7));
+    this.look = lerp(this.look, aware && attack === null ? towards : 0, 1 - Math.exp(-dt * 7));
 
     this.crawl(monster, time);
     this.stand(other, time);
@@ -348,7 +348,7 @@ export class MonsterModel {
       this.strike(other, attack, time);
       mix(now, other, this.attacking);
     }
-    rig.root.position.set(x, 0, z);
+    rig.root.position.set(x, attack?.lift ?? 0, z);
     rig.root.rotation.y = heading;
     this.apply(rear);
     rig.sync();

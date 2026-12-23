@@ -7,6 +7,7 @@ import type { Player } from '../sim/player.ts';
 import { clamp, lerp, smoothstep } from '../sim/maths.ts';
 import { Rng } from '../sim/rng.ts';
 import type { SharedUniforms } from './materials.ts';
+import type { Loose, Mauling } from './mauling.ts';
 import { Rig, type BoneSpec } from './rig.ts';
 import { ball, box, limb, merge, skin, type Rgb, type Ring } from './shapes.ts';
 
@@ -270,6 +271,14 @@ export class ShepherdModel {
   private readonly target = new THREE.Vector3();
   private readonly pole = new THREE.Vector3();
   private readonly swung = [new THREE.Quaternion(), new THREE.Quaternion()] as const;
+  // How the shepherd stood when the monster caught them, which the fall starts from.
+  private stood: { hips: THREE.Vector3; facing: number; turns: THREE.Quaternion[] } | null = null;
+  private readonly placed = new THREE.Matrix4();
+  private readonly free = new THREE.Matrix4();
+  private readonly spot = new THREE.Vector3();
+  private readonly turn = new THREE.Quaternion();
+  private readonly size = new THREE.Vector3();
+  private readonly angles = new THREE.Euler(0, 0, 0, 'YXZ');
 
   constructor(shared: SharedUniforms) {
     this.rig = new Rig(BONES, createGeometry(), shared);
@@ -373,6 +382,75 @@ export class ShepherdModel {
     this.rig.reach(ARM_L, FORE_L, this.target.set(x, y, z), this.pole.set(outX, outY, outZ), FOREARM);
     upper.quaternion.slerpQuaternions(this.swung[0], upper.quaternion.clone(), share);
     lower.quaternion.slerpQuaternions(this.swung[1], lower.quaternion.clone(), share);
+  }
+
+  // THE FALL
+  // The shepherd lands on their back with the head away from the monster, kicks, and then lies still.
+  fall(mauling: Mauling, x: number, z: number, time: number): void {
+    const { rig } = this;
+    const hips = rig.bone(HIPS);
+    this.stood ??= { hips: hips.position.clone(), facing: rig.root.rotation.y, turns: rig.bones.map((bone) => bone.quaternion.clone()) };
+    const { stood } = this;
+    const { fallen, struggle, strikes } = mauling;
+    const [left, right] = strikes;
+    const still = 1 - struggle;
+    const fight = (speed: number, shift: number) => Math.sin(time * speed + shift) * struggle;
+    rig.turn(HIPS, -1.52, 0, fight(9, 0) * 0.1);
+    rig.turn(CHEST, 0.1 + struggle * 0.22 - Math.max(left, right) * 0.16, (left - right) * 0.22 * (0.4 + struggle * 0.6), 0);
+    rig.turn(HEAD, 0.1 + struggle * 0.3, fight(7.3, 1) * 0.5 + still * 0.65, 0);
+    // The arms are held up against the monster, and drop to the sides at the end.
+    rig.turn(ARM_L, lerp(0.02, -1.45, struggle) + fight(11, 0) * 0.35, 0, lerp(1.15, 0.12, struggle));
+    rig.turn(FORE_L, lerp(-0.35, -0.8, struggle) + fight(13, 2) * 0.3, 0, 0);
+    rig.turn(ARM_R, lerp(0.02, -1.35, struggle) + fight(10, 2) * 0.35, 0, lerp(-0.75, -0.12, struggle));
+    rig.turn(FORE_R, lerp(-0.7, -0.9, struggle) + fight(12, 4) * 0.3, 0, 0);
+    rig.turn(LEG_L, lerp(-0.04, -0.75, struggle) + fight(12, 0) * 0.5, 0, 0.16);
+    rig.turn(SHIN_L, lerp(0.08, 1, struggle) + fight(12, 1) * 0.5, 0, 0);
+    rig.turn(LEG_R, lerp(-0.42, -0.75, struggle) - fight(12, 0) * 0.5, -0.5 * still, -0.2);
+    rig.turn(SHIN_R, lerp(0.95, 1, struggle) - fight(12, 1) * 0.5, 0, 0);
+    rig.turn(FOOT_L, 0.55);
+    rig.turn(FOOT_R, 0.4);
+    rig.bones.forEach((bone, i) => bone.quaternion.slerpQuaternions(stood.turns[i]!, this.turn.copy(bone.quaternion), fallen));
+    hips.position.lerpVectors(stood.hips, this.spot.set(0, 0.14 + Math.max(left, right) * 0.02, 0), fallen);
+    const around = Math.min(1, fallen * 1.6);
+    rig.root.position.set(x, rig.lift, z);
+    rig.root.rotation.y = stood.facing + wrap(mauling.heading + Math.PI - stood.facing) * around;
+    rig.root.updateMatrixWorld(true);
+    this.letGo(HAT, mauling.hat, 0.12 + mauling.hat.roll, 0);
+    this.letGo(TORCH, mauling.torch, -Math.PI / 2, 0.36 * rig.root.scale.y);
+    rig.sync();
+  }
+
+  // Lets a part leave the body. The middle is how far it is from its own joint to the point that lands on the place.
+  private letGo(index: number, loose: Loose, pitch: number, middle: number): void {
+    const { placed, free, spot, turn, size, rig } = this;
+    const bone = rig.bone(index);
+    const parent = bone.parent!.matrixWorld;
+    placed.compose(spot.set(...BONES[index]!.at), turn.identity(), size.set(1, 1, 1)).premultiply(parent);
+    placed.decompose(spot, turn, size);
+    const heading = loose.heading + (index === TORCH ? loose.roll : 0);
+    this.swung[0].setFromEuler(this.angles.set(pitch, heading, 0));
+    this.target.set(loose.x - Math.sin(heading) * middle, rig.lift + loose.y, loose.z - Math.cos(heading) * middle);
+    spot.lerp(this.target, loose.free);
+    turn.slerp(this.swung[0], loose.free);
+    free.compose(spot, turn, size).premultiply(placed.copy(parent).invert());
+    free.decompose(bone.position, bone.quaternion, bone.scale);
+  }
+
+  // Puts everything back in its place for a new night.
+  standUp(): void {
+    this.stood = null;
+    for (const index of [HAT, TORCH]) {
+      const bone = this.rig.bone(index);
+      bone.position.set(...BONES[index]!.at);
+      bone.quaternion.identity();
+      bone.scale.set(1, 1, 1);
+    }
+  }
+
+  // The direction the flashlight points in.
+  aim(): number {
+    this.spot.set(0, -1, 0).transformDirection(this.rig.bone(TORCH).matrixWorld);
+    return Math.atan2(this.spot.x, this.spot.z);
   }
 
   // Where the light leaves the flashlight.

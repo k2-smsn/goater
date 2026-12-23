@@ -242,21 +242,6 @@ export function chaseLoop(): Float32Array<ArrayBuffer> {
   return loop(source, seconds, 0.8);
 }
 
-export function caught(): Float32Array<ArrayBuffer> {
-  const rng = new Rng(13);
-  const seconds = 2.2;
-  const out = samples(seconds);
-  const tear = new Filter('band', 1100, 0.8);
-  for (let i = 0; i < out.length; i++) {
-    const t = i / RATE;
-    tear.tune(400 + 2600 * Math.exp(-t * 5), 0.9);
-    const boom = Math.sin(TURN * (34 + 60 * Math.exp(-t * 9)) * t) * Math.exp(-t * 2.3);
-    const rip = tear.run(rng.next() - 0.5) * Math.exp(-t * 4.5) * 5;
-    out[i] = Math.tanh(boom * 1.6 + rip);
-  }
-  return finish(out, 0.95);
-}
-
 // SURROUNDINGS
 
 // Three soft bells over a warm chord, for a night that ended well.

@@ -28,7 +28,10 @@ export interface GameOptions {
 
 type Mode = 'title' | 'playing' | 'paused' | 'over';
 
-const END_PAUSE = 1.6;
+// How long the picture goes on after the end of a night, in seconds. Being caught shows the mauling first, which can be
+// skipped with any key or tap after a moment.
+const END_PAUSE = { won: 1.6, caught: 2.9 };
+const SKIP_AFTER = 1;
 
 export class Game {
   sim: Simulation;
@@ -48,7 +51,8 @@ export class Game {
   private save: SaveData;
   private behind = 0;
   private last = performance.now();
-  private endWait = 0;
+  private sinceEnd = 0;
+  private skipped = false;
 
   constructor(stage: HTMLElement, ui: HTMLElement, options: GameOptions) {
     this.options = options;
@@ -75,6 +79,7 @@ export class Game {
     const canvas = document.createElement('canvas');
     this.stage.replaceChildren(canvas);
     const view = new View(canvas, { ...QUALITY[this.save.quality], ...this.options.quality });
+    view.cameraRig.still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     view.framing = this.mode === 'title' ? 1 : 0;
     this.resolution = new AdaptiveResolution();
     return view;
@@ -94,8 +99,14 @@ export class Game {
     window.addEventListener('blur', () => !this.options.debug && this.pause());
     document.addEventListener('visibilitychange', () => document.hidden && !this.options.debug && this.pause());
     for (const kind of ['pointerdown', 'keydown']) window.addEventListener(kind, () => void this.sound.start(), { once: true });
+    window.addEventListener('keydown', (event) => !event.repeat && this.skipEnd());
+    window.addEventListener('pointerdown', () => this.skipEnd());
     this.controls.onCommand = (code) => this.command(code);
     this.touchControls.onPause = () => this.pause();
+  }
+
+  private skipEnd(): void {
+    if (this.sim.status === 'caught' && this.sinceEnd > SKIP_AFTER) this.skipped = true;
   }
 
   private command(code: string): void {
@@ -208,7 +219,8 @@ export class Game {
     this.touchControls.show(mode === 'playing' && this.touch);
     this.stage.classList.toggle('playing', mode === 'playing');
     this.view.framing = mode === 'title' ? 1 : 0;
-    this.endWait = END_PAUSE;
+    this.sinceEnd = 0;
+    this.skipped = false;
   }
 
   // EVERY FRAME
@@ -220,7 +232,7 @@ export class Game {
     const dt = gap / 1000;
     this.last = now;
     if (this.mode === 'playing') this.play(dt);
-    this.view.draw(this.mode === 'playing' ? this.behind / CONFIG.time.step : 1, this.mode === 'paused' ? 0 : dt);
+    this.view.draw(this.mode === 'playing' && this.sim.status === 'playing' ? this.behind / CONFIG.time.step : 1, this.mode === 'paused' ? 0 : dt);
     this.debug.update(this.sim, this.view, this.stats, dt);
     this.stats.add(gap, performance.now() - started);
     if (!this.options.fixedResolution && this.resolution.update(this.stats, dt)) this.resize();
@@ -244,10 +256,12 @@ export class Game {
       this.hud.react(event, sim, this.view.cameraRig);
     }
     sim.events.length = 0;
-    this.showHints(dt);
-    if (sim.status === 'playing') return;
-    this.endWait -= dt;
-    if (this.endWait <= 0) this.finish();
+    if (sim.status === 'playing') {
+      this.showHints(dt);
+      return;
+    }
+    this.sinceEnd += dt;
+    if (this.skipped || this.sinceEnd >= END_PAUSE[sim.status]) this.finish();
   }
 
   private showHints(dt: number): void {

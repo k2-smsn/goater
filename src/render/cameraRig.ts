@@ -15,6 +15,9 @@ const FOV = 36;
 // Less ground fits below the middle of the picture than above it. The middle therefore lies this far on the near side
 // of the shepherd, or the end of the beam would be cut off when it is aimed down.
 const NEARER = 1.8;
+// When the camera moves in, this share of its distance is left, and the middle of the picture is this far on the near side.
+const CLOSE_DISTANCE = 0.42;
+const CLOSE_NEARER = 0.2;
 // How far the picture moves towards where the shepherd looks, with the flashlight off and on.
 const LEAN_DARK = 2.2;
 const LEAN_LIT = 4.6;
@@ -46,6 +49,10 @@ export class CameraRig {
   readonly shows = { side: 0, far: 0, near: 0 };
   // The closest the middle of the picture gets to the edges of the field.
   private readonly stop = { side: 0, far: 0, near: 0 };
+  // 1 brings the camera close to the shepherd, wherever they are on the field.
+  close = 0;
+  // With reduced motion, the picture neither shakes nor moves in.
+  still = false;
   private size = Infinity;
   private height = 0;
   private back = 0;
@@ -101,20 +108,24 @@ export class CameraRig {
   }
 
   bump(amount: number): void {
-    this.shake = Math.max(this.shake, amount);
+    if (!this.still) this.shake = Math.max(this.shake, amount);
   }
 
   // Light says how far the flashlight is switched on, and title how far the picture makes room for the title. Both go
   // from 0 to 1.
   update(x: number, z: number, heading: number, light: number, title: number, time: number, dt: number): void {
-    const ease = 1 - Math.exp(-dt * 3.2);
+    const close = this.still ? 0 : this.close;
+    const ease = 1 - Math.exp(-dt * lerp(3.2, 7, close));
     const lean = lerp(LEAN_DARK, LEAN_LIT, light);
-    this.focus.x = lerp(this.focus.x, this.insideX(x + Math.sin(heading) * lean - title * TITLE_LEFT), ease);
-    this.focus.z = lerp(this.focus.z, this.insideZ(z + Math.cos(heading) * lean + NEARER - title * TITLE_UP), ease);
+    const wantedX = this.insideX(x + Math.sin(heading) * lean - title * TITLE_LEFT);
+    const wantedZ = this.insideZ(z + Math.cos(heading) * lean + NEARER - title * TITLE_UP);
+    this.focus.x = lerp(this.focus.x, lerp(wantedX, x, close), ease);
+    this.focus.z = lerp(this.focus.z, lerp(wantedZ, z + CLOSE_NEARER, close), ease);
     this.shake *= Math.exp(-dt * 3.5);
     const sx = Math.sin(time * 47) * this.shake * 0.25;
     const sz = Math.sin(time * 39 + 2) * this.shake * 0.25;
-    this.camera.position.set(this.focus.x + sx, this.height, this.focus.z + this.back + sz);
+    const away = lerp(1, CLOSE_DISTANCE, close);
+    this.camera.position.set(this.focus.x + sx, this.height * away, this.focus.z + this.back * away + sz);
     this.camera.lookAt(this.focus.x + sx, 0, this.focus.z + sz);
     this.camera.updateMatrixWorld();
   }

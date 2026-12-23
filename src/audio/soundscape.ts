@@ -32,7 +32,6 @@ const RECIPES: Record<string, Recipe[]> = {
   clack: [() => synth.click(true)],
   heart: [synth.heartbeat],
   throat: [synth.throatClicks],
-  caught: [synth.caught],
   chime: [synth.homeChime],
   chase: [synth.chaseLoop],
   monsterBreath: [() => synth.breathLoop(61, 420, 900, 2.4, 0.75)],
@@ -213,14 +212,15 @@ export class Soundscape {
     this.play(sound, callLevel(name, amount, away, turn), pan, callTone(name, away, turn), 1, echo);
   }
 
-  private play(name: string, level: number, pan: number, dull: number, rate: number, echo: number): void {
+  // Most sounds are played a little higher or lower each time. One that has to fit the picture is not.
+  private play(name: string, level: number, pan: number, dull: number, rate: number, echo: number, varied = true): void {
     const { context, master } = this;
     const choices = this.buffers.get(name);
     if (context === null || master === null || choices === undefined || level < 0.002) return;
     this.played[name] = (this.played[name] ?? 0) + 1;
     const source = context.createBufferSource();
     source.buffer = choices[this.rng.int(choices.length)]!;
-    source.playbackRate.value = rate * this.rng.range(0.95, 1.05);
+    source.playbackRate.value = varied ? rate * this.rng.range(0.95, 1.05) : rate;
     const tone = context.createBiquadFilter();
     tone.type = 'lowpass';
     tone.frequency.value = dull;
@@ -274,7 +274,7 @@ export class Soundscape {
       case 'giveUp':
         return this.playAt('throat', x, z, 0.35, 30, 0.7, 0.4);
       case 'caught':
-        return this.playHere('caught', 1);
+        return this.play('mauling', 2.6, 0, 16000, 1, 0.25, false);
       case 'won':
         return this.playHere('chime', 0.8);
       case 'wake':

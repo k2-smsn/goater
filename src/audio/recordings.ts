@@ -1,7 +1,7 @@
 // RECORDED SOUNDS
 // The goat, the voice of the monster, the steps in mud and on wood, the wind, the crickets and the gecko are real
-// recordings. Where each one comes from and its licence are listed in `CREDITS.md`. Every address is written out in full, because the build only finds files
-// that way.
+// recordings. Where each one comes from and its licence are listed in `CREDITS.md`. Every address is written out in full,
+// because the build only finds files that way.
 
 export const RECORDINGS: Record<string, string[]> = {
   // Both bleats come from the same animal, so a goat does not change its voice between calls.
@@ -27,6 +27,9 @@ export const RECORDINGS: Record<string, string[]> = {
     new URL('./recordings/monster-growl-1.mp3', import.meta.url).href,
     new URL('./recordings/monster-growl-2.mp3', import.meta.url).href,
   ],
+  // What is heard while the picture shows the mauling: the monster, a fall, blows, cloth and a short cry. The blows land at
+  // the times in `mauling.ts`.
+  mauling: [new URL('./recordings/mauling.mp3', import.meta.url).href],
   // Steps on moist ground with air inside, one in each file. They are put together from an air mattress and a wet
   // sponge, not recorded in mud.
   mud: [
