@@ -46,8 +46,10 @@ const DIP_SECONDS = 1.6;
 // The steps in mud are those of a person. Goats are lighter and the monster is heavier, so they sound higher and lower.
 const GOAT_STEP_RATE = 1.25;
 const MONSTER_STEP_RATE = 0.78;
-// Soft mud makes little noise, so the shepherd's own steps in it are played more quietly.
-const OWN_MUD_LEVEL = 0.65;
+// The steps in mud are low and padded. The ear hears low sounds as quieter, so they are played at a higher level. The
+// shepherd's own steps get less of that, because soft mud makes little noise.
+const MUD_LEVEL = 2;
+const OWN_MUD_LEVEL = 1.25;
 const BEDS = ['wind', 'chase', 'monsterBreath', 'ownBreath'];
 // A tokay gecko calls once in a while, but not at the start of a night, when the player listens for a goat.
 const GECKO_QUIET_START = 60;
@@ -250,12 +252,12 @@ export class Soundscape {
       case 'bleat':
         return this.call('bleat', x, z, amount, 0.4);
       case 'goatStep':
-        if (event.terrain === MUD) return this.playAt('mud', x, z, 0.15 + amount * 0.55, 20, GOAT_STEP_RATE);
+        if (event.terrain === MUD) return this.playAt('mud', x, z, (0.15 + amount * 0.55) * MUD_LEVEL, 20, GOAT_STEP_RATE);
         return this.playAt('hoof', x, z, 0.15 + amount * 0.55, 20);
       case 'bolt':
         return this.call('fright', x, z, 1, 0.4);
       case 'monsterStep':
-        return this.playAt(groundName(event), x, z, 0.25 + amount * 0.85, event.terrain === TALL ? 26 : 17, MONSTER_STEP_RATE);
+        return this.playAt(groundName(event), x, z, (0.25 + amount * 0.85) * (event.terrain === MUD ? MUD_LEVEL : 1), event.terrain === TALL ? 26 : 17, MONSTER_STEP_RATE);
       case 'notice':
         return this.playAt('throat', x, z, 0.75, 55, 0.9, 0.9);
       case 'scream':
