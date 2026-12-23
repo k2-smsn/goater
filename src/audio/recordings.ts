@@ -13,7 +13,7 @@ export const RECORDINGS: Record<string, string[]> = {
     new URL('./recordings/goat-fright-1.mp3', import.meta.url).href,
     new URL('./recordings/goat-fright-2.mp3', import.meta.url).href,
   ],
-  // Rubber boots in sticky mud. In each file the boot sinks in, and then the mud lets go of it.
+  // Slow steps in soft mud, one in each file.
   mud: [
     new URL('./recordings/step-mud-1.mp3', import.meta.url).href,
     new URL('./recordings/step-mud-2.mp3', import.meta.url).href,
