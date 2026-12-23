@@ -166,7 +166,7 @@ export class View {
     this.beam.visible = this.lightMix > 0.01;
     this.cameraRig.update(x, z, facing, this.lightMix, this.framing, this.time, dt);
     this.updateLens(sim, x, z, dt);
-    this.scenery?.update(this.cameraRig.focus.x, this.cameraRig.focus.z);
+    this.scenery?.update(this.cameraRig.focus.x, this.cameraRig.focus.z, this.cameraRig.shows);
     this.grass.update(this.cameraRig.camera, this.cameraRig.focus.x, this.cameraRig.focus.z);
     this.renderer.info.reset();
     this.renderer.render(this.scene, this.cameraRig.camera);

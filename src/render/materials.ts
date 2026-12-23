@@ -11,13 +11,17 @@ export interface SharedUniforms {
   uFrameSeed: THREE.IUniform<number>;
 }
 
-// Solid scenery drawn many times: rocks, trees, fence posts and walls.
-export function createSceneryMaterial(shared: SharedUniforms, bias: number): THREE.ShaderMaterial {
+// Scenery drawn many times: rocks, trees, fence posts, walls and plants. Plants bend in the wind, and their leaves can
+// be seen from both sides.
+export function createSceneryMaterial(shared: SharedUniforms, bias: number, plant = false): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
+    side: plant ? THREE.DoubleSide : THREE.FrontSide,
+    defines: plant ? { PLANT: 1 } : {},
     uniforms: { ...shared.night, uFrameSeed: shared.uFrameSeed, uBias: { value: bias } },
     vertexShader: `
       ${NIGHT_GLSL}
       attribute vec3 color;
+      uniform float uGust;
       varying vec3 vColor;
       varying vec3 vPlace;
       varying vec3 vNormal;
@@ -28,6 +32,14 @@ export function createSceneryMaterial(shared: SharedUniforms, bias: number): THR
           world = modelMatrix * instanceMatrix;
         #endif
         vec4 place = world * vec4(position, 1.0);
+        #ifdef PLANT
+          // The same waves that roll over the grass. The higher a part is, the further it bends.
+          float wave = textureLod(uNoise, place.xz * 0.017 - vec2(uTime * 0.045, uTime * 0.03), 0.0).r;
+          float flutter = sin(uTime * 1.9 + place.x * 1.7 + place.z * 1.3 + place.y) * mix(0.1, 0.3, uGust);
+          float push = (wave - 0.35) * mix(0.3, 1.0, uGust) + uGust * 0.25;
+          float high = clamp(place.y, 0.0, 5.0);
+          place.xz += vec2(0.8, 0.5) * (push * high * high * 0.03 + flutter * min(high, 1.5) * 0.05);
+        #endif
         vPlace = place.xyz;
         vNormal = normalize(mat3(world) * normal);
         vColor = color;
@@ -44,7 +56,11 @@ export function createSceneryMaterial(shared: SharedUniforms, bias: number): THR
       varying vec2 vAir;
       void main() {
         float low = 0.6 + 0.4 * smoothstep(0.0, 0.7, vPlace.y);
-        gl_FragColor = finish(nightShade(vColor * low, normalize(vNormal), vPlace, 1.0, sightAt(vPlace, uBias), vAir));
+        vec3 normal = normalize(vNormal);
+        #ifdef PLANT
+          if (!gl_FrontFacing) normal = -normal;
+        #endif
+        gl_FragColor = finish(nightShade(vColor * low, normal, vPlace, 1.0, sightAt(vPlace, uBias), vAir));
       }`,
   });
 }

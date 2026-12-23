@@ -1,11 +1,13 @@
 // SCENERY
-// Rocks, dead trees, the hut, the pen and the wall around the field. Everything of one kind is drawn at once.
+// Rocks, dead trees, the hut, the pen and everything around the field. All things of one kind are drawn at once.
 
 import * as THREE from 'three';
-import type { Field, Obstacle } from '../sim/field.ts';
+import type { Field } from '../sim/field.ts';
 import { fencePosts, type Base } from '../sim/layout.ts';
 import { Rng } from '../sim/rng.ts';
+import { createBoundary } from './boundary.ts';
 import { createSceneryMaterial, type SharedUniforms } from './materials.ts';
+import { placeOf, Scatter, type Place, type Shown } from './scatter.ts';
 import { box, curve, limb, lump, merge, type Rgb, type Vec } from './shapes.ts';
 
 const STONE: Rgb = [0.27, 0.28, 0.29];
@@ -16,15 +18,13 @@ const PLANK_DARK: Rgb = [0.16, 0.11, 0.075];
 const THATCH: Rgb = [0.31, 0.25, 0.14];
 const GLOW: Rgb = [3.4, 1.9, 0.75];
 
-// Pieces further than this from the middle of the screen are not sent to the graphics card.
-const DRAW_RADIUS = 34;
+// The camera has to move this far before the things in the picture are chosen again.
 const REFRESH_EVERY = 2;
 
 export class Scenery {
   readonly group = new THREE.Group();
   private readonly scatters: Scatter[] = [];
-  private lastX = Infinity;
-  private lastZ = Infinity;
+  private readonly last = { x: Infinity, z: Infinity, side: 0 };
 
   constructor(field: Field, base: Base, shared: SharedUniforms) {
     const material = createSceneryMaterial(shared, 1.1);
@@ -35,59 +35,18 @@ export class Scenery {
       this.scatters.push(new Scatter(rockGeometry(variant), rocks.filter(pick), material));
       this.scatters.push(new Scatter(treeGeometry(variant), trees.filter(pick), material));
     }
-    this.scatters.push(new Scatter(wallGeometry(), wallPlaces(field.size), material));
-    this.scatters.push(new Scatter(treeGeometry(0), outsideTrees(field.size), material));
+    this.scatters.push(...createBoundary(field.size, shared));
     const home = new THREE.Mesh(baseGeometry(base), material);
     home.geometry.computeBoundingSphere();
     this.group.add(home, ...this.scatters.map((scatter) => scatter.mesh));
   }
 
-  // The choice of pieces is only made again after the camera has moved a little.
-  update(x: number, z: number): void {
-    if (Math.hypot(x - this.lastX, z - this.lastZ) < REFRESH_EVERY) return;
-    this.lastX = x;
-    this.lastZ = z;
-    for (const scatter of this.scatters) scatter.choose(x, z);
-  }
-}
-
-interface Place {
-  x: number;
-  z: number;
-  turn: number;
-  scale: THREE.Vector3;
-}
-
-function placeOf(o: Obstacle): Place {
-  return { x: o.x, z: o.z, turn: o.turn, scale: new THREE.Vector3(o.scale, o.scale, o.scale) };
-}
-
-// Many copies of one shape, of which only the near ones are drawn.
-class Scatter {
-  readonly mesh: THREE.InstancedMesh;
-  private readonly places: Place[];
-  private readonly matrices: THREE.Matrix4[];
-
-  constructor(geometry: THREE.BufferGeometry, places: Place[], material: THREE.Material) {
-    const up = new THREE.Vector3(0, 1, 0);
-    this.places = places;
-    this.matrices = places.map((place) => {
-      const turn = new THREE.Quaternion().setFromAxisAngle(up, place.turn);
-      return new THREE.Matrix4().compose(new THREE.Vector3(place.x, 0, place.z), turn, place.scale);
-    });
-    this.mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, places.length));
-    this.mesh.frustumCulled = false;
-  }
-
-  choose(x: number, z: number): void {
-    let used = 0;
-    this.places.forEach((place, i) => {
-      if (Math.hypot(place.x - x, place.z - z) > DRAW_RADIUS) return;
-      this.mesh.setMatrixAt(used++, this.matrices[i]!);
-    });
-    this.mesh.count = used;
-    this.mesh.visible = used > 0;
-    this.mesh.instanceMatrix.needsUpdate = true;
+  // Chooses what is drawn, again after the camera has moved a little or the screen has changed its shape.
+  update(x: number, z: number, shown: Shown): void {
+    const { last } = this;
+    if (Math.hypot(x - last.x, z - last.z) < REFRESH_EVERY && last.side === shown.side) return;
+    Object.assign(last, { x, z, side: shown.side });
+    for (const scatter of this.scatters) scatter.choose(x, z, shown);
   }
 }
 
@@ -121,49 +80,6 @@ function treeGeometry(variant: number): THREE.BufferGeometry {
 function rootEnd(i: number, rng: Rng): Vec {
   const angle = i * 2.1 + rng.next();
   return [Math.sin(angle) * 0.6, -0.05, Math.cos(angle) * 0.6];
-}
-
-// A dry stone wall marks where the field ends.
-function wallGeometry(): THREE.BufferGeometry {
-  return merge([
-    lump([1, 0.55, 0.62], [0, 0.18, 0], STONE_DARK, 0, 0, 0.14, 3),
-    lump([0.6, 0.42, 0.5], [-0.24, 0.52, 0.02], STONE, 0, 0, 0.16, 5),
-    lump([0.52, 0.36, 0.46], [0.27, 0.5, -0.03], STONE_DARK, 0, 0, 0.16, 8),
-  ]);
-}
-
-function wallPlaces(size: number): Place[] {
-  const rng = new Rng(5);
-  const perSide = Math.floor(size / 0.8);
-  return Array.from({ length: perSide * 4 }, (_, i) => {
-    const side = Math.floor(i / perSide);
-    const along = ((i % perSide) + 0.5) * (size / perSide);
-    const edge = 0.4 + rng.range(-0.08, 0.08);
-    const scale = rng.range(0.88, 1.18);
-    return {
-      x: side < 2 ? along : side === 2 ? edge : size - edge,
-      z: side === 0 ? edge : side === 1 ? size - edge : along,
-      turn: (side < 2 ? 0 : Math.PI / 2) + rng.range(-0.12, 0.12) + (rng.chance(0.5) ? Math.PI : 0),
-      scale: new THREE.Vector3(1.05, scale, scale),
-    };
-  });
-}
-
-// Dark trees stand outside the wall, so the field feels closed in.
-function outsideTrees(size: number): Place[] {
-  const rng = new Rng(77);
-  return Array.from({ length: Math.round(size * 1.5) }, (_, i) => {
-    const side = i % 4;
-    const along = rng.range(-12, size + 12);
-    const out = rng.range(2, 15);
-    const scale = rng.range(1.1, 1.9);
-    return {
-      x: side < 2 ? along : side === 2 ? -out : size + out,
-      z: side === 0 ? -out : side === 1 ? size + out : along,
-      turn: rng.range(0, 6.28),
-      scale: new THREE.Vector3(scale, scale, scale),
-    };
-  });
 }
 
 // THE BASE

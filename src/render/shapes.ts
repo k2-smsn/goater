@@ -47,6 +47,21 @@ export function limb(from: Vec, to: Vec, r0: number, r1: number, color: Rgb, bon
   return finish(geometry, color, bone);
 }
 
+// A flat leaf from its stem to its tip, folded along the middle. Lift raises the widest part above the straight line, so
+// the leaf bends over. It has a front and a back, so its material has to draw both.
+export function leaf(from: Vec, to: Vec, width: number, color: Rgb, lift = 0): THREE.BufferGeometry {
+  const a = new THREE.Vector3(...from);
+  const b = new THREE.Vector3(...to);
+  const side = b.clone().sub(a).cross(new THREE.Vector3(0, 1, 0));
+  if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
+  side.setLength(width / 2);
+  const middle = a.clone().lerp(b, 0.45).add(new THREE.Vector3(0, lift, 0));
+  const right = middle.clone().add(side);
+  const left = middle.sub(side);
+  const geometry = new THREE.BufferGeometry().setFromPoints([a, right, b, a, b, left]);
+  return finish(geometry, color);
+}
+
 // A chain of limbs through several points, for horns and branches.
 export function curve(points: Vec[], r0: number, r1: number, color: Rgb, bone = 0, sides = 5): THREE.BufferGeometry[] {
   const last = points.length - 1;
