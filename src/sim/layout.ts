@@ -85,10 +85,10 @@ function placeBase(field: Field): Base {
     lantern: { x: x - 1.5, z: z - 0.6 },
   };
   for (const ox of [-1.55, 0, 1.55]) {
-    for (const oz of [-0.85, 0.85]) addSolid(field, 'hut', base.hut.x + ox, base.hut.z + oz, 1.2, true);
+    for (const oz of [-0.85, 0.85]) addSolid(field, 'hut', base.hut.x + ox, base.hut.z + oz, 1.2, 3, true);
   }
-  for (const post of fencePosts(base)) addSolid(field, 'post', post.x, post.z, 0.3, false);
-  addSolid(field, 'lantern', base.lantern.x, base.lantern.z, 0.15, false);
+  for (const post of fencePosts(base)) addSolid(field, 'post', post.x, post.z, 0.3, 1, false);
+  addSolid(field, 'lantern', base.lantern.x, base.lantern.z, 0.15, 2.5, false);
   return base;
 }
 
@@ -110,8 +110,10 @@ export function fencePosts(base: Base): Spot[] {
   return posts;
 }
 
-function addSolid(field: Field, kind: 'hut' | 'post' | 'lantern', x: number, z: number, r: number, sight: boolean): void {
-  field.addObstacle({ kind, x, z, r, blocksSight: sight, turn: 0, scale: 1 });
+type BasePart = 'hut' | 'post' | 'lantern';
+
+function addSolid(field: Field, kind: BasePart, x: number, z: number, r: number, height: number, sight: boolean): void {
+  field.addObstacle({ kind, x, z, r, height, blocksSight: sight, turn: 0, scale: 1 });
 }
 
 function scatterObstacles(field: Field, base: Base, rng: Rng): void {
@@ -122,13 +124,15 @@ function scatterObstacles(field: Field, base: Base, rng: Rng): void {
     const kind = i < rocks ? 'rock' : 'tree';
     const scale = kind === 'rock' ? 0.55 + rng.next() * rng.next() * 1.3 : rng.range(0.8, 1.3);
     const r = kind === 'rock' ? scale * 0.95 : scale * 0.34;
+    // These match the models, which are drawn at the same scale.
+    const height = scale * (kind === 'rock' ? 1.1 : 3);
     const x = rng.range(EDGE + r + 1, field.size - EDGE - r - 1);
     const z = rng.range(EDGE + r + 1, field.size - EDGE - r - 1);
     const turn = rng.range(0, Math.PI * 2);
     // The space round the base stays open, and obstacles keep a walkable gap between them.
     if (distance(x, z, base.x, base.z) < 16) continue;
     if (field.obstacles.some((o) => distance(o.x, o.z, x, z) < o.r + r + 1.8)) continue;
-    field.addObstacle({ kind, x, z, r, blocksSight: true, turn, scale });
+    field.addObstacle({ kind, x, z, r, height, blocksSight: true, turn, scale });
   }
 }
 

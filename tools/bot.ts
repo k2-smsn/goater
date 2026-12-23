@@ -182,7 +182,8 @@ export class Bot {
   private lightGoat(view: BotView, input: Input, goat: { x: number; z: number }, away: number, awake: boolean): void {
     this.goal = 'light';
     const { player, field } = view;
-    const seen = field.clearLine(player.x, player.z, goat.x, goat.z, CONFIG.light.grassDepth * 0.8);
+    // It goes closer until the light works at full strength, because light that is on for longer draws the monster.
+    const seen = field.lightBetween(player.x, player.z, goat.x, goat.z) > CONFIG.light.strong * 1.08;
     const inReach = away < CONFIG.light.range * 0.8 && seen;
     input.aim = headingOf(goat.x - player.x, goat.z - player.z);
     this.setLight(view, input, inReach);

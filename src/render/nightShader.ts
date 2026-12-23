@@ -1,10 +1,11 @@
 // NIGHT LIGHTING
 // Every surface in the game is lit by the same short piece of shader code: moonlight, the lantern at the base, and
 // the flashlight. It also darkens whatever the shepherd cannot see. No real lights or shadow maps are used. What
-// blocks the beam comes from the sight map, which stores how far can be seen in each direction.
+// weakens or blocks the beam comes from the sight map, which knows this for every direction and distance.
 
 import * as THREE from 'three';
-import { SIGHT_RAYS } from './sightMap.ts';
+import { CONFIG } from '../config.ts';
+import { FAN_LENGTH, RAYS, SHADOW_SCALE } from './sightFan.ts';
 
 export interface NightUniforms {
   [name: string]: THREE.IUniform;
@@ -61,7 +62,6 @@ uniform float uMist;
 uniform float uDread;
 
 const float TURN = 6.2831853;
-const int RAYS = ${SIGHT_RAYS};
 const vec3 MOON_DIR = normalize(vec3(-0.45, 0.8, -0.4));
 const vec3 MOON_COLOR = vec3(0.30, 0.40, 0.58);
 const vec3 SKY_COLOR = vec3(0.10, 0.145, 0.23);
@@ -70,21 +70,13 @@ const vec3 BEAM_COLOR = vec3(1.0, 0.83, 0.56);
 
 float luma(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
 
-float reachOf(int ray) {
-  return texelFetch(uSight, ivec2((ray + RAYS * 2) % RAYS, 0), 0).r;
-}
-
-// How open the way is from the shepherd to a point, from 0 to 1, with a soft edge.
-float openTo(vec2 away, float gap) {
-  float at = atan(away.x, away.y) / TURN * float(RAYS);
-  float base = floor(at);
-  float part = at - base;
-  int ray = int(base);
-  float sum = (1.0 - smoothstep(0.0, 0.9, gap - reachOf(ray - 1))) * (1.0 - part);
-  sum += 1.0 - smoothstep(0.0, 0.9, gap - reachOf(ray));
-  sum += 1.0 - smoothstep(0.0, 0.9, gap - reachOf(ray + 1));
-  sum += (1.0 - smoothstep(0.0, 0.9, gap - reachOf(ray + 2))) * part;
-  return sum / 3.0;
+// How well a place can be reached from the shepherd, from 0 to 1, first by the light and then by the eyes. In the low
+// shadow behind a small rock, only a part of the light is left.
+vec2 openTo(vec2 away, float gap, float height) {
+  vec2 at = vec2(atan(away.x, away.y) / TURN + ${(0.5 / RAYS).toFixed(6)}, gap / ${FAN_LENGTH.toFixed(1)});
+  vec3 way = textureLod(uSight, at, 0.0).rgb;
+  float shadow = smoothstep(0.0, 0.3, way.b * ${SHADOW_SCALE.toFixed(1)} - height);
+  return vec2(way.r * mix(1.0, ${CONFIG.light.leftInShadow.toFixed(2)}, shadow), way.g);
 }
 
 struct Sight {
@@ -94,25 +86,26 @@ struct Sight {
 };
 
 // The bias lets the front of a solid thing be seen although it is what blocks the view.
-Sight sightAt(vec2 place, float bias) {
+Sight sightAt(vec3 place, float bias) {
   Sight s;
   s.vision = uReveal;
   s.beam = 0.0;
-  vec2 away = place - uEye;
+  vec2 away = place.xz - uEye;
   s.gap = length(away);
   vec2 way = away / max(s.gap, 0.001);
   float turn = dot(way, uAim);
   // Most of the screen is out of sight, and leaving early there saves most of the work.
   bool inReach = s.gap < max(uCone.z, uBeam.z) && turn > min(uCone.y, uBeam.y);
   if (!inReach && s.gap > uCone.w) return s;
-  float open = openTo(away, s.gap - bias);
+  vec2 open = openTo(away, s.gap - bias, place.y);
   float cone = smoothstep(uCone.y, uCone.x, turn) * (1.0 - smoothstep(uCone.z * 0.7, uCone.z, s.gap));
   float near = 1.0 - smoothstep(uCone.w * 0.55, uCone.w, s.gap);
-  s.vision = max(max(cone, near) * open, uReveal);
   float spot = smoothstep(uBeam.y, uBeam.x, turn);
+  // The flashlight also shows what the eyes alone could not make out behind the grass.
+  s.vision = max(max(cone, near) * max(open.y, open.x * spot * uBeam.w), uReveal);
   float core = smoothstep(uBeam.x, 1.0, turn);
   float fall = (1.0 - smoothstep(uBeam.z * 0.62, uBeam.z, s.gap)) / (1.0 + s.gap * s.gap * 0.012);
-  s.beam = spot * (0.72 + 0.6 * core) * fall * open * smoothstep(0.2, 1.4, s.gap) * uBeam.w;
+  s.beam = spot * (0.72 + 0.6 * core) * fall * open.x * smoothstep(0.2, 1.4, s.gap) * uBeam.w;
   return s;
 }
 

@@ -44,7 +44,7 @@ export function createSceneryMaterial(shared: SharedUniforms, bias: number): THR
       varying vec2 vAir;
       void main() {
         float low = 0.6 + 0.4 * smoothstep(0.0, 0.7, vPlace.y);
-        gl_FragColor = finish(nightShade(vColor * low, normalize(vNormal), vPlace, 1.0, sightAt(vPlace.xz, uBias), vAir));
+        gl_FragColor = finish(nightShade(vColor * low, normalize(vNormal), vPlace, 1.0, sightAt(vPlace, uBias), vAir));
       }`,
   });
 }
@@ -97,7 +97,7 @@ export function createBodyMaterial(shared: SharedUniforms): THREE.ShaderMaterial
         float dots = fract(cell.x * 0.4375 + cell.y * 0.8125 + cell.x * cell.y * 0.3125);
         if (uFade <= dots * 0.98 + 0.01) discard;
         vec3 n = normalize(vNormal);
-        vec3 lit = nightShade(vColor * uTint, n, vPlace, 1.0, sightAt(vPlace.xz, 1.6), vec2(cloudAt(vPlace.xz), mistAt(vPlace)));
+        vec3 lit = nightShade(vColor * uTint, n, vPlace, 1.0, sightAt(vPlace, 1.6), vec2(cloudAt(vPlace.xz), mistAt(vPlace)));
         float edge = pow(1.0 - max(dot(n, normalize(cameraPosition - vPlace)), 0.0), 2.5);
         lit += MOON_COLOR * edge * uRim * max(0.0, n.y + 0.35);
         gl_FragColor = finish(lit);

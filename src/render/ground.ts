@@ -45,7 +45,7 @@ export function createGround(size: number, terrainMap: THREE.Texture, shared: Sh
         vec3 wet = mix(vec3(0.042, 0.036, 0.026), vec3(0.094, 0.08, 0.054), fine.a);
         vec3 albedo = mix(soil * (0.75 + 0.5 * fine.a), wet, mud);
 
-        Sight s = sightAt(vPlace.xz, 0.0);
+        Sight s = sightAt(vPlace, 0.0);
         vec3 normal = vec3(0.0, 1.0, 0.0);
         if (mud < 0.02) {
           gl_FragColor = finish(nightShade(albedo, normal, vPlace, land.b, s, vAir));

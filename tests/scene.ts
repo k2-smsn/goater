@@ -22,7 +22,7 @@ export interface SceneOptions {
   goats?: Spot[];
   monster?: Spot;
   patches?: Patch[];
-  rocks?: (Spot & { r: number })[];
+  rocks?: (Spot & { r: number; height?: number })[];
 }
 
 export const HEADING_SOUTH = 0;
@@ -32,8 +32,8 @@ export function scene(options: SceneOptions = {}): Simulation {
   const size = 100;
   const field = new Field(size);
   for (const patch of options.patches ?? []) paint(field, patch);
-  for (const { x, z, r } of options.rocks ?? []) {
-    field.addObstacle({ kind: 'rock', x, z, r, blocksSight: true, turn: 0, scale: 1 });
+  for (const { x, z, r, height = 2 } of options.rocks ?? []) {
+    field.addObstacle({ kind: 'rock', x, z, r, height, blocksSight: true, turn: 0, scale: 1 });
   }
   const base = {
     x: 50,

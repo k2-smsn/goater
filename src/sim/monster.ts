@@ -29,8 +29,8 @@ export class Monster {
   prevBobPhase = 0;
   scream = 0;
   seesPlayer = false;
-  // True while the beam is on it. A mimic shows an empty light bar then, and the bar never fills.
-  lit = false;
+  // How well the beam works on it, from 0 to 1.
+  light = 0;
   targetX: number;
   targetZ: number;
   private lastSeenX = 0;
@@ -55,13 +55,18 @@ export class Monster {
     this.z = this.prevZ = this.targetZ = z;
   }
 
+  // A mimic shows an empty light bar while it is lit, and the bar never fills.
+  get lit(): boolean {
+    return this.light > 0;
+  }
+
   // THINKING
 
   think(sim: Simulation, dt: number): void {
     this.stateTime += dt;
     this.sinceChase += dt;
     this.calm = Math.max(0, this.calm - dt);
-    this.lit = sim.beamHits(this.x, this.z, CONFIG.monster.radius);
+    this.light = sim.beamOn(this.x, this.z, CONFIG.monster.radius);
     if (this.state === 'mimic') {
       this.mimic(sim, dt);
       return;
@@ -109,7 +114,7 @@ export class Monster {
     if (player.hidden || away > this.sightRange(sim)) return false;
     const turn = Math.abs(angleDelta(this.heading, headingOf(player.x - this.x, player.z - this.z)));
     if (turn > m.sightHalfAngle * DEG && away > m.sightBehind && this.state !== 'chase') return false;
-    const depth = player.lightOn ? CONFIG.light.grassDepth : m.sightGrassDepth;
+    const depth = player.lightOn ? m.sightLitGrassDepth : m.sightGrassDepth;
     return sim.field.clearLine(this.x, this.z, player.x, player.z, depth);
   }
 
@@ -132,7 +137,7 @@ export class Monster {
     }
     const seconds = lerp(m.lightNoticeNear, m.lightNoticeFar, away / m.lightRange);
     const senses = (this.calm > 0 ? m.calmSenses : 1) / sim.rules.calm;
-    const dazzled = this.lit ? 2.5 : 1;
+    const dazzled = lerp(1, 2.5, this.light);
     this.alert = Math.min(1, this.alert + (dt / seconds) * senses * dazzled);
     if (this.alert >= 1 && this.state !== 'chase') this.goAndLook(sim, player.x, player.z);
   }
@@ -237,7 +242,7 @@ export class Monster {
     const { player } = sim;
     this.seesPlayer = false;
     this.mimicLeft -= dt;
-    this.litFor = this.lit ? this.litFor + dt : Math.max(0, this.litFor - dt * 0.5);
+    this.litFor = this.lit ? this.litFor + dt * this.light : Math.max(0, this.litFor - dt * 0.5);
     const close = distance(this.x, this.z, player.x, player.z) < smart.mimicBreakRadius;
     const exposed = this.litFor > smart.mimicLitSeconds || (close && !player.hidden);
     if (exposed && !sim.isPlayerSafe()) {

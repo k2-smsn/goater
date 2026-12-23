@@ -2,6 +2,7 @@
 // A square of one metre cells, each with a terrain type, and round obstacles standing on it. The corner of the
 // field is at 0, 0. The base sits at the low z edge, which is the top of the screen.
 
+import { CONFIG } from '../config.ts';
 import { clamp } from './maths.ts';
 
 export const SHORT = 0;
@@ -17,6 +18,7 @@ export interface Obstacle {
   z: number;
   r: number;
   blocksSight: boolean;
+  height: number;
   turn: number;
   scale: number;
 }
@@ -26,7 +28,7 @@ export const EDGE = 1.2;
 
 const BUCKET = 4;
 const BUCKET_MARGIN = 1;
-const SIGHT_STEP = 0.5;
+export const SIGHT_STEP = 0.5;
 
 export class Field {
   readonly size: number;
@@ -98,92 +100,48 @@ export class Field {
     body.z = clamp(body.z, EDGE, this.size - EDGE);
   }
 
+  // EYES
   // True when nothing solid, and no more than the given depth of tall grass, lies between two points.
   clearLine(ax: number, az: number, bx: number, bz: number, grassDepth: number): boolean {
-    const dx = bx - ax;
-    const dz = bz - az;
-    const length = Math.hypot(dx, dz);
-    if (length < 0.01) return true;
-    const ux = dx / length;
-    const uz = dz / length;
+    return !this.hitsSolid(ax, az, bx, bz, 0) && this.grassBetween(ax, az, bx, bz) <= grassDepth;
+  }
+
+  // LIGHT
+  // How much of the flashlight is left between two points, from 0 to 1. It shines over low rocks, and tall grass only
+  // makes it weaker.
+  lightBetween(ax: number, az: number, bx: number, bz: number): number {
+    if (this.hitsSolid(ax, az, bx, bz, CONFIG.light.lowRock)) return 0;
+    return lightAfterGrass(this.grassBetween(ax, az, bx, bz));
+  }
+
+  // Obstacles below the given height are left out.
+  private hitsSolid(ax: number, az: number, bx: number, bz: number, minHeight: number): boolean {
+    const length = Math.hypot(bx - ax, bz - az);
+    if (length < 0.01) return false;
+    const ux = (bx - ax) / length;
+    const uz = (bz - az) / length;
     for (const o of this.sightBlockers) {
+      if (o.height < minHeight) continue;
       const along = (o.x - ax) * ux + (o.z - az) * uz;
       if (along < 0 || along > length) continue;
       const px = ax + ux * along - o.x;
       const pz = az + uz * along - o.z;
-      if (px * px + pz * pz < o.r * o.r) return false;
+      if (px * px + pz * pz < o.r * o.r) return true;
     }
+    return false;
+  }
+
+  // Metres of tall grass between two points.
+  private grassBetween(ax: number, az: number, bx: number, bz: number): number {
+    const length = Math.hypot(bx - ax, bz - az);
     let depth = 0;
     for (let t = SIGHT_STEP * 0.5; t < length; t += SIGHT_STEP) {
-      if (this.terrainAt(ax + ux * t, az + uz * t) !== TALL) continue;
-      depth += SIGHT_STEP;
-      if (depth > grassDepth) return false;
+      if (this.terrainAt(ax + ((bx - ax) / length) * t, az + ((bz - az) / length) * t) === TALL) depth += SIGHT_STEP;
     }
-    return true;
+    return depth;
   }
 }
 
-// SIGHT FAN
-// Fills an array with how far can be seen in each direction around a point. The first entry looks along heading 0
-// and the rest go round evenly. Directions outside the wanted arc are only traced up to the near distance.
-export function castSightFan(
-  field: Field,
-  x: number,
-  z: number,
-  grassDepth: number,
-  far: number,
-  near: number,
-  heading: number,
-  halfAngle: number,
-  out: Float32Array,
-  stride: number,
-): void {
-  const rays = out.length / stride;
-  const cosLimit = Math.cos(halfAngle);
-  const hx = Math.sin(heading);
-  const hz = Math.cos(heading);
-  for (let i = 0; i < rays; i++) {
-    const angle = (i / rays) * Math.PI * 2;
-    const ux = Math.sin(angle);
-    const uz = Math.cos(angle);
-    const limit = ux * hx + uz * hz > cosLimit ? far : near;
-    let depth = 0;
-    let reach = far + 10;
-    for (let t = SIGHT_STEP * 0.5; t < limit; t += SIGHT_STEP) {
-      if (field.terrainAt(x + ux * t, z + uz * t) !== TALL) continue;
-      depth += SIGHT_STEP;
-      if (depth > grassDepth) {
-        reach = t;
-        break;
-      }
-    }
-    out[i * stride] = reach;
-  }
-  for (const o of field.sightBlockers) shadeObstacle(o, x, z, far, out, stride, rays);
-}
-
-function shadeObstacle(
-  o: Obstacle,
-  x: number,
-  z: number,
-  far: number,
-  out: Float32Array,
-  stride: number,
-  rays: number,
-): void {
-  const dx = o.x - x;
-  const dz = o.z - z;
-  const away = Math.hypot(dx, dz);
-  if (away > far + o.r || away <= o.r) return;
-  const centre = Math.atan2(dx, dz);
-  const spread = Math.asin(o.r / away);
-  const perRay = (Math.PI * 2) / rays;
-  const first = Math.ceil((centre - spread) / perRay);
-  const last = Math.floor((centre + spread) / perRay);
-  for (let i = first; i <= last; i++) {
-    const off = Math.sin(i * perRay - centre) * away;
-    const hit = Math.cos(i * perRay - centre) * away - Math.sqrt(Math.max(0, o.r * o.r - off * off));
-    const slot = (((i % rays) + rays) % rays) * stride;
-    if (hit < out[slot]!) out[slot] = hit;
-  }
+export function lightAfterGrass(metres: number): number {
+  return Math.pow(1 - CONFIG.light.grassLoss, metres);
 }

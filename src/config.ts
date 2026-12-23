@@ -39,8 +39,17 @@ export const CONFIG = {
   light: {
     range: 17,
     halfAngle: 19,
-    // The beam and the eyes are blocked after passing through this much tall grass.
-    grassDepth: 3.2,
+    // The share of the light that is lost in every metre of tall grass.
+    grassLoss: 0.15,
+    // Light of at least the strong share works on animals as well as the full beam, which is the case behind 3 metres
+    // of grass. Below that it works slower, and below the weakest share it is too faint to matter.
+    strong: 0.6,
+    weakest: 0.2,
+    // Rocks lower than this do not stop the beam. They only throw a low shadow, where some of the light is left. The
+    // higher the hand holds the flashlight, the shorter that shadow is.
+    lowRock: 0.9,
+    handHeight: 1.25,
+    leftInShadow: 0.35,
     switchTime: 0.18,
   },
   vision: {
@@ -51,6 +60,8 @@ export const CONFIG = {
     // A small circle around the player is always visible.
     nearRadius: 2.8,
     crouchFactor: 0.8,
+    // Without a light, the eyes are blocked after this much tall grass.
+    grassDepth: 3.2,
     // Animals stand taller than the ground, so they are seen through a little more grass than the ground is.
     animalGrassDepth: 5,
   },
@@ -64,7 +75,7 @@ export const CONFIG = {
 
   goat: {
     radius: 0.4,
-    // Seconds for the light bar to go from empty to full, and from full to empty.
+    // Seconds for the light bar to go from empty to full, and from full to empty. Weak light fills it slower.
     fillSeconds: 3,
     drainSeconds: 6,
     // The goat counts as lit for this long after the beam leaves it, so a shaky hand does not confuse it.
@@ -118,7 +129,9 @@ export const CONFIG = {
     sightLit: 20,
     sightBehind: 3.5,
     sightHalfAngle: 100,
+    // It sees the shepherd through this much tall grass, and through more of it when the flashlight is on.
     sightGrassDepth: 2,
+    sightLitGrassDepth: 3.2,
     // A hidden player is found at once when touched. Inside the wider radius the monster slowly notices them,
     // much sooner when they move. The seconds are for a monster standing right beside them.
     touchRadius: 0.6,

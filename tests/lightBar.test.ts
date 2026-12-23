@@ -45,18 +45,41 @@ describe('the light bar', () => {
     expect(sim.herds[0]!.bar).toBe(0);
   });
 
-  it('does not fill through a rock', () => {
+  it('does not fill through a large rock', () => {
     const sim = goatAhead({ rocks: [{ x: 50, z: 55, r: 1 }] });
     run(sim, 2, lit);
     expect(sim.herds[0]!.bar).toBe(0);
   });
 
-  it('does not fill through deep tall grass, but does through a thin strip', () => {
-    const deep = goatAhead({ patches: [{ x: 50, z: 55, radius: 3, terrain: TALL }] });
-    run(deep, 2, lit);
-    expect(deep.herds[0]!.bar).toBe(0);
-    const thin = goatAhead({ patches: [{ x: 50, z: 55, radius: 1, terrain: TALL }] });
-    run(thin, 2, lit);
-    expect(thin.herds[0]!.bar).toBeGreaterThan(0.5);
+  it('fills over a low rock as fast as in the open', () => {
+    const open = goatAhead();
+    const sim = goatAhead({ rocks: [{ x: 50, z: 55, r: 0.6, height: CONFIG.light.lowRock - 0.1 }] });
+    run(open, 2, lit);
+    run(sim, 2, lit);
+    expect(sim.herds[0]!.bar).toBeCloseTo(open.herds[0]!.bar, 5);
+  });
+
+  it('fills through tall grass, at full speed behind a little and slower the deeper it gets', () => {
+    const barBehind = (radius: number) => {
+      const sim = goatAhead({ patches: [{ x: 50, z: 55, radius, terrain: TALL }] });
+      run(sim, 2, lit);
+      return sim.herds[0]!.bar;
+    };
+    const [open, little, more, deep] = [0, 1.5, 3, 4].map(barBehind);
+    expect(little).toBeCloseTo(open!, 5);
+    expect(more).toBeLessThan(open! - 0.1);
+    expect(deep).toBeLessThan(more! - 0.1);
+    expect(deep).toBeGreaterThan(0.15);
+  });
+
+  it('does not fill when hardly any light is left', () => {
+    const sim = goatAhead({ goats: [{ x: 50, z: 66 }], patches: [{ x: 50, z: 58, radius: 7, terrain: TALL }] });
+    run(sim, 2, lit);
+    expect(sim.herds[0]!.bar).toBe(0);
+  });
+
+  it('wakes a goat in weak light', () => {
+    const sim = goatAhead({ patches: [{ x: 50, z: 55, radius: 3, terrain: TALL }] });
+    expect(kinds(run(sim, CONFIG.goat.fillSeconds * 3, lit))).toContain('wake');
   });
 });

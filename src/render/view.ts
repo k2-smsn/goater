@@ -156,6 +156,7 @@ export class View {
     if (player.speed > 0.2 || player.crouching) this.trail.push(x, z, player.crouching ? 0.75 : 0.62, 1);
     this.drawMonster(sim, alpha, dt);
     this.drawGoats(sim, x, z, alpha, dt);
+    this.sight.finish();
     this.trail.settle(dt);
     this.prints?.update(sim.tracks);
     this.addLampGlows(sim, x, z, facing);
@@ -226,8 +227,9 @@ export class View {
     return this.lightMix * dim * (1 - weak * smoothstep(0.1, 0.5, flicker) * 0.8);
   }
 
-  // How well an animal can be seen, from 0 to 1. Something that rises above the grass is not hidden by it.
-  private visibility(sim: Simulation, x: number, z: number, grassDepth: number): number {
+  // How well an animal can be seen, from 0 to 1. Something that rises above the grass is not hidden by it. The
+  // flashlight shows an animal through more grass than the eyes alone, and grass counts twice for one that lies flat.
+  private visibility(sim: Simulation, x: number, z: number, grassDepth: number, flat = false): number {
     if (this.reveal) return 1;
     const eye = this.shared.night.uEye.value;
     const aim = this.shared.night.uAim.value;
@@ -240,7 +242,11 @@ export class View {
     const inCone = smoothstep(cone.y - 0.03, cone.y + 0.03, turn) * (1 - smoothstep(cone.z * 0.92, cone.z * 1.05, away));
     const seen = Math.max(near, inCone);
     if (seen <= 0) return 0;
-    return sim.field.clearLine(eye.x, eye.y, x, z, grassDepth) ? seen : 0;
+    if (sim.field.clearLine(eye.x, eye.y, x, z, grassDepth)) return seen;
+    const beam = this.shared.night.uBeam.value;
+    if (this.lightMix < 0.5 || turn < beam.y || away > beam.z) return 0;
+    const light = sim.field.lightBetween(eye.x, eye.y, x, z);
+    return (flat ? light * light : light) >= CONFIG.light.weakest ? seen : 0;
   }
 
   // GLOWS AND EDGES
@@ -297,7 +303,8 @@ export class View {
     const z = lerp(monster.prevZ, monster.z, alpha);
     const heading = monster.prevHeading + angleDelta(monster.prevHeading, monster.heading) * alpha;
     const risen = this.monster.rise > 0.55;
-    const seen = this.visibility(sim, x, z, risen ? 99 : CONFIG.vision.animalGrassDepth * 0.5);
+    const flat = !risen && monster.state !== 'mimic';
+    const seen = this.visibility(sim, x, z, risen ? 99 : CONFIG.vision.animalGrassDepth * 0.5, flat);
     this.monsterFade = approach(this.monsterFade, seen, dt * 7);
     if (monster.state === 'mimic' && monster.lit) this.mimicBar = approach(this.mimicBar, 1, dt * 5);
     else this.mimicBar = approach(this.mimicBar, 0, dt * 3);

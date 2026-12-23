@@ -94,16 +94,17 @@ export class Simulation {
     return Math.abs(x - pen.x) < pen.halfWidth && Math.abs(z - pen.z) < pen.halfDepth - 0.3;
   }
 
-  // True when the beam falls on something round at this place and nothing blocks it on the way.
-  beamHits(x: number, z: number, radius: number): boolean {
+  // How well the beam works on something round at this place, from 0 to 1. Light that is too faint counts as none.
+  beamOn(x: number, z: number, radius: number): number {
     const { player } = this;
-    if (!player.lightOn) return false;
+    if (!player.lightOn) return 0;
     const away = distance(player.x, player.z, x, z);
-    if (away > CONFIG.light.range + radius) return false;
+    if (away > CONFIG.light.range + radius) return 0;
     const half = CONFIG.light.halfAngle * DEG + Math.atan2(radius, Math.max(away, 0.1));
     const turn = angleDelta(player.facing, headingOf(x - player.x, z - player.z));
-    if (Math.abs(turn) > half) return false;
-    return this.field.clearLine(player.x, player.z, x, z, CONFIG.light.grassDepth);
+    if (Math.abs(turn) > half) return 0;
+    const light = this.field.lightBetween(player.x, player.z, x, z);
+    return light < CONFIG.light.weakest ? 0 : Math.min(1, light / CONFIG.light.strong);
   }
 
   isTall(x: number, z: number): boolean {

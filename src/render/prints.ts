@@ -115,7 +115,7 @@ function createMaterial(terrain: THREE.IUniform, size: number, shared: SharedUni
         // The drawn edge of a mud patch is uneven, so prints fade out where the mud does.
         float mud = smoothstep(0.3, 0.6, texture2D(uTerrain, vPlace.xz / uSize).g);
         if ((inside + rim) * mud < 0.02) discard;
-        Sight s = sightAt(vPlace.xz, 0.0);
+        Sight s = sightAt(vPlace, 0.0);
         // The sunk part is dark, and the edge that was pushed up catches the light.
         vec3 raised = nightShade(vec3(0.25, 0.2, 0.15), vec3(0.0, 1.0, 0.0), vPlace, 1.0, s, vec2(1.0, 0.0));
         vec3 color = mix(raised, vec3(0.004, 0.005, 0.007), inside);

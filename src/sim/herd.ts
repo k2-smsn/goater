@@ -37,6 +37,8 @@ export class Herd {
   leading = false;
   waiting = false;
   private sinceLit = 99;
+  // How well the light worked when it last fell on the herd, from 0 to 1.
+  private light = 1;
   private waited = 0;
   private ignoring = 0;
   private boltLeft = 0;
@@ -54,15 +56,19 @@ export class Herd {
     return this.sinceLit < CONFIG.goat.litGrace;
   }
 
-  // Finds out which goats the beam is on. This runs less often than the rest because it traces lines of sight.
+  // Finds out which goats the beam is on. The best lit one counts for the whole herd. This runs less often than the
+  // rest because it traces lines of sight.
   checkLight(sim: Simulation): void {
-    let any = false;
+    let strongest = 0;
     for (const goat of this.goats) {
-      goat.lit = !goat.home && sim.beamHits(goat.x, goat.z, CONFIG.goat.radius);
+      const beam = goat.home ? 0 : sim.beamOn(goat.x, goat.z, CONFIG.goat.radius);
+      goat.lit = beam > 0;
       const byLantern = this.awake && !goat.home && sim.baseDistance(goat.x, goat.z) < CONFIG.base.goatLight;
-      any ||= goat.lit || byLantern;
+      strongest = Math.max(strongest, byLantern ? 1 : beam);
     }
-    if (any) this.sinceLit = 0;
+    if (strongest === 0) return;
+    this.sinceLit = 0;
+    this.light = strongest;
   }
 
   update(sim: Simulation, dt: number): void {
@@ -91,7 +97,7 @@ export class Herd {
   // THE LIGHT BAR
 
   private updateBar(sim: Simulation, dt: number): void {
-    const change = this.lit ? dt / CONFIG.goat.fillSeconds : -dt / CONFIG.goat.drainSeconds;
+    const change = this.lit ? (dt * this.light) / CONFIG.goat.fillSeconds : -dt / CONFIG.goat.drainSeconds;
     this.bar = clamp(this.bar + change, 0, 1);
     if (!this.awake && this.bar >= 1) this.wake(sim);
     else if (this.awake && this.bar <= 0) this.freeze(sim);

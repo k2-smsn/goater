@@ -223,8 +223,8 @@ function createGrassMaterial(kind: Kind, uniforms: Record<string, THREE.IUniform
           return;
         }
 
-        Sight s = sightAt(root, 0.25);
         float t = position.y;
+        Sight s = sightAt(vec3(root.x, height * t, root.y), 0.25);
 
         // Waves roll over the field and grow with the wind that is heard. Grass that is not being watched moves
         // much less.
