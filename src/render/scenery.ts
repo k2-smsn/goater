@@ -1,27 +1,26 @@
 // SCENERY
-// Rocks, trees, the hut, the pen and everything around the field. All things of one kind are drawn at once.
+// Rocks, trees, the barn and everything around the field. All things of one kind are drawn at once.
 
 import * as THREE from 'three';
 import type { Field } from '../sim/field.ts';
-import { fencePosts, type Base } from '../sim/layout.ts';
+import type { Base } from '../sim/layout.ts';
+import { barnFrame, barnRoof } from './barn.ts';
 import { createBoundary } from './boundary.ts';
 import { createSceneryMaterial, type SharedUniforms } from './materials.ts';
 import { treeGeometry } from './plants.ts';
 import { placeOf, Scatter, type Place, type Shown } from './scatter.ts';
-import { box, limb, lump, merge, type Rgb, type Vec } from './shapes.ts';
+import { lump, merge, type Rgb } from './shapes.ts';
 
 const STONE: Rgb = [0.27, 0.28, 0.29];
 const STONE_DARK: Rgb = [0.19, 0.2, 0.2];
-const PLANK: Rgb = [0.25, 0.17, 0.11];
-const PLANK_DARK: Rgb = [0.16, 0.11, 0.075];
-const THATCH: Rgb = [0.31, 0.25, 0.14];
-const GLOW: Rgb = [3.4, 1.9, 0.75];
 
 // The camera has to move this far before the things in the picture are chosen again.
 const REFRESH_EVERY = 2;
 
 export class Scenery {
   readonly group = new THREE.Group();
+  private readonly roof: THREE.Mesh;
+  private readonly roofFade: THREE.IUniform<number>;
   private readonly scatters: Scatter[] = [];
   private readonly last = { x: Infinity, z: Infinity, side: 0 };
 
@@ -38,9 +37,24 @@ export class Scenery {
       this.scatters.push(new Scatter(tree.leaves, trees.filter(pick), crowns));
     }
     this.scatters.push(...createBoundary(field.size, shared));
-    const home = new THREE.Mesh(baseGeometry(base), material);
-    home.geometry.computeBoundingSphere();
-    this.group.add(home, ...this.scatters.map((scatter) => scatter.mesh));
+    const sheets = createSceneryMaterial(shared, 1.1, 'roof');
+    this.roofFade = sheets.uniforms.uOpen as THREE.IUniform<number>;
+    // The barn covers a large part of the picture. When it is drawn first, nothing behind it has to be worked out.
+    this.roof = new THREE.Mesh(barnRoof(base), sheets);
+    const frame = new THREE.Mesh(barnFrame(base), material);
+    this.roof.renderOrder = -2;
+    frame.renderOrder = -1;
+    this.group.add(this.roof, frame, ...this.scatters.map((scatter) => scatter.mesh));
+  }
+
+  // How far the sheets on the barn have faded, from 0 to 1. The wooden frame of the roof always stays.
+  get roofOpen(): number {
+    return this.roofFade.value;
+  }
+
+  set roofOpen(open: number) {
+    this.roofFade.value = open;
+    this.roof.visible = open < 1;
   }
 
   // Chooses what is drawn, again after the camera has moved a little or the screen has changed its shape.
@@ -59,69 +73,4 @@ function rockGeometry(variant: number): THREE.BufferGeometry {
     lump([1, 0.8, 0.9], [0.7, 0.12, 0.45], STONE_DARK, 0, 1, 0.2, seed + 1),
     lump([0.6, 0.4, 0.6], [-0.8, 0.05, 0.4], STONE, 0, 0, 0.1, seed + 2),
   ]);
-}
-
-// THE BASE
-
-function baseGeometry(base: Base): THREE.BufferGeometry {
-  return merge([...hutParts(base), ...fenceParts(base), ...lanternParts(base)]);
-}
-
-function hutParts(base: Base): THREE.BufferGeometry[] {
-  const { x, z, width, depth } = base.hut;
-  const front = z + depth / 2;
-  const parts = [
-    box([width, 2, depth], [x, 1, z], PLANK),
-    box([width + 0.1, 0.4, depth + 0.1], [x, 0.2, z], STONE),
-    box([1, 1.65, 0.1], [x + 0.9, 0.88, front + 0.02], PLANK_DARK),
-    box([0.85, 0.65, 0.06], [x - 1.15, 1.2, front + 0.03], GLOW),
-    box([0.07, 0.7, 0.1], [x - 1.15, 1.2, front + 0.05], PLANK_DARK),
-    box([0.95, 0.07, 0.1], [x - 1.15, 1.2, front + 0.05], PLANK_DARK),
-    box([0.5, 1.1, 0.5], [x - 1.6, 3.2, z - 0.8], STONE_DARK),
-  ];
-  for (let i = 0; i < 6; i++) parts.push(box([0.05, 1.9, 0.05], [x - width / 2 + 0.3 + i * 0.95, 1, front + 0.01], PLANK_DARK));
-  // Two leaning slabs and rows of thatch make the roof.
-  for (const side of [-1, 1]) {
-    for (let row = 0; row < 4; row++) {
-      const t = (row + 0.5) / 4;
-      const shade = 0.8 + 0.2 * ((row + (side > 0 ? 1 : 0)) % 2);
-      const color: Rgb = [THATCH[0] * shade, THATCH[1] * shade, THATCH[2] * shade];
-      const at: Vec = [x, 3.05 - t * 1.25, z + side * t * (depth / 2 + 0.5)];
-      parts.push(box([width + 0.7, 0.16, 0.8], at, color, 0, [side * 0.48, 0, 0]));
-    }
-  }
-  parts.push(box([width + 0.75, 0.16, 0.3], [x, 3.12, z], PLANK_DARK));
-  return parts;
-}
-
-function fenceParts(base: Base): THREE.BufferGeometry[] {
-  const { pen } = base;
-  const posts = fencePosts(base).filter((_, i) => i % 2 === 0);
-  const parts = posts.map((p, i) => limb([p.x, -0.1, p.z], [p.x + ((i % 3) - 1) * 0.03, 1.05, p.z], 0.07, 0.055, PLANK_DARK, 0, 5));
-  const left = pen.x - pen.halfWidth;
-  const right = pen.x + pen.halfWidth;
-  const top = pen.z - pen.halfDepth;
-  const front = pen.z + pen.halfDepth;
-  for (const y of [0.42, 0.85]) {
-    parts.push(limb([left, y, top], [right, y, top], 0.04, 0.04, PLANK, 0, 4));
-    parts.push(limb([left, y, top], [left, y, front], 0.04, 0.04, PLANK, 0, 4));
-    parts.push(limb([right, y, top], [right, y, front], 0.04, 0.04, PLANK, 0, 4));
-    parts.push(limb([left, y, front], [pen.x - pen.gate / 2, y, front], 0.04, 0.04, PLANK, 0, 4));
-    parts.push(limb([pen.x + pen.gate / 2, y, front], [right, y, front], 0.04, 0.04, PLANK, 0, 4));
-  }
-  for (const [dx, dz, seed] of [[-2.8, -2.4, 3], [2.6, -2.2, 6]] as const) {
-    parts.push(lump([1.3, 0.7, 1], [pen.x + dx, 0.2, pen.z + dz], THATCH, 0, 1, 0.12, seed));
-  }
-  return parts;
-}
-
-function lanternParts(base: Base): THREE.BufferGeometry[] {
-  const { x, z } = base.lantern;
-  return [
-    limb([x, -0.1, z], [x, 2.5, z], 0.075, 0.06, PLANK_DARK, 0, 5),
-    limb([x, 2.42, z], [x + 0.5, 2.5, z + 0.1], 0.04, 0.035, PLANK_DARK, 0, 4),
-    box([0.2, 0.26, 0.2], [x + 0.46, 2.2, z + 0.1], GLOW),
-    box([0.26, 0.05, 0.26], [x + 0.46, 2.36, z + 0.1], PLANK_DARK),
-    box([0.26, 0.05, 0.26], [x + 0.46, 2.05, z + 0.1], PLANK_DARK),
-  ];
 }

@@ -167,7 +167,8 @@ vec3 nightShade(vec3 albedo, vec3 normal, vec3 place, float shade, Sight s, vec2
   if (lampGap < 19.0) {
     lampFall = pow(1.0 - lampGap / 19.0, 2.2) * (0.35 + 0.65 * max(dot(normal, toLamp / lampGap), 0.0));
   }
-  vec3 lamp = LAMP_COLOR * lampFall * uLamp.w * mix(1.0, 0.62, unseen);
+  // Where hardly any moonlight falls, which is below the floor of the barn, the lantern does not reach either.
+  vec3 lamp = LAMP_COLOR * lampFall * uLamp.w * mix(1.0, 0.62, unseen) * smoothstep(0.1, 0.35, shade);
 
   vec3 beam = vec3(0.0);
   if (s.beam > 0.0) {

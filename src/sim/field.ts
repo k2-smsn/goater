@@ -10,7 +10,7 @@ export const TALL = 1;
 export const MUD = 2;
 export type Terrain = typeof SHORT | typeof TALL | typeof MUD;
 
-export type ObstacleKind = 'rock' | 'tree' | 'hut' | 'post' | 'lantern';
+export type ObstacleKind = 'rock' | 'tree' | 'post';
 
 export interface Obstacle {
   kind: ObstacleKind;

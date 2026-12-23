@@ -18,8 +18,8 @@ const NEARER = 1.8;
 // How far the picture moves towards where the shepherd looks, with the flashlight off and on.
 const LEAN_DARK = 2.2;
 const LEAN_LIT = 4.6;
-// Behind the title, the picture moves this far to the left and up, so the base stands beside the text.
-const TITLE_LEFT = 6.5;
+// Behind the title, the picture moves this far to the left and up, so the barn stands beside the text.
+const TITLE_LEFT = 1.3;
 const TITLE_UP = 6;
 // A screen narrower than the first shape slowly changes to a steeper view from further away. At the second shape, which
 // is a phone held upright, the change is complete.

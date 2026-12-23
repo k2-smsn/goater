@@ -7,8 +7,24 @@ import { NIGHT_GLSL } from './nightShader.ts';
 
 const SPREAD = 26;
 const RINGS = 7;
+// The far end of the fan is this high above the ground.
+const END = 0.6;
 
-export function createBeam(shared: SharedUniforms): THREE.Mesh {
+export class Beam {
+  readonly mesh: THREE.Mesh;
+  private readonly end: THREE.IUniform<number> = { value: END };
+
+  constructor(shared: SharedUniforms) {
+    this.mesh = createFan(shared, this.end);
+  }
+
+  // The fan slopes down to the ground. Over a raised floor it would sink into the boards, so its far end is lifted.
+  liftEnd(floor: number): void {
+    this.end.value = END + floor;
+  }
+}
+
+function createFan(shared: SharedUniforms, end: THREE.IUniform<number>): THREE.Mesh {
   const corners: number[] = [];
   const faces: number[] = [];
   for (let ring = 0; ring <= RINGS; ring++) {
@@ -24,20 +40,22 @@ export function createBeam(shared: SharedUniforms): THREE.Mesh {
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(corners), 3));
   geometry.setIndex(faces);
   const material = new THREE.ShaderMaterial({
-    uniforms: { ...shared.night },
+    uniforms: { ...shared.night, uEnd: end },
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     vertexShader: `
       ${NIGHT_GLSL}
+      uniform float uEnd;
       varying vec3 vPlace;
       varying float vAlong;
       void main() {
-        float half_ = acos(uBeam.y) * 1.02;
+        // Wider than the light, because far away the light is centred on the shepherd and not on the hand.
+        float half_ = acos(uBeam.y) * 1.25;
         float turn = atan(uAim.x, uAim.y) + position.x * 2.0 * half_;
         vec2 at = uHand.xz + vec2(sin(turn), cos(turn)) * position.y * uBeam.z;
-        vPlace = vec3(at.x, mix(uHand.y, 0.6, position.y), at.y);
+        vPlace = vec3(at.x, mix(uHand.y, uEnd, position.y), at.y);
         vAlong = position.y;
         gl_Position = projectionMatrix * viewMatrix * vec4(vPlace, 1.0);
       }`,

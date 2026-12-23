@@ -20,7 +20,6 @@ export interface Print extends Spot {
 }
 
 export interface Base extends Spot {
-  hut: Spot & { width: number; depth: number };
   pen: Spot & { halfWidth: number; halfDepth: number; gate: number };
   lantern: Spot;
 }
@@ -73,27 +72,26 @@ function buildLayout(seed: number, rules: NightRules, attempt: number): Layout |
 }
 
 // THE BASE
-// The hut, pen and lantern always stand in the same arrangement, so the base is recognised every night.
+// The barn always stands in the same place, so the base is recognised every night. The pen is the inside of the barn, and
+// the lantern hangs from its corner.
 function placeBase(field: Field): Base {
   const x = field.size / 2;
   const z = 11;
   const base: Base = {
     x,
     z,
-    hut: { x: x - 5, z: z - 3.6, width: 5.4, depth: 4 },
     pen: { x: x + 4.6, z: z - 2.6, halfWidth: 4.2, halfDepth: 3.5, gate: 3.4 },
-    lantern: { x: x - 1.5, z: z - 0.6 },
+    lantern: { x: x + 0.05, z: z + 1.65 },
   };
-  for (const ox of [-1.55, 0, 1.55]) {
-    for (const oz of [-0.85, 0.85]) addSolid(field, 'hut', base.hut.x + ox, base.hut.z + oz, 1.2, 3, true);
+  for (const { x: px, z: pz } of wallPosts(base)) {
+    field.addObstacle({ kind: 'post', x: px, z: pz, r: 0.3, height: 1, blocksSight: false, turn: 0, scale: 1 });
   }
-  for (const post of fencePosts(base)) addSolid(field, 'post', post.x, post.z, 0.3, 1, false);
-  addSolid(field, 'lantern', base.lantern.x, base.lantern.z, 0.15, 2.5, false);
   return base;
 }
 
-// Posts stand close enough together that nothing walks between them. The gate faces the field.
-export function fencePosts(base: Base): Spot[] {
+// The walls of the barn are rows of posts that stand so close together that nothing walks between them. The gate faces
+// the field.
+function wallPosts(base: Base): Spot[] {
   const { x, z, halfWidth, halfDepth, gate } = base.pen;
   const posts: Spot[] = [];
   const across = Math.round((halfWidth * 2) / 0.7);
@@ -108,12 +106,6 @@ export function fencePosts(base: Base): Spot[] {
     posts.push({ x: x - halfWidth, z: pz }, { x: x + halfWidth, z: pz });
   }
   return posts;
-}
-
-type BasePart = 'hut' | 'post' | 'lantern';
-
-function addSolid(field: Field, kind: BasePart, x: number, z: number, r: number, height: number, sight: boolean): void {
-  field.addObstacle({ kind, x, z, r, height, blocksSight: sight, turn: 0, scale: 1 });
 }
 
 function scatterObstacles(field: Field, base: Base, rng: Rng): void {

@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { MUD, TALL, type Field, type Obstacle } from '../sim/field.ts';
+import type { Base } from '../sim/layout.ts';
 import { clamp, smoothstep } from '../sim/maths.ts';
 import { Rng } from '../sim/rng.ts';
 
@@ -12,7 +13,7 @@ const DETAIL = 3;
 const SHADOW_X = 0.75;
 const SHADOW_Z = 0.66;
 
-export function createTerrainMap(field: Field, noise: NoiseTiles): THREE.DataTexture {
+export function createTerrainMap(field: Field, base: Base, noise: NoiseTiles): THREE.DataTexture {
   const side = field.size * DETAIL;
   const data = new Uint8Array(side * side * 4);
   const tall = blurredCells(field, TALL);
@@ -32,9 +33,11 @@ export function createTerrainMap(field: Field, noise: NoiseTiles): THREE.DataTex
     }
   }
   for (const obstacle of field.obstacles) {
+    if (obstacle.kind === 'post') continue;
     castMoonShadow(data, side, obstacle);
-    if (obstacle.kind !== 'post') clearGrass(data, side, obstacle);
+    clearGrass(data, side, obstacle);
   }
+  castBarnShadow(data, side, base);
   const texture = new THREE.DataTexture(data, side, side, THREE.RGBAFormat, THREE.UnsignedByteType);
   texture.minFilter = texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
@@ -88,9 +91,26 @@ function clearGrass(data: Uint8Array, side: number, o: Obstacle): void {
 }
 
 function shadowLength(o: Obstacle): number {
-  if (o.kind === 'tree') return 4.2 * o.scale;
-  if (o.kind === 'hut') return 2.6;
-  return o.kind === 'rock' ? o.r * 0.9 : 0.8;
+  return o.kind === 'tree' ? 4.2 * o.scale : o.r * 0.9;
+}
+
+// Under the raised floor it is almost black, and the roof throws a wide shadow beside the barn.
+function castBarnShadow(data: Uint8Array, side: number, { pen }: Base): void {
+  darkenBox(data, side, pen.x, pen.z, pen.halfWidth, pen.halfDepth, 0.35, 0.88);
+  const length = 2.2;
+  darkenBox(data, side, pen.x + SHADOW_X * length, pen.z + SHADOW_Z * length, pen.halfWidth + 0.5, pen.halfDepth + 0.5, 0.45, 0.62);
+}
+
+function darkenBox(data: Uint8Array, side: number, x: number, z: number, halfWidth: number, halfDepth: number, soft: number, amount: number): void {
+  for (let pz = Math.floor((z - halfDepth - soft) * DETAIL); pz <= (z + halfDepth + soft) * DETAIL; pz++) {
+    for (let px = Math.floor((x - halfWidth - soft) * DETAIL); px <= (x + halfWidth + soft) * DETAIL; px++) {
+      if (px < 0 || pz < 0 || px >= side || pz >= side) continue;
+      const outside = Math.max(Math.abs((px + 0.5) / DETAIL - x) - halfWidth, Math.abs((pz + 0.5) / DETAIL - z) - halfDepth);
+      const light = 255 * (1 - amount * (1 - smoothstep(-soft, soft, outside)));
+      const i = (pz * side + px) * 4 + 2;
+      if (light < data[i]!) data[i] = light;
+    }
+  }
 }
 
 function darken(data: Uint8Array, side: number, x: number, z: number, radius: number, amount: number): void {

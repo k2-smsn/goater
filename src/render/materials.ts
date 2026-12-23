@@ -22,18 +22,21 @@ export interface SharedUniforms {
 }
 
 // Plants bend in the wind, and their leaves can be seen from both sides. A crown stands between the camera and the field,
-// so it also opens up wherever it would hide something the shepherd can see.
-export type SceneryKind = 'solid' | 'plant' | 'crown';
+// so it also opens up wherever it would hide something the shepherd can see. A roof is made of rusty sheets with waves in
+// them, and opens up as a whole.
+export type SceneryKind = 'solid' | 'plant' | 'crown' | 'roof';
 
 // Scenery drawn many times: rocks, trees, fence posts, walls and plants.
 export function createSceneryMaterial(shared: SharedUniforms, bias: number, kind: SceneryKind = 'solid'): THREE.ShaderMaterial {
   const defines: Record<string, number> = {};
-  if (kind !== 'solid') defines.PLANT = 1;
+  const plant = kind === 'plant' || kind === 'crown';
+  if (plant) defines.PLANT = 1;
   if (kind === 'crown') defines.CROWN = 1;
+  if (kind === 'roof') defines.ROOF = 1;
   return new THREE.ShaderMaterial({
-    side: kind === 'solid' ? THREE.FrontSide : THREE.DoubleSide,
+    side: plant ? THREE.DoubleSide : THREE.FrontSide,
     defines,
-    uniforms: { ...shared.night, uFrameSeed: shared.uFrameSeed, uBias: { value: bias } },
+    uniforms: { ...shared.night, uFrameSeed: shared.uFrameSeed, uBias: { value: bias }, uOpen: { value: 0 } },
     vertexShader: `
       ${NIGHT_GLSL}
       attribute vec3 color;
@@ -67,11 +70,15 @@ export function createSceneryMaterial(shared: SharedUniforms, bias: number, kind
       ${FINISH_GLSL}
       ${DOTS_GLSL}
       uniform float uBias;
+      uniform float uOpen;
       varying vec3 vColor;
       varying vec3 vPlace;
       varying vec3 vNormal;
       varying vec2 vAir;
       void main() {
+        #ifdef ROOF
+          if (uOpen > dots()) discard;
+        #endif
         #ifdef CROWN
           // Follows the view on to what is behind the leaf, once at the height of a goat and once at that of a head.
           vec3 ray = vPlace - cameraPosition;
@@ -83,10 +90,28 @@ export function createSceneryMaterial(shared: SharedUniforms, bias: number, kind
         #endif
         float low = 0.6 + 0.4 * smoothstep(0.0, 0.7, vPlace.y);
         vec3 normal = normalize(vNormal);
+        vec3 color = vColor * low;
+        vec3 place = vPlace;
+        Sight seen = sightAt(vPlace, uBias);
+        #ifdef ROOF
+          if (normal.y > 0.5) {
+            // Rust runs down the sheets in long streaks, and the waves in the steel catch the light on one side.
+            float streaks = textureLod(uNoise, vPlace.xz * vec2(0.47, 0.06), 0.0).r;
+            float stains = textureLod(uNoise, vPlace.zx * 0.13, 0.0).g;
+            color = mix(color, vec3(0.2, 0.082, 0.03), smoothstep(0.44, 0.6, streaks * 0.55 + stains * 0.45) * 0.85);
+            color *= 0.7 + 0.6 * textureLod(uNoise, vPlace.xz * vec2(0.31, 0.19) + 0.4, 0.0).b;
+            float wave = vPlace.x * TURN / 0.17;
+            color *= 0.8 + 0.2 * sin(wave);
+            normal = normalize(normal + vec3(cos(wave) * 0.45, 0.0, 0.0));
+            // The flashlight and the lantern are below the roof, so hardly any light gets on top.
+            place.y += 6.0;
+            seen.beam = 0.0;
+          }
+        #endif
         #ifdef PLANT
           if (!gl_FrontFacing) normal = -normal;
         #endif
-        gl_FragColor = finish(nightShade(vColor * low, normal, vPlace, 1.0, sightAt(vPlace, uBias), vAir));
+        gl_FragColor = finish(nightShade(color, normal, place, 1.0, seen, vAir));
       }`,
   });
 }

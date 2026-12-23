@@ -15,6 +15,8 @@ export class Rig {
   readonly bones: THREE.Object3D[];
   readonly root: THREE.Object3D;
   readonly uniforms: BodyUniforms;
+  // How far the ground under the feet is raised.
+  lift = 0;
 
   constructor(specs: readonly BoneSpec[], geometry: THREE.BufferGeometry, shared: SharedUniforms) {
     this.root = new THREE.Object3D();

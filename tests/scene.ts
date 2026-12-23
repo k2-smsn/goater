@@ -38,9 +38,8 @@ export function scene(options: SceneOptions = {}): Simulation {
   const base = {
     x: 50,
     z: 11,
-    hut: { x: 45, z: 7.4, width: 5.4, depth: 4 },
     pen: { x: 54.6, z: 8.4, halfWidth: 4.2, halfDepth: 3.5, gate: 3.4 },
-    lantern: { x: 48.5, z: 10.4 },
+    lantern: { x: 50.05, z: 12.65 },
   };
   const layout: Layout = {
     seed: 1,

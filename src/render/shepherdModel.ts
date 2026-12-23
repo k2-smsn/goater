@@ -102,7 +102,7 @@ export class ShepherdModel {
     const breath = Math.sin(time * 1.9) * 0.015;
     const c = this.crouch;
 
-    rig.root.position.set(x, 0, z);
+    rig.root.position.set(x, rig.lift, z);
     rig.root.rotation.y = facing;
     rig.bone(HIPS).position.set(0, 0.86 - c * 0.42 + lift, -c * 0.12);
     // The legs follow the way of walking, while the upper body keeps facing the light.

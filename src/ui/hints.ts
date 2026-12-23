@@ -73,7 +73,7 @@ export const HINTS: readonly Hint[] = [
   },
   {
     id: 'battery',
-    text: 'The flashlight is running low. It charges in the light of the hut.',
+    text: 'The flashlight is running low. It charges in the light of the barn.',
     when: (sim) => sim.rules.battery && sim.player.battery < 0.35,
   },
 ];
@@ -90,7 +90,7 @@ export function nightIntro(night: number, goats: number): string {
     'The field is bigger tonight.',
     'Two goats are out. Once they meet, they stay together.',
     'Not everything with horns is a goat.',
-    'The flashlight will not last. It charges at the hut.',
+    'The flashlight will not last. It charges at the barn.',
   ];
   return lines[night - 1] ?? `${goats} goats are out, and it knows this field by now.`;
 }

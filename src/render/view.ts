@@ -6,9 +6,11 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.ts';
 import { angleDelta, approach, clamp, DEG, lerp, smoothstep } from '../sim/maths.ts';
 import type { Simulation } from '../sim/simulation.ts';
+import type { Goat } from '../sim/herd.ts';
 import { monsterDread } from '../audio/soundscape.ts';
 import { gustAt } from '../wind.ts';
-import { createBeam } from './beam.ts';
+import { FLOOR, floorAt, gapToBarn, isUnderRoof, lampPlace } from './barn.ts';
+import { Beam } from './beam.ts';
 import { CameraRig } from './cameraRig.ts';
 import { Glows } from './glows.ts';
 import { GOAT_HEAD, GoatModel } from './goatModel.ts';
@@ -22,10 +24,16 @@ import { createNightUniforms } from './nightShader.ts';
 import { Scenery } from './scenery.ts';
 import { Prints } from './prints.ts';
 import type { Quality } from './quality.ts';
+import type { Rig } from './rig.ts';
 import { ShepherdModel } from './shepherdModel.ts';
 import { SightMap } from './sightMap.ts';
 import { createTerrainMap, NoiseTiles } from './terrainMap.ts';
 import { TrailMap } from './trailMap.ts';
+
+// The light of the lantern comes from this far before it.
+const LAMP_AHEAD = 0.3;
+// Goats that are home can be seen from this close, in metres to the middle of the barn.
+const ROOF_OPENS_WITHIN = 10;
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -41,7 +49,7 @@ export class View {
   private readonly bars = new LightBars();
   private readonly glows = new Glows();
   private readonly lens = new Lens();
-  private readonly beam: THREE.Mesh;
+  private readonly beam: Beam;
   private prints: Prints | undefined;
   private readonly spot = new THREE.Vector3();
   private readonly facing = new THREE.Vector3();
@@ -71,7 +79,7 @@ export class View {
     this.shared.night.uNoise.value = this.noise.texture;
     this.shepherd = new ShepherdModel(this.shared);
     this.monster = new MonsterModel(this.shared);
-    this.beam = createBeam(this.shared);
+    this.beam = new Beam(this.shared);
     const trail = { value: this.trail.texture };
     this.grass = new Grass(this.terrain, this.fieldSize, trail, this.shared, quality);
     this.shared.night.uMist.value = quality.mist;
@@ -82,7 +90,7 @@ export class View {
     this.disposeScene();
     this.sim = sim;
     this.scene = new THREE.Scene();
-    this.terrain.value = createTerrainMap(sim.field, this.noise);
+    this.terrain.value = createTerrainMap(sim.field, sim.layout.base, this.noise);
     this.fieldSize.value = sim.field.size;
     this.grass.load(sim.field);
     this.trail.clear(sim.player.x, sim.player.z);
@@ -97,8 +105,9 @@ export class View {
     this.lens.uniforms.uCaught.value = 0;
     this.lens.uniforms.uThreat.value.z = 0;
     for (const goat of this.goats) this.scene.add(goat.rig.mesh);
-    const { lantern } = sim.layout.base;
-    this.shared.night.uLamp.value.set(lantern.x + 0.46, 2.2, lantern.z + 0.4, 1);
+    // The light comes from just before the lantern, so its front is lit as well.
+    const [lampX, lampY, lampZ] = lampPlace(sim.layout.base);
+    this.shared.night.uLamp.value.set(lampX, lampY, lampZ + LAMP_AHEAD, 1);
     this.cameraRig.keepInside(sim.field.size);
     this.cameraRig.jumpTo(sim.player.x, sim.player.z);
     this.lightMix = 0;
@@ -106,7 +115,7 @@ export class View {
 
   // Parts that are used again every night.
   private lasting(): THREE.Object3D[] {
-    return [this.shepherd.rig.mesh, this.monster.rig.mesh, this.bars.mesh, this.glows.points, this.beam, this.lens.mesh];
+    return [this.shepherd.rig.mesh, this.monster.rig.mesh, this.bars.mesh, this.glows.points, this.beam.mesh, this.lens.mesh];
   }
 
   // Frees everything, including the connection to the graphics card.
@@ -151,6 +160,7 @@ export class View {
     const x = lerp(player.prevX, player.x, alpha);
     const z = lerp(player.prevZ, player.z, alpha);
     const facing = player.prevFacing + angleDelta(player.prevFacing, player.facing) * alpha;
+    this.standOnFloor(sim, this.shepherd.rig, x, z, dt);
     this.shepherd.pose(player, x, z, facing, this.time, dt);
     this.updateSight(sim, x, z, facing, dt);
     this.glows.begin();
@@ -158,12 +168,14 @@ export class View {
     if (player.speed > 0.2 || player.crouching) this.trail.push(x, z, player.crouching ? 0.75 : 0.62, 1);
     this.drawMonster(sim, alpha, dt);
     this.drawGoats(sim, x, z, alpha, dt);
+    this.openRoof(sim, x, z, dt);
     this.sight.finish();
     this.trail.settle(dt);
     this.prints?.update(sim.tracks);
     this.addLampGlows();
     this.glows.end();
-    this.beam.visible = this.lightMix > 0.01;
+    this.beam.mesh.visible = this.lightMix > 0.01;
+    this.beam.liftEnd(FLOOR * (1 - smoothstep(CONFIG.light.range, CONFIG.light.range + 3, gapToBarn(sim.layout.base, x, z))));
     this.cameraRig.update(x, z, facing, this.lightMix, this.framing, this.time, dt);
     this.updateLens(sim, x, z, dt);
     this.scenery?.update(this.cameraRig.focus.x, this.cameraRig.focus.z, this.cameraRig.shows);
@@ -185,7 +197,7 @@ export class View {
       short,
       ground: this.ground,
       scenery: this.scenery?.group,
-      beam: this.beam,
+      beam: this.beam.mesh,
       lens: this.lens.mesh,
       everything: this.scene,
     };
@@ -259,7 +271,7 @@ export class View {
     const hand = this.shared.night.uHand.value;
     this.glows.add(hand.x, hand.y, hand.z, 0.75, 1, 0.86, 0.6, this.shared.night.uBeam.value.w * 0.9);
     const lamp = this.shared.night.uLamp.value;
-    this.glows.add(lamp.x, lamp.y, lamp.z - 0.3, 3.4, 1, 0.55, 0.2, lamp.w * 0.5);
+    this.glows.add(lamp.x, lamp.y, lamp.z - LAMP_AHEAD, 3.4, 1, 0.55, 0.2, lamp.w * 0.5);
   }
 
   // Eyes shine back at the flashlight, a little further than the beam can wake a goat.
@@ -302,6 +314,24 @@ export class View {
     uHome.value.set(dx / gap, -dz / gap, smoothstep(13, 22, gap) * lerp(0.3, 0.13, smoothstep(30, 110, gap)));
   }
 
+  // THE BARN
+
+  // Lifts a body onto the ramp and the floor. It takes a moment, so a step up from the side does not look like a jump.
+  private standOnFloor(sim: Simulation, rig: Rig, x: number, z: number, dt: number): void {
+    rig.lift = approach(rig.lift, floorAt(sim.layout.base, x, z), dt * 3);
+  }
+
+  // The roof opens over the shepherd and over any goat that can be seen. Goats that are home are shown while the shepherd
+  // is close, and from further away the barn has its whole roof.
+  private openRoof(sim: Simulation, x: number, z: number, dt: number): void {
+    if (this.scenery === undefined) return;
+    const { base } = sim.layout;
+    const close = Math.hypot(x - base.pen.x, z - base.pen.z) < ROOF_OPENS_WITHIN;
+    const shows = (goat: Goat) => (goat.home ? close : this.goatFade[goat.id]! > 0.3 && isUnderRoof(base, goat.x, goat.z));
+    const open = isUnderRoof(base, x, z) || sim.goats.some(shows);
+    this.scenery.roofOpen = approach(this.scenery.roofOpen, open ? 1 : 0, dt * 2.5);
+  }
+
   // ANIMALS
 
   private drawMonster(sim: Simulation, alpha: number, dt: number): void {
@@ -335,13 +365,14 @@ export class View {
         this.goatFade[goat.id] = fade;
         model.rig.mesh.visible = fade > 0.02;
         model.rig.uniforms.uFade.value = fade;
+        this.standOnFloor(sim, model.rig, x, z, dt);
         model.pose(goat, herd, x, z, heading, eyeX, eyeZ, this.time, dt);
         this.addEyeShine(sim, model, fade);
         if (goat.speed > 0.2) this.trail.push(x, z, 0.55, 0.8);
         if (goat.home) continue;
         if (fade > 0.4) this.sight.addShadow(x, z, eyeX, eyeZ, 0.3);
         const wanted = herd.awake || goat.lit || herd.bar > 0.02 ? 1 : 0;
-        this.bars.add(x, 1.72, z, herd.bar, clamp(fade * wanted, 0, 1));
+        this.bars.add(x, 1.72 + model.rig.lift, z, herd.bar, clamp(fade * wanted, 0, 1));
       }
     }
     // A mimic shows a bar like any goat would, but the bar stays empty.

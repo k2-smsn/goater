@@ -101,7 +101,7 @@ export class GoatModel {
     const speed = clamp(goat.speed / 1.6, 0, 1.6);
     const phase = goat.walked * (goat.speed > 3 ? 3.2 : 6.2);
     this.alarm = lerp(this.alarm, herd.state === 'bolting' ? 1 : 0, 1 - Math.exp(-dt * 8));
-    rig.root.position.set(x, 0, z);
+    rig.root.position.set(x, rig.lift, z);
     rig.root.rotation.y = heading;
     this.poseLegs(phase, speed);
     this.poseIdle(t, speed);
