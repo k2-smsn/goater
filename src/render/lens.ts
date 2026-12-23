@@ -1,8 +1,18 @@
 // THE EDGE OF THE PICTURE
 // Darkens the corners, closes in when the monster is near or the shepherd hides, and shows a warm glow at the edge
-// of the screen in the direction of home. It is one layer over the finished picture, not a second drawing pass.
+// of the screen in the direction of home. A faint red one shows where a hunting monster comes from. It is one layer
+// over the finished picture, not a second drawing pass.
 
 import * as THREE from 'three';
+import { lerp, smoothstep } from '../sim/maths.ts';
+import type { MonsterState } from '../sim/monster.ts';
+
+// How strong the red warning is, from 0 to 1. It only shows while the monster is on its way to the shepherd. A mimic
+// or a monster that has lost the trail must not be given away.
+export function warningLevel(state: MonsterState, away: number): number {
+  if (state !== 'chase' && state !== 'investigate') return 0;
+  return (state === 'chase' ? 1 : 0.7) * lerp(1, 0.5, smoothstep(6, 34, away));
+}
 
 export class Lens {
   readonly mesh: THREE.Mesh;
@@ -14,6 +24,8 @@ export class Lens {
     uAspect: { value: 1 },
     // The direction of home on the screen, and how strong the glow is.
     uHome: { value: new THREE.Vector3(0, 1, 0) },
+    // The same for the monster.
+    uThreat: { value: new THREE.Vector3(0, 1, 0) },
   };
 
   constructor() {
@@ -40,6 +52,7 @@ export class Lens {
         uniform float uPulse;
         uniform float uAspect;
         uniform vec3 uHome;
+        uniform vec3 uThreat;
         varying vec2 vAt;
         void main() {
           float edge = length(vAt * vec2(0.86, 0.92));
@@ -50,6 +63,9 @@ export class Lens {
           float towards = pow(max(dot(way, uHome.xy), 0.0), 9.0);
           float rim = smoothstep(0.72, 1.08, max(abs(vAt.x), abs(vAt.y)));
           vec3 glow = vec3(1.0, 0.5, 0.18) * towards * rim * uHome.z * (1.0 - uCaught);
+          // The warning is wider than the glow of home and beats like a heart, so the two are not mixed up.
+          float danger = pow(max(dot(way, uThreat.xy), 0.0), 7.0) * smoothstep(0.7, 1.12, max(abs(vAt.x), abs(vAt.y)));
+          glow += vec3(0.27, 0.014, 0.018) * danger * uThreat.z * (0.65 + 0.35 * uPulse) * (1.0 - uCaught);
           gl_FragColor = vec4(glow + vec3(0.018, 0.0, 0.002) * uDread * dark, dark);
         }`,
     });

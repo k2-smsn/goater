@@ -14,7 +14,7 @@ import { Glows } from './glows.ts';
 import { GOAT_HEAD, GoatModel } from './goatModel.ts';
 import { Grass } from './grass.ts';
 import { createGround } from './ground.ts';
-import { Lens } from './lens.ts';
+import { Lens, warningLevel } from './lens.ts';
 import { LightBars } from './lightBars.ts';
 import type { SharedUniforms } from './materials.ts';
 import { MonsterModel } from './monsterModel.ts';
@@ -95,6 +95,7 @@ export class View {
     this.prints = new Prints(sim.layout, sim.tracks, this.terrain, this.shared);
     this.scene.add(...this.lasting(), this.prints.group);
     this.lens.uniforms.uCaught.value = 0;
+    this.lens.uniforms.uThreat.value.z = 0;
     for (const goat of this.goats) this.scene.add(goat.rig.mesh);
     const { lantern } = sim.layout.base;
     this.shared.night.uLamp.value.set(lantern.x + 0.46, 2.2, lantern.z + 0.4, 1);
@@ -279,8 +280,12 @@ export class View {
   }
 
   private updateLens(sim: Simulation, x: number, z: number, dt: number): void {
-    const { uDread, uHidden, uHome, uCaught, uPulse } = this.lens.uniforms;
-    const away = Math.hypot(sim.monster.x - x, sim.monster.z - z);
+    const { uDread, uHidden, uHome, uThreat, uCaught, uPulse } = this.lens.uniforms;
+    const toMonsterX = sim.monster.x - x;
+    const toMonsterZ = sim.monster.z - z;
+    const away = Math.hypot(toMonsterX, toMonsterZ);
+    const warning = sim.status === 'playing' ? warningLevel(sim.monster.state, away) : 0;
+    uThreat.value.set(toMonsterX / Math.max(away, 0.01), -toMonsterZ / Math.max(away, 0.01), approach(uThreat.value.z, warning, dt * 1.4));
     uDread.value = approach(uDread.value, sim.status === 'playing' ? monsterDread(sim, away) : 0, dt * 0.9);
     uHidden.value = approach(uHidden.value, sim.player.hidden ? 1 : 0, dt * 2.5);
     uCaught.value = approach(uCaught.value, sim.status === 'caught' ? 0.93 : 0, dt * (sim.status === 'caught' ? 1.6 : 9));
