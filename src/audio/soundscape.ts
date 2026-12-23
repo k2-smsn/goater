@@ -1,13 +1,14 @@
 // THE SOUNDSCAPE
-// Plays the synthesised sounds and places them around the shepherd. Left and right follow the screen, distance
-// makes a sound quieter and duller, and anything behind the shepherd is a little muffled.
+// Plays the recorded and the synthesised sounds and places them around the shepherd. Left and right follow the
+// screen, distance makes a sound quieter and duller, and anything behind the shepherd is muffled.
 
-import { CONFIG } from '../config.ts';
 import { MUD, TALL } from '../sim/field.ts';
 import { angleDelta, approach, clamp, distance, headingOf, lerp, smoothstep } from '../sim/maths.ts';
 import { Rng } from '../sim/rng.ts';
 import type { Simulation } from '../sim/simulation.ts';
 import type { GameEvent } from '../sim/types.ts';
+import { callLevel, callTone, type CallName, toStandard } from './loudness.ts';
+import { RECORDINGS } from './recordings.ts';
 import * as synth from './synth.ts';
 
 interface Bed {
@@ -20,9 +21,6 @@ type Recipe = () => Float32Array<ArrayBuffer>;
 
 // Several versions of common sounds keep them from getting repetitive.
 const RECIPES: Record<string, Recipe[]> = {
-  bleat: [() => synth.bleat(1, 262, 0.85), () => synth.bleat(2, 236, 1.05), () => synth.bleat(3, 285, 0.7)],
-  fright: [() => synth.bleat(4, 372, 0.6, 1), () => synth.bleat(5, 344, 0.75, 1)],
-  bell: [() => synth.bell(1), () => synth.bell(2), () => synth.bell(3)],
   short: [1, 2, 3, 4].map((seed) => () => synth.stepShort(seed)),
   tall: [5, 6, 7, 8].map((seed) => () => synth.stepTall(seed)),
   mud: [9, 10, 11].map((seed) => () => synth.stepMud(seed)),
@@ -78,9 +76,28 @@ export class Soundscape {
     this.master.connect(limiter).connect(this.analyser).connect(context.destination);
     this.echo = context.createConvolver();
     this.echo.connect(this.master);
-    await this.makeBuffers(context);
+    await Promise.all([this.loadRecordings(context), this.makeBuffers(context)]);
     this.echo.buffer = this.buffers.get('echo')![0]!;
     for (const name of ['wind', 'cricketsA', 'cricketsB', 'fire', 'chase', 'monsterBreath', 'ownBreath']) this.addBed(name);
+  }
+
+  // A recording that cannot be loaded stays silent and does not take the other sounds with it.
+  private async loadRecordings(context: AudioContext): Promise<void> {
+    const load = async (address: string): Promise<AudioBuffer> => {
+      const file = await fetch(address);
+      const recorded = await context.decodeAudioData(await file.arrayBuffer());
+      const buffer = context.createBuffer(1, recorded.length, recorded.sampleRate);
+      buffer.copyToChannel(toStandard(recorded.getChannelData(0)), 0);
+      return buffer;
+    };
+    const kinds = Object.entries(RECORDINGS).map(async ([name, addresses]) => {
+      try {
+        this.buffers.set(name, await Promise.all(addresses.map(load)));
+      } catch (problem) {
+        console.warn(`The recording of the ${name} could not be loaded.`, problem);
+      }
+    });
+    await Promise.all(kinds);
   }
 
   // Working out all sounds at once would freeze the page for a moment, so there is a pause after each kind.
@@ -142,6 +159,14 @@ export class Soundscape {
     this.play(name, level * fade, clamp((x - this.earX) / 13, -0.92, 0.92), dull, rate, echo * (0.4 + away / reach));
   }
 
+  // Plays the call of a goat, which carries much further than other sounds and gives a direction.
+  private call(name: CallName, x: number, z: number, amount: number, echo: number, rate = 1): void {
+    const away = distance(x, z, this.earX, this.earZ);
+    const turn = angleDelta(this.earHeading, headingOf(x - this.earX, z - this.earZ));
+    const pan = clamp((x - this.earX) / 13, -0.92, 0.92);
+    this.play(name, callLevel(name, amount, away, turn), pan, callTone(name, away, turn), rate, echo);
+  }
+
   private play(name: string, level: number, pan: number, dull: number, rate: number, echo: number): void {
     const { context, master } = this;
     const choices = this.buffers.get(name);
@@ -173,7 +198,6 @@ export class Soundscape {
 
   react(event: GameEvent): void {
     const { x, z, amount } = event;
-    const earshot = CONFIG.goat.earshot;
     switch (event.kind) {
       case 'step':
         return this.playHere(groundName(event), 0.12 + amount * 0.5);
@@ -186,19 +210,19 @@ export class Soundscape {
       case 'batteryEmpty':
         return this.playHere('clack', 0.7, 0.6);
       case 'bleat':
-        return this.playAt('bleat', x, z, amount, earshot, 1, 0.5);
+        return this.call('bleat', x, z, amount, 0.4);
       case 'bell':
-        return this.playAt('bell', x, z, amount * 0.55, earshot * 0.8);
+        return this.call('bell', x, z, 0.7 + amount * 0.5, 0);
       case 'goatStep':
         return this.playAt(event.terrain === MUD ? 'mud' : 'hoof', x, z, 0.15 + amount * 0.55, 20);
       case 'wake':
-        return this.playAt('bleat', x, z, 0.9, earshot, 1.12, 0.3);
+        return this.call('bleat', x, z, 1, 0.2, 1.12);
       case 'join':
-        return this.playAt('bleat', x, z, 0.8, earshot, 0.9, 0.3);
+        return this.call('bleat', x, z, 0.9, 0.2, 0.9);
       case 'bolt':
-        return this.playAt('fright', x, z, 1, earshot * 1.4, 1, 0.6);
+        return this.call('fright', x, z, 1, 0.4);
       case 'goatHome':
-        return this.playAt('bell', x, z, 1, 60, 1, 0.3);
+        return this.playAt('bell', x, z, 1.4, 60, 1, 0.3);
       case 'monsterStep':
         return this.playAt(groundName(event), x, z, 0.25 + amount * 0.85, event.terrain === TALL ? 26 : 17, 0.78);
       case 'notice':

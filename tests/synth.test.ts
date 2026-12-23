@@ -2,9 +2,6 @@ import { describe, expect, it } from 'vitest';
 import * as synth from '../src/audio/synth.ts';
 
 const ONE_SHOTS: Record<string, () => Float32Array> = {
-  bleat: () => synth.bleat(1, 262, 0.85),
-  fright: () => synth.bleat(4, 372, 0.6, 1),
-  bell: () => synth.bell(1),
   whistle: synth.whistle,
   stepShort: () => synth.stepShort(1),
   stepTall: () => synth.stepTall(5),

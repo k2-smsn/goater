@@ -1,6 +1,6 @@
 // SOUND SYNTHESIS
-// Every sound in the game is worked out here as plain numbers, so there are no audio files to load. Each function
-// returns samples between -1 and 1. Sounds that loop end where they began.
+// The sounds that are not recordings are worked out here as plain numbers. Each function returns samples between
+// -1 and 1. Sounds that loop end where they began.
 
 import { Rng } from '../sim/rng.ts';
 
@@ -102,50 +102,6 @@ function loop(source: Float32Array, seconds: number, peak: number): Float32Array
     out[i] = source[i]! * Math.sin((t * Math.PI) / 2) + tail;
   }
   return finish(out, peak, true);
-}
-
-// ANIMALS
-
-// A bleat is a buzzing voice with a fast shake in loudness and pitch. The shake grows towards the end.
-export function bleat(seed: number, pitch: number, seconds: number, fear = 0): Float32Array<ArrayBuffer> {
-  const rng = new Rng(seed);
-  const out = samples(seconds);
-  const formants = [new Filter('band', 640, 4), new Filter('band', 1650, 6), new Filter('band', 2700, 7)];
-  const mouth = new Filter('low', 500, 0.7);
-  const envelope = swell(seconds, 0.05, 0.2);
-  const contour = glide([[0, 0.88], [seconds * 0.25, 1.06], [seconds * 0.7, 1], [seconds, 0.8]]);
-  const shakeRate = 8.2 + fear * 3 + rng.next();
-  let phase = 0;
-  for (let i = 0; i < out.length; i++) {
-    const t = i / RATE;
-    const shake = Math.sin(TURN * shakeRate * t);
-    const depth = 0.25 + 0.55 * Math.min(1, (t / seconds) * 1.6);
-    phase += (pitch * contour(t) * (1 + shake * 0.045 + (rng.next() - 0.5) * 0.02)) / RATE;
-    const voice = saw(phase) * 0.8 + (rng.next() - 0.5) * (0.28 + fear * 0.4);
-    // The mouth is closed for the first moment, which gives the sound its m.
-    mouth.tune(420 + 5200 * Math.min(1, Math.max(0, (t - 0.05) / 0.09)), 0.7);
-    const shaped = mouth.run(voice);
-    const sung = formants[0]!.run(shaped) * 1.5 + formants[1]!.run(shaped) * 1.1 + formants[2]!.run(shaped) * 0.5;
-    out[i] = sung * envelope(t) * (1 - depth * (0.5 + 0.5 * shake));
-  }
-  return finish(out, 0.8);
-}
-
-export function bell(seed: number): Float32Array<ArrayBuffer> {
-  const rng = new Rng(seed);
-  const out = samples(1.3);
-  const base = 830 * (0.96 + rng.next() * 0.08);
-  const partials = [[1, 1, 3.2], [2.04, 0.7, 4.5], [2.77, 0.55, 6], [3.95, 0.35, 9], [5.6, 0.22, 14]] as const;
-  const strikes = [[0, 1], [0.11 + rng.next() * 0.05, 0.55]] as const;
-  for (const [start, force] of strikes) {
-    for (let i = Math.round(start * RATE); i < out.length; i++) {
-      const t = i / RATE - start;
-      let sum = (rng.next() - 0.5) * Math.exp(-t * 260) * 0.8;
-      for (const [ratio, level, fade] of partials) sum += Math.sin(TURN * base * ratio * t) * level * Math.exp(-t * fade);
-      out[i]! += sum * force;
-    }
-  }
-  return finish(out, 0.6);
 }
 
 // THE SHEPHERD
