@@ -65,9 +65,9 @@ export function createGround(size: number, terrainMap: THREE.Texture, shared: Sh
 
         vec3 eye = normalize(cameraPosition - vPlace);
         float moonGlint = pow(max(dot(normal, normalize(MOON_DIR + eye)), 0.0), 26.0);
-        vec3 hand = normalize(vec3(uEye.x, 1.25, uEye.y) - vPlace);
+        vec3 hand = normalize(uHand - vPlace);
         float beamGlint = pow(max(dot(normal, normalize(hand + eye)), 0.0), 14.0);
-        color += mud * (MOON_COLOR * moonGlint * 0.07 * s.vision + BEAM_COLOR * beamGlint * s.beam * 0.24);
+        color += mud * (MOON_COLOR * moonGlint * 0.07 * s.bright + BEAM_COLOR * beamGlint * s.beam * 0.24);
         gl_FragColor = finish(color);
       }`,
   });

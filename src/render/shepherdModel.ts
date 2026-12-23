@@ -2,6 +2,7 @@
 // A figure in a cloak and a wide hat, which is the part that reads best from above. The right hand holds the
 // flashlight and the left hand a crook.
 
+import * as THREE from 'three';
 import type { Player } from '../sim/player.ts';
 import { clamp, lerp } from '../sim/maths.ts';
 import type { SharedUniforms } from './materials.ts';
@@ -79,6 +80,7 @@ export class ShepherdModel {
   private crouch = 0;
   private stride = 0;
   private lean = 0;
+  private aimed = 0;
 
   constructor(shared: SharedUniforms) {
     this.rig = new Rig(BONES, createGeometry(), shared);
@@ -93,6 +95,7 @@ export class ShepherdModel {
     this.crouch = lerp(this.crouch, player.crouching ? 1 : 0, ease);
     this.stride = lerp(this.stride, clamp(speed / 3, 0, 1.45), ease);
     this.lean = lerp(this.lean, player.gait === 'run' ? 0.28 : 0.06, ease);
+    this.aimed = lerp(this.aimed, player.lightOn ? 1 : 0, ease);
     const phase = player.walked * (player.gait === 'run' ? 2.5 : 3.4);
     const swing = Math.sin(phase) * 0.55 * this.stride;
     const lift = Math.abs(Math.cos(phase)) * 0.05 * this.stride;
@@ -116,11 +119,17 @@ export class ShepherdModel {
     rig.turn(ARM_L, -0.25 + step * 0.35 - c * 0.7, 0, 0.18);
     rig.turn(FORE_L, -0.35, 0, 0);
     const raised = player.whistling ? 1 : 0;
-    rig.turn(ARM_R, player.lightOn ? -0.62 - c * 0.55 : 0.1 - step * 0.35 - c * 0.6, 0, -0.14);
-    rig.turn(FORE_R, player.lightOn ? -0.78 + c * 0.4 : -0.3, 0, 0);
+    rig.turn(ARM_R, lerp(0.1 - step * 0.35 - c * 0.6, -0.62 - c * 0.55, this.aimed), 0, -0.14);
+    // The forearm makes up for the lean of the body, so the flashlight always points where its light goes.
+    rig.turn(FORE_R, lerp(-0.3, -0.72 - c * 0.2 - this.lean, this.aimed), 0, 0);
     if (raised) rig.turn(ARM_L, -1.1, 0, -0.5);
     if (raised) rig.turn(FORE_L, -1.9, 0, 0);
     rig.sync();
+  }
+
+  // Where the light leaves the flashlight.
+  lens(place: THREE.Vector3): THREE.Vector3 {
+    return place.set(0, -0.52, 0).applyMatrix4(this.rig.bone(FORE_R).matrixWorld);
   }
 }
 

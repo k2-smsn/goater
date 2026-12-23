@@ -13,6 +13,8 @@ export interface NightUniforms {
   uGust: THREE.IUniform<number>;
   uEye: THREE.IUniform<THREE.Vector2>;
   uAim: THREE.IUniform<THREE.Vector2>;
+  uHand: THREE.IUniform<THREE.Vector3>;
+  uGlare: THREE.IUniform<number>;
   uCone: THREE.IUniform<THREE.Vector4>;
   uBeam: THREE.IUniform<THREE.Vector4>;
   uSight: THREE.IUniform<THREE.Texture | null>;
@@ -32,6 +34,10 @@ export function createNightUniforms(): NightUniforms {
     // Where the shepherd stands and looks, on the ground plane.
     uEye: { value: new THREE.Vector2() },
     uAim: { value: new THREE.Vector2(0, 1) },
+    // Where the light leaves the flashlight.
+    uHand: { value: new THREE.Vector3(0, CONFIG.light.handHeight, 0) },
+    // Next to the light of the flashlight, everything around the shepherd looks darker. Goes from 0 to 1.
+    uGlare: { value: 0 },
     // Cosine of the inner angle, cosine of the outer angle, range, and radius of the circle that is always seen.
     uCone: { value: new THREE.Vector4(0.9, 0.8, 9, 3) },
     // Cosine of the inner angle, cosine of the outer angle, range, and brightness.
@@ -52,6 +58,8 @@ export const NIGHT_GLSL = `
 uniform float uTime;
 uniform vec2 uEye;
 uniform vec2 uAim;
+uniform vec3 uHand;
+uniform float uGlare;
 uniform vec4 uCone;
 uniform vec4 uBeam;
 uniform sampler2D uSight;
@@ -79,8 +87,22 @@ vec2 openTo(vec2 away, float gap, float height) {
   return vec2(way.r * mix(1.0, ${CONFIG.light.leftInShadow.toFixed(2)}, shadow), way.g);
 }
 
+// How well a place lies inside the cone of the flashlight, as the cosine of its angle to the middle of the cone. Close
+// by, the cone starts at the flashlight. Far away it is the beam that wakes a goat, which is measured from the shepherd.
+// The flashlight points a little down, so its light only reaches the ground a few steps ahead.
+float beamTurn(vec3 place, float gap) {
+  vec2 ray = place.xz - mix(uHand.xz, uEye, smoothstep(1.5, 7.0, gap));
+  float along = dot(ray, uAim);
+  if (along <= 0.0) return -1.0;
+  float side = ray.x * uAim.y - ray.y * uAim.x;
+  float down = max(0.0, uHand.y - place.y - along * 0.24);
+  return along / length(vec3(along, side, down));
+}
+
+// Vision is how well a place can be seen, and bright is how much of the moonlight on it the eyes still notice.
 struct Sight {
   float vision;
+  float bright;
   float beam;
   float gap;
 };
@@ -89,6 +111,7 @@ struct Sight {
 Sight sightAt(vec3 place, float bias) {
   Sight s;
   s.vision = uReveal;
+  s.bright = uReveal;
   s.beam = 0.0;
   vec2 away = place.xz - uEye;
   s.gap = length(away);
@@ -100,12 +123,19 @@ Sight sightAt(vec3 place, float bias) {
   vec2 open = openTo(away, s.gap - bias, place.y);
   float cone = smoothstep(uCone.y, uCone.x, turn) * (1.0 - smoothstep(uCone.z * 0.7, uCone.z, s.gap));
   float near = 1.0 - smoothstep(uCone.w * 0.55, uCone.w, s.gap);
-  float spot = smoothstep(uBeam.y, uBeam.x, turn);
   // The flashlight also shows what the eyes alone could not make out behind the grass.
-  s.vision = max(max(cone, near) * max(open.y, open.x * spot * uBeam.w), uReveal);
-  float core = smoothstep(uBeam.x, 1.0, turn);
+  float reached = max(open.y, open.x * smoothstep(uBeam.y, uBeam.x, turn) * uBeam.w);
+  s.vision = max(max(cone, near) * reached, uReveal);
+  float lit = beamTurn(place, s.gap);
+  // While the flashlight is on, only a soft ring around its beam stays bright. The ground at the feet is dim, or it
+  // would look like a second light.
+  float ring = mix(1.0, smoothstep(uCone.y, uCone.x, lit), uGlare);
+  float around = near * mix(1.0, 0.3 * (1.0 - s.gap / uCone.w), uGlare);
+  s.bright = max(max(cone * ring, around) * reached, uReveal);
+  float spot = smoothstep(uBeam.y, uBeam.x, lit);
+  float core = smoothstep(uBeam.x, 1.0, lit);
   float fall = (1.0 - smoothstep(uBeam.z * 0.62, uBeam.z, s.gap)) / (1.0 + s.gap * s.gap * 0.012);
-  s.beam = spot * (0.72 + 0.6 * core) * fall * open.x * smoothstep(0.2, 1.4, s.gap) * uBeam.w;
+  s.beam = spot * (0.72 + 0.6 * core) * fall * open.x * uBeam.w;
   return s;
 }
 
@@ -127,7 +157,7 @@ vec3 nightShade(vec3 albedo, vec3 normal, vec3 place, float shade, Sight s, vec2
   float moon = max(dot(normal, MOON_DIR), 0.0) * shade * air.x;
   vec3 dark = albedo * (MOON_COLOR * moon + SKY_COLOR * (0.55 + 0.45 * normal.y) * (0.45 + 0.55 * shade));
   float grey = luma(dark);
-  float unseen = 1.0 - s.vision;
+  float unseen = 1.0 - s.bright;
   dark = mix(dark, vec3(grey) * vec3(0.78, 0.92, 1.25), max(unseen * 0.85, uDread * 0.55));
   dark *= mix(1.12, 0.2, unseen);
 
@@ -141,7 +171,7 @@ vec3 nightShade(vec3 albedo, vec3 normal, vec3 place, float shade, Sight s, vec2
 
   vec3 beam = vec3(0.0);
   if (s.beam > 0.0) {
-    vec3 toHand = normalize(vec3(uEye.x, 1.25, uEye.y) - place);
+    vec3 toHand = normalize(uHand - place);
     beam = BEAM_COLOR * s.beam * (0.42 + 0.58 * max(dot(normal, toHand), 0.0));
   }
 

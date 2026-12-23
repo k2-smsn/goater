@@ -137,7 +137,10 @@ export function createBodyMaterial(shared: SharedUniforms): THREE.ShaderMaterial
       void main() {
         if (uFade <= dots() * 0.98 + 0.01) discard;
         vec3 n = normalize(vNormal);
-        vec3 lit = nightShade(vColor * uTint, n, vPlace, 1.0, sightAt(vPlace, 1.6), vec2(cloudAt(vPlace.xz), mistAt(vPlace)));
+        // A body is never dimmed by the glare of the flashlight, so whatever comes close stays easy to see.
+        Sight s = sightAt(vPlace, 1.6);
+        s.bright = s.vision;
+        vec3 lit = nightShade(vColor * uTint, n, vPlace, 1.0, s, vec2(cloudAt(vPlace.xz), mistAt(vPlace)));
         float edge = pow(1.0 - max(dot(n, normalize(cameraPosition - vPlace)), 0.0), 2.5);
         lit += MOON_COLOR * edge * uRim * max(0.0, n.y + 0.35);
         gl_FragColor = finish(lit);

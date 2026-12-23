@@ -1,5 +1,5 @@
 // THE BEAM IN THE AIR
-// A flat fan at chest height that shows the flashlight shining through the mist.
+// A flat fan that starts at the flashlight and shows its light shining through the mist.
 
 import * as THREE from 'three';
 import type { SharedUniforms } from './materials.ts';
@@ -36,9 +36,8 @@ export function createBeam(shared: SharedUniforms): THREE.Mesh {
       void main() {
         float half_ = acos(uBeam.y) * 1.02;
         float turn = atan(uAim.x, uAim.y) + position.x * 2.0 * half_;
-        float reach = 0.55 + position.y * uBeam.z;
-        vec2 at = uEye + vec2(sin(turn), cos(turn)) * reach;
-        vPlace = vec3(at.x, mix(1.05, 0.6, position.y), at.y);
+        vec2 at = uHand.xz + vec2(sin(turn), cos(turn)) * position.y * uBeam.z;
+        vPlace = vec3(at.x, mix(uHand.y, 0.6, position.y), at.y);
         vAlong = position.y;
         gl_Position = projectionMatrix * viewMatrix * vec4(vPlace, 1.0);
       }`,

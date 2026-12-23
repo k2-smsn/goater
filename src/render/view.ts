@@ -151,8 +151,8 @@ export class View {
     const x = lerp(player.prevX, player.x, alpha);
     const z = lerp(player.prevZ, player.z, alpha);
     const facing = player.prevFacing + angleDelta(player.prevFacing, player.facing) * alpha;
-    this.updateSight(sim, x, z, facing, dt);
     this.shepherd.pose(player, x, z, facing, this.time, dt);
+    this.updateSight(sim, x, z, facing, dt);
     this.glows.begin();
     this.trail.follow(x, z);
     if (player.speed > 0.2 || player.crouching) this.trail.push(x, z, player.crouching ? 0.75 : 0.62, 1);
@@ -161,7 +161,7 @@ export class View {
     this.sight.finish();
     this.trail.settle(dt);
     this.prints?.update(sim.tracks);
-    this.addLampGlows(sim, x, z, facing);
+    this.addLampGlows();
     this.glows.end();
     this.beam.visible = this.lightMix > 0.01;
     this.cameraRig.update(x, z, facing, this.lightMix, this.framing, this.time, dt);
@@ -209,6 +209,8 @@ export class View {
     night.uGust.value = gustAt(this.time);
     night.uEye.value.set(x, z);
     night.uAim.value.set(Math.sin(facing), Math.cos(facing));
+    this.shepherd.lens(night.uHand.value);
+    night.uGlare.value = this.lightMix;
     night.uCone.value.set(Math.cos(half * 0.72), Math.cos(half), range, v.nearRadius);
     const beamHalf = CONFIG.light.halfAngle * DEG;
     night.uBeam.value.set(Math.cos(beamHalf * 0.8), Math.cos(beamHalf * 1.12), CONFIG.light.range, this.beamPower(sim));
@@ -253,10 +255,9 @@ export class View {
 
   // GLOWS AND EDGES
 
-  private addLampGlows(sim: Simulation, x: number, z: number, facing: number): void {
-    const power = this.shared.night.uBeam.value.w;
-    const hand = sim.player.crouching ? 0.75 : 1.2;
-    this.glows.add(x + Math.sin(facing) * 0.62 - Math.cos(facing) * 0.2, hand, z + Math.cos(facing) * 0.62 + Math.sin(facing) * 0.2, 0.75, 1, 0.86, 0.6, power * 0.9);
+  private addLampGlows(): void {
+    const hand = this.shared.night.uHand.value;
+    this.glows.add(hand.x, hand.y, hand.z, 0.75, 1, 0.86, 0.6, this.shared.night.uBeam.value.w * 0.9);
     const lamp = this.shared.night.uLamp.value;
     this.glows.add(lamp.x, lamp.y, lamp.z - 0.3, 3.4, 1, 0.55, 0.2, lamp.w * 0.5);
   }
