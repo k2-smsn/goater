@@ -1,10 +1,11 @@
 // THE GOAT MODEL
 
+import * as THREE from 'three';
 import type { Goat, Herd } from '../sim/herd.ts';
 import { clamp, lerp } from '../sim/maths.ts';
 import type { SharedUniforms } from './materials.ts';
 import { Rig, type BoneSpec } from './rig.ts';
-import { curve, limb, lump, merge, type Rgb, type Vec } from './shapes.ts';
+import { limb, lump, merge, skin, type Rgb, type Ring } from './shapes.ts';
 
 const BODY = 0;
 const NECK = 1;
@@ -46,14 +47,21 @@ const COATS: { main: Rgb; dark: Rgb }[] = [
   { main: [0.42, 0.38, 0.35], dark: [0.66, 0.62, 0.56] },
 ];
 
-// The monster borrows this exact horn shape.
-export function hornCurve(side: number): Vec[] {
-  return [
-    [side * 0.045, 0.1, -0.01],
-    [side * 0.075, 0.25, -0.05],
-    [side * 0.12, 0.36, -0.15],
-    [side * 0.17, 0.4, -0.28],
-  ];
+// A horn that curves back, with rings around it. The monster has this exact shape as well.
+export function horn(side: number, thick: number, tip: number, color: Rgb, bone: number): THREE.BufferGeometry[] {
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(side * 0.045, 0.08, -0.01),
+    new THREE.Vector3(side * 0.075, 0.25, -0.05),
+    new THREE.Vector3(side * 0.12, 0.36, -0.15),
+    new THREE.Vector3(side * 0.17, 0.4, -0.28),
+  ]);
+  const rings: Ring[] = [];
+  for (let i = 0; i <= 14; i++) {
+    const at = curve.getPointAt(i / 14);
+    const reach = lerp(thick, tip, i / 14) * (i % 2 === 0 ? 1.06 : 0.92);
+    rings.push({ at: [at.x, at.y, at.z], wide: reach * 0.85, deep: reach, light: (i % 2 === 0 ? 1.12 : 0.72) * lerp(0.75, 1.15, i / 14) });
+  }
+  return [skin(rings, color, bone, { sides: 8 })];
 }
 
 function createGeometry(coat: { main: Rgb; dark: Rgb }) {
@@ -71,8 +79,8 @@ function createGeometry(coat: { main: Rgb; dark: Rgb }) {
     limb([0, 0, 0], [0.19, -0.03, -0.02], 0.045, 0.02, dark, EAR_L, 4),
     limb([0, 0, 0], [-0.19, -0.03, -0.02], 0.045, 0.02, dark, EAR_R, 4),
     limb([0, 0, 0], [0, 0.1, -0.12], 0.05, 0.02, main, TAIL, 4),
-    ...curve(hornCurve(1), 0.042, 0.012, HORN, GOAT_HEAD),
-    ...curve(hornCurve(-1), 0.042, 0.012, HORN, GOAT_HEAD),
+    ...horn(1, 0.042, 0.01, HORN, GOAT_HEAD),
+    ...horn(-1, 0.042, 0.01, HORN, GOAT_HEAD),
   ];
   LEGS.forEach((leg, i) => {
     parts.push(limb([0, 0.06, 0], [0, -0.33, 0], i < 2 ? 0.075 : 0.095, 0.045, main, leg));

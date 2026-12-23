@@ -13,6 +13,7 @@ import { gustAt } from '../wind.ts';
 import { isUnderRoof, lampPlace } from './barn.ts';
 import { Beam } from './beam.ts';
 import { BodyShadows } from './bodyShadows.ts';
+import { Breath } from './breath.ts';
 import { CameraRig } from './cameraRig.ts';
 import { Glows } from './glows.ts';
 import { GOAT_HEAD, GoatModel } from './goatModel.ts';
@@ -55,6 +56,7 @@ export class View {
   private readonly bars = new LightBars();
   private readonly shadows = new BodyShadows();
   private readonly glows = new Glows();
+  private readonly breath = new Breath();
   private readonly lens = new Lens();
   private readonly beam: Beam;
   private prints: Prints | undefined;
@@ -107,6 +109,7 @@ export class View {
     this.goats = sim.goats.map((goat) => new GoatModel(goat.id, this.shared));
     this.goatFade = sim.goats.map(() => 0);
     this.monsterFade = 0;
+    this.breath.clear();
     this.prints = new Prints(sim.layout, sim.tracks, this.terrain, this.shared);
     this.scene.add(...this.lasting(), this.prints.group);
     this.lens.uniforms.uCaught.value = 0;
@@ -183,6 +186,7 @@ export class View {
     this.trail.settle(dt);
     this.prints?.update(sim.tracks);
     this.addLampGlows();
+    this.breath.draw(this.glows, dt);
     this.glows.end();
     this.beam.mesh.visible = this.lightMix > 0.01;
     this.beam.standOn(this.shepherd.rig.lift);
@@ -366,10 +370,21 @@ export class View {
     else this.mimicBar = approach(this.mimicBar, 0, dt * 3);
     this.monster.rig.mesh.visible = this.monsterFade > 0.02;
     this.monster.rig.uniforms.uFade.value = this.monsterFade;
-    this.monster.pose(monster, x, z, heading, alpha, this.time, dt);
+    this.monster.pose(monster, x, z, heading, alpha, this.time, dt, sim.player);
     this.shadows.add(sim.layout.base, x, z, heading, 0, MONSTER_SHADOW, this.monsterFade, this.moonAt(this.monster.rig));
     this.trail.push(x, z, 0.75, 0.95);
+    this.showRoar(sim, x, z, heading, dt);
     if (this.monsterFade > 0.4) this.sight.addShadow(x, z, sim.player.x, sim.player.z, 0.4);
+  }
+
+  // The roar shows in the air, bends the grass around the monster, and shakes the picture when it is close.
+  private showRoar(sim: Simulation, x: number, z: number, heading: number, dt: number): void {
+    const { roaring } = this.monster;
+    if (roaring < 0.1) return;
+    const away = Math.hypot(x - sim.player.x, z - sim.player.z);
+    this.cameraRig.bump(roaring * 0.3 * (1 - smoothstep(6, 26, away)));
+    this.trail.push(x + Math.sin(heading) * 1.1, z + Math.cos(heading) * 1.1, 2.2 * roaring, 0.7 + 0.2 * Math.sin(this.time * 31));
+    if (this.monsterFade > 0.5) this.breath.blow(this.monster.mouth(this.spot), heading, 3.2, 0.16 * roaring, 22, dt);
   }
 
   private drawGoats(sim: Simulation, eyeX: number, eyeZ: number, alpha: number, dt: number): void {

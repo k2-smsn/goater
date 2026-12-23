@@ -135,6 +135,7 @@ export interface BodyUniforms {
   uTint: THREE.IUniform<THREE.Vector3>;
   uRim: THREE.IUniform<number>;
   uHaze: THREE.IUniform<number>;
+  uWet: THREE.IUniform<number>;
 }
 
 // Bodies made of stiff parts. Each corner follows one bone, so a whole animal is a single draw call.
@@ -146,6 +147,8 @@ export function createBodyMaterial(shared: SharedUniforms): THREE.ShaderMaterial
     uRim: { value: 0.25 },
     // How much of the lit mist lies over the body. It makes dark things look pale.
     uHaze: { value: 1 },
+    // How much a wet skin shines, from 0 to 1.
+    uWet: { value: 0 },
   };
   return new THREE.ShaderMaterial({
     uniforms: { ...shared.night, uFrameSeed: shared.uFrameSeed, ...own },
@@ -172,6 +175,7 @@ export function createBodyMaterial(shared: SharedUniforms): THREE.ShaderMaterial
       uniform vec3 uTint;
       uniform float uRim;
       uniform float uHaze;
+      uniform float uWet;
       varying vec3 vColor;
       varying vec3 vPlace;
       varying vec3 vNormal;
@@ -182,7 +186,13 @@ export function createBodyMaterial(shared: SharedUniforms): THREE.ShaderMaterial
         Sight s = sightAt(vPlace, 1.6);
         s.bright = s.vision;
         vec3 lit = nightShade(vColor * uTint, n, vPlace, 1.0, s, vec2(cloudAt(vPlace.xz), mistAt(vPlace) * uHaze));
-        float edge = pow(1.0 - max(dot(n, normalize(cameraPosition - vPlace)), 0.0), 2.5);
+        vec3 toEye = normalize(cameraPosition - vPlace);
+        float edge = pow(1.0 - max(dot(n, toEye), 0.0), 2.5);
+        if (uWet > 0.0) {
+          float beam = pow(max(dot(n, normalize(toEye + normalize(uHand - vPlace))), 0.0), 26.0) * s.beam;
+          float moon = pow(max(dot(n, normalize(toEye + MOON_DIR)), 0.0), 20.0) * s.vision;
+          lit += uWet * (BEAM_COLOR * beam * 0.4 + MOON_COLOR * moon * 0.1);
+        }
         lit += MOON_COLOR * edge * uRim * max(0.0, n.y + 0.35);
         gl_FragColor = finish(lit);
       }`,

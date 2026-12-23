@@ -1,16 +1,18 @@
 // GLOWS
-// Small points of light: the eyes of a goat in the beam, the lens of the flashlight and the halo of the lantern.
+// Small points of light: the eyes of a goat in the beam, the lens of the flashlight and the halo of the lantern. Clouds of
+// breath are drawn here as well, without a bright middle.
 // The monster never gets an eye glow, which is one of the signs that tell it apart from a goat.
 
 import * as THREE from 'three';
 
-const MAX_GLOWS = 16;
+const MAX_GLOWS = 64;
 
 export class Glows {
   readonly points: THREE.Points;
   private readonly places = new THREE.BufferAttribute(new Float32Array(MAX_GLOWS * 3), 3);
   private readonly looks = new THREE.BufferAttribute(new Float32Array(MAX_GLOWS * 4), 4);
-  private readonly sizes = new THREE.BufferAttribute(new Float32Array(MAX_GLOWS), 1);
+  // The size in metres, and how bright the middle is.
+  private readonly sizes = new THREE.BufferAttribute(new Float32Array(MAX_GLOWS * 2), 2);
   private readonly geometry = new THREE.BufferGeometry();
   private readonly pixels = { value: 1 };
   private used = 0;
@@ -26,22 +28,25 @@ export class Glows {
       blending: THREE.AdditiveBlending,
       vertexShader: `
         attribute vec4 look;
-        attribute float size;
+        attribute vec2 size;
         uniform float uPixels;
         varying vec4 vLook;
+        varying float vCore;
         void main() {
           vLook = look;
+          vCore = size.y;
           vec4 place = viewMatrix * vec4(position, 1.0);
           gl_Position = projectionMatrix * place;
-          gl_PointSize = size * uPixels / -place.z;
+          gl_PointSize = size.x * uPixels / -place.z;
         }`,
       fragmentShader: `
         varying vec4 vLook;
+        varying float vCore;
         void main() {
           float gap = length(gl_PointCoord - 0.5) * 2.0;
           float soft = pow(max(0.0, 1.0 - gap), 2.2);
           float core = 1.0 - smoothstep(0.1, 0.32, gap);
-          gl_FragColor = vec4(vLook.rgb * (soft * 0.55 + core * 0.9) * vLook.a, 1.0);
+          gl_FragColor = vec4(vLook.rgb * (soft * 0.55 + core * vCore) * vLook.a, 1.0);
         }`,
     });
     this.points = new THREE.Points(this.geometry, material);
@@ -58,11 +63,11 @@ export class Glows {
     this.used = 0;
   }
 
-  add(x: number, y: number, z: number, size: number, r: number, g: number, b: number, power: number): void {
+  add(x: number, y: number, z: number, size: number, r: number, g: number, b: number, power: number, core = 0.9): void {
     if (power < 0.01 || this.used >= MAX_GLOWS) return;
     this.places.setXYZ(this.used, x, y, z);
     this.looks.setXYZW(this.used, r, g, b, power);
-    this.sizes.setX(this.used, size);
+    this.sizes.setXY(this.used, size, core);
     this.used++;
   }
 
