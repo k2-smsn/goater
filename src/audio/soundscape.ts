@@ -34,7 +34,6 @@ const RECIPES: Record<string, Recipe[]> = {
   throat: [synth.throatClicks],
   caught: [synth.caught],
   chime: [synth.homeChime],
-  fire: [synth.fireLoop],
   chase: [synth.chaseLoop],
   monsterBreath: [() => synth.breathLoop(61, 420, 900, 2.4, 0.75)],
   ownBreath: [() => synth.breathLoop(62, 1300, 2100, 3.1, 0.12)],
@@ -45,7 +44,7 @@ const RECIPES: Record<string, Recipe[]> = {
 const WIND_OVERLAP = 2.5;
 // How long the wind and the insects stay quieter after a goat calls, in seconds.
 const DIP_SECONDS = 1.6;
-const BEDS = ['wind', 'fire', 'chase', 'monsterBreath', 'ownBreath'];
+const BEDS = ['wind', 'chase', 'monsterBreath', 'ownBreath'];
 // A tokay gecko calls once in a while, but not at the start of a night, when the player listens for a goat.
 const GECKO_QUIET_START = 60;
 const GECKO_EVERY_MIN = 60;
@@ -296,8 +295,6 @@ export class Soundscape {
     this.setBed('wind', windLevel(gust, dip), 0, lerp(900, 7000, gust));
     this.insects!.gain.setTargetAtTime(insectLevel(this.hush, dip), this.context!.currentTime, 0.18);
     this.singInsects(dt, playing && sim.time > GECKO_QUIET_START);
-    const { lantern } = sim.layout.base;
-    this.setPlaced('fire', lantern.x, lantern.z, 0.4, 26);
     // A mimic holds its breath, but the insects still know.
     this.setPlaced('monsterBreath', monster.x, monster.z, playing && monster.state !== 'mimic' ? 0.75 : 0, 13);
     this.setBed('chase', hunting ? 0.5 * (1 - smoothstep(8, 40, away)) + 0.12 : 0, 0, 9000);

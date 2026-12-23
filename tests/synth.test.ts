@@ -18,7 +18,6 @@ const ONE_SHOTS: Record<string, () => Float32Array> = {
 };
 
 const LOOPS: Record<string, () => Float32Array> = {
-  fire: synth.fireLoop,
   chase: synth.chaseLoop,
   monsterBreath: () => synth.breathLoop(61, 420, 900, 2.4, 0.75),
   ownBreath: () => synth.breathLoop(62, 1300, 2100, 3.1, 0.12),

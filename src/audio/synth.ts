@@ -302,22 +302,6 @@ export function caught(): Float32Array<ArrayBuffer> {
 
 // SURROUNDINGS
 
-export function fireLoop(): Float32Array<ArrayBuffer> {
-  const seconds = 5;
-  const source = samples(seconds + 0.5);
-  const rng = new Rng(31);
-  const roar = new Filter('low', 320, 0.7);
-  const snap = new Filter('band', 2400, 1.5);
-  let pop = 0;
-  for (let i = 0; i < source.length; i++) {
-    if (rng.next() < 0.00032) pop = 0.4 + rng.next();
-    pop *= 0.993;
-    const noise = rng.next() - 0.5;
-    source[i] = roar.run(noise) * 0.9 + snap.run(noise) * pop * 3;
-  }
-  return loop(source, seconds, 0.6);
-}
-
 // Three soft bells over a warm chord, for a night that ended well.
 export function homeChime(): Float32Array<ArrayBuffer> {
   const seconds = 4.2;
