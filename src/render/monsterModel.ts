@@ -78,11 +78,12 @@ function torso(): THREE.BufferGeometry[] {
   ];
   // The ribs are rings that stand out and in by turns.
   const ribs: Ring[] = [];
+  const width = (t: number) => lerp(0.095, 0.172, Math.sin(Math.min(t * 1.5, 1) * Math.PI * 0.5)) * (1 - smoothstep(0.78, 1, t) * 0.5);
+  const DEPTH = 0.72;
   for (let i = 0; i < 15; i++) {
     const t = i / 14;
     const out = i % 2 === 0;
-    const wide = lerp(0.095, 0.172, Math.sin(Math.min(t * 1.5, 1) * Math.PI * 0.5)) * (1 - smoothstep(0.78, 1, t) * 0.5);
-    ribs.push({ at: [0, 0.01 + t * 0.02, -0.05 + t * 0.4], wide: wide * (out ? 1.03 : 0.93), deep: wide * 0.8 * (out ? 1.03 : 0.94), light: out ? 1.35 : 0.5, rise: 0.02 });
+    ribs.push({ at: [0, 0.01 + t * 0.02, -0.05 + t * 0.4], wide: width(t) * (out ? 1.03 : 0.93), deep: width(t) * DEPTH * (out ? 1.03 : 0.94), light: out ? 1.35 : 0.5 });
   }
   parts.push(skin(ribs, SKIN, CHEST, { sides: 16, folds: 0.02, seed: 6 }));
   for (const side of [1, -1]) {
@@ -98,7 +99,10 @@ function torso(): THREE.BufferGeometry[] {
   // Every joint of the spine shows, which catches the moonlight from above.
   for (let i = 0; i < 3; i++) parts.push(ball([0.045, 0.05, 0.04], [0, 0.1 - Math.abs(i - 1) * 0.008, -0.07 + i * 0.07], BONY, PELVIS, 1));
   for (let i = 0; i < 3; i++) parts.push(ball([0.042, 0.05, 0.038], [0, 0.068 + i * 0.008, i * 0.065], BONY, BELLY, 1));
-  for (let i = 0; i < 6; i++) parts.push(ball([0.045, 0.055, 0.04], [0, 0.1 + Math.sin(i * 0.6) * 0.045, -0.02 + i * 0.064], BONY, CHEST, 1));
+  for (let i = 0; i < 6; i++) {
+    const t = 0.06 + i * 0.165;
+    parts.push(ball([0.046, 0.06, 0.042], [0, 0.012 + t * 0.02 + width(t) * DEPTH, -0.05 + t * 0.4], BONY, CHEST, 1));
+  }
   parts.push(skin([
     { at: [0, -0.01, -0.07], wide: 0.085, deep: 0.075, light: 0.8 },
     { at: [0, 0, 0.02], wide: 0.05, deep: 0.055, light: 0.75 },

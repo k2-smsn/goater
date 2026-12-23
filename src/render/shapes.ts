@@ -82,16 +82,24 @@ export function skin(rings: readonly Ring[], color: Rgb, bone = 0, options: Skin
   const way = new THREE.Vector3();
   const across = new THREE.Vector3();
   const up = new THREE.Vector3();
+  const lastUp = new THREE.Vector3();
+  const lastWay = new THREE.Vector3(...rings.at(-1)!.at).sub(new THREE.Vector3(...rings[0]!.at)).normalize();
   const spot = new THREE.Vector3();
   rings.forEach((ring, i) => {
     const before = rings[Math.max(0, i - 1)]!.at;
     const after = rings[Math.min(rings.length - 1, i + 1)]!.at;
-    way.set(after[0] - before[0], after[1] - before[1], after[2] - before[2]).normalize();
+    way.set(after[0] - before[0], after[1] - before[1], after[2] - before[2]);
+    // Rings inside each other, like those of a flat brim, have no direction of their own and keep the last one.
+    if (way.lengthSq() < 1e-8) way.copy(lastWay);
+    lastWay.copy(way.normalize());
     across.set(Math.abs(way.x) > 0.9 ? 0 : 1, 0, Math.abs(way.x) > 0.9 ? 1 : 0);
     across.addScaledVector(way, -across.dot(way)).normalize();
     up.crossVectors(way, across);
-    // The front of a body is where z is higher.
-    if (up.z < -0.01) up.negate();
+    // Every ring faces the same way as the one before it, or the skin would be twisted between them. The first one of a body
+    // that stands faces its front, and the first one of a body that lies along the ground faces up.
+    if (i === 0) lastUp.set(0, Math.abs(way.y) > Math.abs(way.z) ? 0 : 1, Math.abs(way.y) > Math.abs(way.z) ? 1 : 0);
+    if (up.dot(lastUp) < 0) up.negate();
+    lastUp.copy(up);
     for (let side = 0; side < sides; side++) {
       const angle = (side / sides) * Math.PI * 2;
       const fold = (rng.next() - 0.5) * 2 * folds;

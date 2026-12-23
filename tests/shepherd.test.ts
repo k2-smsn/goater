@@ -41,6 +41,26 @@ describe('the flashlight in the hand', () => {
     expect(forward).toBeGreaterThan(0.5);
   });
 
+  it('stays nearly still while the shepherd is out of breath', () => {
+    const { player } = scene();
+    const model = new ShepherdModel({ night: createNightUniforms(), uFrameSeed: { value: 0 } });
+    const step = (gait: 'run' | 'walk', speed: number) => {
+      Object.assign(player, { lightOn: true, gait, vz: speed });
+      model.pose(player, 50, 50, HEADING_SOUTH, 0, 0, 1 / 60);
+      return model.lens(new THREE.Vector3()).y;
+    };
+    for (let i = 0; i < 300; i++) step('run', 5);
+    for (let i = 0; i < 60; i++) step('walk', 0);
+    let hardest = 0;
+    const heights = Array.from({ length: 90 }, () => {
+      const height = step('walk', 0);
+      hardest = Math.max(hardest, model.puffs);
+      return height;
+    });
+    expect(hardest).toBeGreaterThan(0.3);
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(0.08);
+  });
+
   it('hangs down at the side when the light is off', () => {
     const { height, forward } = lensOf({ lightOn: false });
     expect(height).toBeLessThan(0.8);

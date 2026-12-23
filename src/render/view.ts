@@ -81,6 +81,8 @@ export class View {
   private crouchMix = 0;
   // Only exists after the monster has caught the shepherd.
   private mauling: Mauling | null = null;
+  // Whether the shepherd has heard the roar that is going on.
+  private heard = false;
 
   constructor(canvas: HTMLCanvasElement, quality: Quality) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias, powerPreference: 'high-performance', stencil: false });
@@ -180,6 +182,7 @@ export class View {
     this.standOnFloor(sim, this.shepherd.rig, x, z, dt);
     if (sim.status === 'caught') this.maul(sim, x, z, dt);
     else this.shepherd.pose(player, x, z, facing, sim.isTall(x, z) ? 1 : 0, this.time, dt);
+    if (this.shepherd.puffs > 0.1) this.breath.blow(this.shepherd.mouth(this.spot), facing, 0.9, 0.09 * this.shepherd.puffs, 9, dt);
     this.updateSight(sim, x, z, facing, dt);
     this.glows.begin();
     this.shadows.begin();
@@ -413,8 +416,10 @@ export class View {
   // The roar shows in the air, bends the grass around the monster, and shakes the picture when it is close.
   private showRoar(sim: Simulation, x: number, z: number, heading: number, dt: number): void {
     const { roaring } = this.monster;
-    if (roaring < 0.1) return;
     const away = Math.hypot(x - sim.player.x, z - sim.player.z);
+    if (roaring >= 0.1 && !this.heard) this.shepherd.flinch(1 - smoothstep(10, 45, away) * 0.7);
+    this.heard = roaring >= 0.1;
+    if (!this.heard) return;
     this.cameraRig.bump(roaring * 0.3 * (1 - smoothstep(6, 26, away)));
     this.trail.push(x + Math.sin(heading) * 1.1, z + Math.cos(heading) * 1.1, 2.2 * roaring, 0.7 + 0.2 * Math.sin(this.time * 31));
     if (this.monsterFade > 0.5) this.breath.blow(this.monster.mouth(this.spot), heading, 3.2, 0.16 * roaring, 22, dt);

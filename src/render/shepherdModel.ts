@@ -265,6 +265,13 @@ export class ShepherdModel {
   private running = 0;
   private inGrass = 0;
   private whistling = 0;
+  // How much out of breath the shepherd is, from 0 to 1, and where they are in a breath.
+  private tired = 0;
+  private breath = 0;
+  // Goes from 1 to 0 after something frightened them.
+  private fright = 0;
+  // Seconds since they last walked.
+  private waited = 0;
   // Where the legs are in their step. It is counted from the distance walked, so the feet do not slide.
   private phase = 0;
   private lastWalked = 0;
@@ -300,6 +307,10 @@ export class ShepherdModel {
     this.aimed = lerp(this.aimed, player.lightOn ? 1 : 0, ease);
     this.inGrass = lerp(this.inGrass, grass > 0.5 && speed > 0.3 ? 1 : 0, ease * 0.5);
     this.whistling = lerp(this.whistling, player.whistling ? 1 : 0, ease);
+    this.tired = clamp(this.tired + (run > 0 ? dt / 4 : -dt / 5), 0, 1);
+    this.breath += dt * lerp(1.9, 7.5, this.tired);
+    this.fright = Math.max(0, this.fright - dt * 1.6);
+    this.waited = speed > 0.2 ? 0 : this.waited + dt;
     // One turn of the phase is two steps, as long as the steps that are heard.
     const stepLength = lerp(lerp(0.8, 1.25, this.running), 0.7, this.crouch);
     this.phase += (clamp(player.walked - this.lastWalked, 0, 1) * Math.PI) / stepLength;
@@ -349,23 +360,46 @@ export class ShepherdModel {
 
   private poseBody(yaw: number, time: number): void {
     const { rig, phase, stride, crouch: c } = this;
-    const breath = Math.sin(time * 1.9) * 0.015;
+    const heave = this.heave();
+    const duck = this.fright ** 2;
+    // Standing still for a while, they look around.
+    const search = smoothstep(2.5, 4, this.waited) * (1 - this.aimed) * (1 - duck) * Math.sin(time * 0.53) * Math.sin(time * 0.29) * 0.9;
     // The shoulders turn against the hips. With the light on they are held still, so the beam does not swing.
     const twist = Math.sin(phase) * 0.1 * stride * (1 - this.aimed) * (1 - c);
-    rig.turn(CHEST, this.lean + c * 0.75 + breath, twist - yaw, Math.sin(phase) * 0.03 * stride);
-    rig.turn(HEAD, -this.lean * 0.6 - c * 0.6, -twist * 0.8, 0);
+    rig.turn(CHEST, this.lean + c * 0.75 + heave + duck * 0.2, twist - yaw, Math.sin(phase) * 0.03 * stride);
+    rig.turn(HEAD, -this.lean * 0.6 - c * 0.6 - heave * 0.6 + duck * 0.22, -twist * 0.8 + search, 0);
+  }
+
+  // How far the chest moves with the breath. It gets deeper after a run.
+  private heave(): number {
+    return Math.sin(this.breath) * lerp(0.015, 0.06, this.tired * (1 - this.running));
+  }
+
+  // Lets the shepherd duck for a moment. The strength goes from 0 to 1.
+  flinch(strength: number): void {
+    this.fright = Math.max(this.fright, strength);
+  }
+
+  // How hard they breathe out right now, from 0 to 1.
+  get puffs(): number {
+    return smoothstep(0.35, 0.8, this.tired) * Math.max(0, Math.sin(this.breath + 0.6));
+  }
+
+  mouth(place: THREE.Vector3): THREE.Vector3 {
+    return place.set(0, 0.05, 0.14).applyMatrix4(this.rig.bone(HEAD).matrixWorld);
   }
 
   private poseArms(): void {
     const { rig, phase, stride, running, crouch: c, aimed } = this;
+    const duck = this.fright ** 2;
     const swing = Math.sin(phase) * lerp(0.42, 0.2, running) * stride * (1 - c * 0.7);
     // The arm that holds the flashlight. The forearm makes up for the lean of the body, so the light always points where it
     // is drawn.
     rig.turn(ARM_R, lerp(0.05 - swing * 0.9 - c * 0.6 - running * 0.1, -0.62 - c * 0.55, aimed), 0, -0.14);
-    rig.turn(FORE_R, lerp(-0.25 - running * 1 - c * 0.7, -0.72 - c * 0.2 - this.lean, aimed), 0, 0);
+    rig.turn(FORE_R, lerp(-0.25 - running * 1 - c * 0.7, -0.72 - c * 0.2 - this.lean - this.heave() - duck * 0.2, aimed), 0, 0);
     // The free arm swings. It holds the hat while running, pushes the grass aside, and goes to the mouth for a whistle.
-    rig.turn(ARM_L, 0.02 + swing - c * 0.75, 0, 0.13);
-    rig.turn(FORE_L, -0.22 - Math.max(0, -swing) * 0.6 - c * 0.45, 0, 0);
+    rig.turn(ARM_L, 0.02 + swing - c * 0.75 - duck * 0.7, 0, 0.13 + duck * 0.2);
+    rig.turn(FORE_L, -0.22 - Math.max(0, -swing) * 0.6 - c * 0.45 - duck * 1.3, 0, 0);
     this.reachWith(running * (1 - this.whistling), 0.09, 0.33, 0.16, 0.8, 0.1, -0.35);
     const sweep = Math.sin(phase * 0.5) * 0.12;
     this.reachWith(this.inGrass * (1 - running) * (1 - c * 0.6) * (1 - this.whistling), 0.14 + sweep, -0.06, 0.43, 0.7, -0.7, -0.4);
