@@ -24,7 +24,6 @@ type Recipe = () => Float32Array<ArrayBuffer>;
 const RECIPES: Record<string, Recipe[]> = {
   short: [1, 2, 3, 4].map((seed) => () => synth.stepShort(seed)),
   tall: [5, 6, 7, 8].map((seed) => () => synth.stepTall(seed)),
-  mud: [9, 10, 11].map((seed) => () => synth.stepMud(seed)),
   hoof: [1, 2, 3].map((seed) => () => synth.hoof(seed)),
   whistle: [synth.whistle],
   click: [() => synth.click(false)],
@@ -44,6 +43,9 @@ const RECIPES: Record<string, Recipe[]> = {
 const WIND_OVERLAP = 2.5;
 // How long the wind and the insects stay quieter after a goat calls, in seconds.
 const DIP_SECONDS = 1.6;
+// The steps in mud were recorded with boots. Goats are lighter and the monster is heavier, so they sound higher and lower.
+const GOAT_STEP_RATE = 1.25;
+const MONSTER_STEP_RATE = 0.78;
 const BEDS = ['wind', 'chase', 'monsterBreath', 'ownBreath'];
 // A tokay gecko calls once in a while, but not at the start of a night, when the player listens for a goat.
 const GECKO_QUIET_START = 60;
@@ -246,11 +248,12 @@ export class Soundscape {
       case 'bleat':
         return this.call('bleat', x, z, amount, 0.4);
       case 'goatStep':
-        return this.playAt(event.terrain === MUD ? 'mud' : 'hoof', x, z, 0.15 + amount * 0.55, 20);
+        if (event.terrain === MUD) return this.playAt('mud', x, z, 0.15 + amount * 0.55, 20, GOAT_STEP_RATE);
+        return this.playAt('hoof', x, z, 0.15 + amount * 0.55, 20);
       case 'bolt':
         return this.call('fright', x, z, 1, 0.4);
       case 'monsterStep':
-        return this.playAt(groundName(event), x, z, 0.25 + amount * 0.85, event.terrain === TALL ? 26 : 17, 0.78);
+        return this.playAt(groundName(event), x, z, 0.25 + amount * 0.85, event.terrain === TALL ? 26 : 17, MONSTER_STEP_RATE);
       case 'notice':
         return this.playAt('throat', x, z, 0.75, 55, 0.9, 0.9);
       case 'scream':

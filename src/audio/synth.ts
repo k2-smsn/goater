@@ -150,26 +150,6 @@ function brushed(seed: number, seconds: number, tone: number, thud: number, thud
   return finish(out, 0.7);
 }
 
-export function stepMud(seed: number): Float32Array<ArrayBuffer> {
-  const rng = new Rng(seed);
-  const seconds = 0.36;
-  const out = samples(seconds);
-  const wet = new Filter('band', 480, 1.6);
-  const suck = 0.17 + rng.next() * 0.05;
-  let phase = 0;
-  for (let i = 0; i < out.length; i++) {
-    const t = i / RATE;
-    // First the foot sinks in, then the mud lets go of it with a small pop.
-    wet.tune(t < suck ? 620 - t * 1700 : 380 + (t - suck) * 3800, 2.2);
-    const sink = Math.exp(-t * 16);
-    const pull = t > suck ? Math.exp(-(t - suck) * 26) * 0.9 : 0;
-    phase += (t > suck ? 170 + (t - suck) * 1500 : 120) / RATE;
-    const bubbles = rng.next() < 0.004 ? 2.5 : 1;
-    out[i] = wet.run((rng.next() - 0.5) * bubbles) * (sink + pull) * 3 + Math.sin(TURN * phase) * (sink * 0.16 + pull * 0.2);
-  }
-  return finish(out, 0.75);
-}
-
 export function hoof(seed: number): Float32Array<ArrayBuffer> {
   const rng = new Rng(seed);
   const out = samples(0.1);
