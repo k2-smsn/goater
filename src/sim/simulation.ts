@@ -28,6 +28,8 @@ export class Simulation {
   readonly events: GameEvent[] = [];
   status: Status = 'playing';
   time = 0;
+  // How long no goat has been lit or awake, in seconds.
+  searchTime = 0;
   private stepCount = 0;
 
   constructor(seed: number, night: number, layout: Layout = createLayout(seed, night)) {
@@ -58,6 +60,8 @@ export class Simulation {
     for (const herd of this.herds) {
       if (herd.state !== 'home') herd.checkLight(this);
     }
+    const found = this.herds.some((herd) => herd.state !== 'home' && (herd.awake || herd.lit));
+    this.searchTime = found ? 0 : this.searchTime + dt;
     this.monster.think(this, dt);
   }
 

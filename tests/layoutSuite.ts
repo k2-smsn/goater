@@ -48,7 +48,9 @@ export function layoutSuite(firstSeed: number, count: number): void {
         const { base, goats, monster, player, rules } = layout;
         expect(goats).toHaveLength(rules.goats);
         goats.forEach((goat, i) => {
-          expect(distance(goat.x, goat.z, base.x, base.z), name(layout)).toBeGreaterThan(rules.size * 0.45);
+          const away = distance(goat.x, goat.z, base.x, base.z);
+          expect(away, name(layout)).toBeGreaterThanOrEqual(rules.night === 1 ? 40 : rules.size * 0.45);
+          if (rules.night === 1) expect(away, name(layout)).toBeLessThanOrEqual(50);
           for (const other of goats.slice(i + 1)) {
             expect(distance(goat.x, goat.z, other.x, other.z), name(layout)).toBeGreaterThanOrEqual(20);
           }

@@ -91,10 +91,18 @@ export const CONFIG = {
     followGap: 2.2,
     bleatEveryMin: 6,
     bleatEveryMax: 12,
+    // The first call of a night comes soon, so the player knows which way to go.
+    firstBleatMin: 3,
+    firstBleatMax: 6,
+    // When no goat has been lit for a while, frozen goats slowly start to call this many times as often.
+    restlessAfter: 45,
+    restlessFull: 120,
+    restlessRate: 2.5,
     bellEveryMin: 3.5,
     bellEveryMax: 8,
-    // How far a bleat carries to the player.
-    earshot: 34,
+    // How far a bleat and a bell carry to the player. The bleat gives a direction and the bell the exact place.
+    earshot: 75,
+    bellEarshot: 24,
   },
 
   monster: {
@@ -181,7 +189,7 @@ export const CONFIG = {
     // Tall grass is never further than this from any open spot, except this close to the base.
     maxGrassGap: 11,
     openAroundBase: 20,
-    // The closest a goat may start to the base, as a share of the field size.
+    // The closest a goat may start to the base after the first night, as a share of the field size.
     goatMinHome: 0.46,
     goatMinApart: 20,
     monsterMinPlayer: 0.5,
@@ -198,6 +206,10 @@ export const CONFIG = {
     growth: 5,
     maxSize: 135,
     maxGoats: 3,
+    // On the first night the goat starts between these distances from the base, so its calls are heard right away.
+    // Any closer, and it would be home before the monster stops keeping its distance.
+    firstGoatNear: 40,
+    firstGoatFar: 50,
     // On the first night the monster takes this much longer to notice light, and hears this much less.
     firstNightCalm: 1.5,
     // For these many seconds at the start of a night, the monster does not wander closer than the gap. Light and

@@ -140,7 +140,8 @@ export class Bot {
     const target = pickHerd(view, herds);
     const goat = target.goats.find((g) => !g.home)!;
     const away = distance(view.player.x, view.player.z, goat.x, goat.z);
-    const known = target.awake || away < CONFIG.goat.earshot * 0.75;
+    // A call from further away gives a person only a rough direction, so the bot does not use it.
+    const known = target.awake || away < CONFIG.goat.earshot * 0.5;
     if (target.awake) this.lastGoat = { x: goat.x, z: goat.z };
     if (!known && this.lastGoat !== null) this.goBack(view, input, this.lastGoat);
     else if (!known) this.search(view, input);

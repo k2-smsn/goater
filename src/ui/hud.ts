@@ -14,8 +14,8 @@ const CAPTION_SECONDS = 1.6;
 // Which sounds get a caption, and how far away they can be.
 const CAPTIONS: Partial<Record<EventKind, { text: string; reach: number; threat?: boolean }>> = {
   bleat: { text: 'bleat', reach: CONFIG.goat.earshot },
-  bell: { text: 'bell', reach: CONFIG.goat.earshot * 0.8 },
-  bolt: { text: 'frightened bleat', reach: 45 },
+  bell: { text: 'bell', reach: CONFIG.goat.bellEarshot },
+  bolt: { text: 'frightened bleat', reach: CONFIG.goat.earshot },
   notice: { text: 'clicking', reach: 50, threat: true },
   scream: { text: 'scream', reach: 60, threat: true },
   monsterStep: { text: 'rustling', reach: 18, threat: true },

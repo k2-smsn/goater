@@ -4,7 +4,7 @@
 
 import { CONFIG } from '../config.ts';
 import { MUD } from './field.ts';
-import { angleDelta, clamp, DEG, distance, headingOf, lerp, turnTowards } from './maths.ts';
+import { angleDelta, clamp, DEG, distance, headingOf, lerp, smoothstep, turnTowards } from './maths.ts';
 import type { Simulation } from './simulation.ts';
 import { HOOF } from './tracks.ts';
 
@@ -272,16 +272,22 @@ export class Herd {
 
   private makeSounds(sim: Simulation, goat: Goat, dt: number): void {
     if (goat.home) return;
-    goat.bleatIn -= dt;
+    goat.bleatIn -= dt * this.callRate(sim);
     goat.bellIn -= dt * (1 + goat.speed * 2.5);
     if (goat.bleatIn <= 0) {
       goat.bleatIn = sim.rng.range(CONFIG.goat.bleatEveryMin, CONFIG.goat.bleatEveryMax);
-      sim.emit('bleat', goat.x, goat.z, this.awake ? 0.8 : 0.5);
+      sim.emit('bleat', goat.x, goat.z, this.awake ? 0.85 : 0.7);
     }
     if (goat.bellIn <= 0) {
       goat.bellIn = sim.rng.range(CONFIG.goat.bellEveryMin, CONFIG.goat.bellEveryMax);
       sim.emit('bell', goat.x, goat.z, clamp(0.25 + goat.speed * 0.25, 0, 1));
     }
+  }
+
+  // A frozen goat gets restless when nobody finds it, and calls more and more often.
+  private callRate(sim: Simulation): number {
+    const g = CONFIG.goat;
+    return this.awake ? 1 : lerp(1, g.restlessRate, smoothstep(g.restlessAfter, g.restlessFull, sim.searchTime));
   }
 }
 
@@ -300,7 +306,7 @@ export function createGoat(id: number, x: number, z: number, sim: Simulation): G
     sinceStep: 0,
     lit: false,
     home: false,
-    bleatIn: sim.rng.range(2, CONFIG.goat.bleatEveryMax),
+    bleatIn: sim.rng.range(CONFIG.goat.firstBleatMin, CONFIG.goat.firstBleatMax),
     bellIn: sim.rng.range(1, CONFIG.goat.bellEveryMax),
   };
 }

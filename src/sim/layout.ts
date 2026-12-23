@@ -60,7 +60,7 @@ function buildLayout(seed: number, rules: NightRules, attempt: number): Layout |
   growTallGrass(field, base, rng);
   growMud(field, base, rng);
   const open = new HomeMap(field, base.pen.x, base.pen.z);
-  const goats = placeGoats(field, open, base, rules.goats, rng);
+  const goats = placeGoats(field, open, base, rules, rng);
   if (goats === null) return null;
   for (const goat of goats) stamp(field, goat.x, goat.z, 1.6, SHORT);
   const hoofprints = goats.flatMap((goat) => leaveTrail(field, open, goat, rng));
@@ -251,18 +251,18 @@ function plantPatch(field: Field, spot: Spot, rng: Rng): void {
 
 // GOATS AND MONSTER
 
-function placeGoats(field: Field, home: HomeMap, base: Base, count: number, rng: Rng): Spot[] | null {
+function placeGoats(field: Field, home: HomeMap, base: Base, rules: NightRules, rng: Rng): Spot[] | null {
   const goats: Spot[] = [];
-  const minHome = field.size * CONFIG.layout.goatMinHome;
-  for (let tries = 0; tries < 900 && goats.length < count; tries++) {
+  for (let tries = 0; tries < 900 && goats.length < rules.goats; tries++) {
     const x = rng.range(8, field.size - 8);
     const z = rng.range(8, field.size - 8);
     if (field.terrainAt(x, z) !== SHORT || field.isBlocked(x, z, 1.2)) continue;
-    if (distance(x, z, base.x, base.z) < minHome || !Number.isFinite(home.costAt(x, z))) continue;
+    const away = distance(x, z, base.x, base.z);
+    if (away < rules.goatNear || away > rules.goatFar || !Number.isFinite(home.costAt(x, z))) continue;
     if (goats.some((g) => distance(g.x, g.z, x, z) < CONFIG.layout.goatMinApart)) continue;
     goats.push({ x, z });
   }
-  return goats.length === count ? goats : null;
+  return goats.length === rules.goats ? goats : null;
 }
 
 function placeMonster(field: Field, home: HomeMap, player: Spot, goats: Spot[], rng: Rng): Spot | null {

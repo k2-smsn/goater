@@ -45,11 +45,12 @@ function checkCover(layout: Layout): string[] {
 }
 
 function checkGoatDistances(layout: Layout): string[] {
-  const { goats, base, field } = layout;
+  const { goats, base, rules } = layout;
   const problems: string[] = [];
-  const minHome = field.size * CONFIG.layout.goatMinHome;
   goats.forEach((goat, i) => {
-    if (distance(goat.x, goat.z, base.x, base.z) < minHome) problems.push(`goat ${i} starts too close to the base`);
+    const away = distance(goat.x, goat.z, base.x, base.z);
+    if (away < rules.goatNear) problems.push(`goat ${i} starts too close to the base`);
+    if (away > rules.goatFar) problems.push(`goat ${i} starts too far from the base`);
     for (const other of goats.slice(i + 1)) {
       if (distance(goat.x, goat.z, other.x, other.z) < CONFIG.layout.goatMinApart) {
         problems.push(`goat ${i} starts too close to another goat`);

@@ -7,6 +7,9 @@ export interface NightRules {
   night: number;
   size: number;
   goats: number;
+  // The closest and the furthest a goat may start from the base.
+  goatNear: number;
+  goatFar: number;
   smartMonster: boolean;
   battery: boolean;
   monsterSpeed: number;
@@ -19,10 +22,13 @@ export interface NightRules {
 export function nightRules(night: number): NightRules {
   const n = CONFIG.nights;
   const beyond = Math.max(0, night - 5);
+  const size = nightSize(night, beyond);
   return {
     night,
-    size: nightSize(night, beyond),
+    size,
     goats: night < 3 ? 1 : Math.min(2 + Math.floor(beyond / 2), n.maxGoats),
+    goatNear: night <= 1 ? n.firstGoatNear : size * CONFIG.layout.goatMinHome,
+    goatFar: night <= 1 ? n.firstGoatFar : Infinity,
     smartMonster: night >= 4,
     battery: night >= 5,
     calm: night <= 1 ? n.firstNightCalm : 1,
