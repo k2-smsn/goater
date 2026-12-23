@@ -2,7 +2,9 @@
 // Plays the recorded and the synthesised sounds and places them around the shepherd. Left and right follow the
 // screen, distance makes a sound quieter and duller, and anything behind the shepherd is muffled.
 
+import { floorAt } from '../sim/boards.ts';
 import { MUD, TALL } from '../sim/field.ts';
+import type { Base } from '../sim/layout.ts';
 import { angleDelta, approach, clamp, distance, headingOf, lerp, smoothstep } from '../sim/maths.ts';
 import { Rng } from '../sim/rng.ts';
 import type { Simulation } from '../sim/simulation.ts';
@@ -50,6 +52,9 @@ const MONSTER_STEP_RATE = 0.78;
 // shepherd's own steps get less of that, because soft mud makes little noise.
 const MUD_LEVEL = 1.25;
 const OWN_MUD_LEVEL = 0.83;
+// Hooves on the boards of the barn are short and hard. They are clearly heard, but stay softer than the shepherd's steps.
+const HOOF_ON_WOOD_RATE = 1.45;
+const HOOF_ON_WOOD_LEVEL = 0.35;
 const BEDS = ['wind', 'chase', 'monsterBreath', 'ownBreath'];
 // A tokay gecko calls once in a while, but not at the start of a night, when the player listens for a goat.
 const GECKO_QUIET_START = 60;
@@ -75,6 +80,7 @@ export class Soundscape {
   private earX = 0;
   private earZ = 0;
   private earHeading = 0;
+  private base: Base | null = null;
   // For checks: how often each sound was played.
   readonly played: Record<string, number> = {};
   analyser: AnalyserNode | null = null;
@@ -238,8 +244,10 @@ export class Soundscape {
 
   react(event: GameEvent): void {
     const { x, z, amount } = event;
+    const onBoards = this.base !== null && floorAt(this.base, x, z) > 0;
     switch (event.kind) {
       case 'step':
+        if (onBoards) return this.playHere('wood', 0.12 + amount * 0.5);
         return this.playHere(groundName(event), (0.12 + amount * 0.5) * (event.terrain === MUD ? OWN_MUD_LEVEL : 1));
       case 'whistle':
         return this.play('whistle', 0.5, 0, 16000, 1, 0.5);
@@ -252,6 +260,7 @@ export class Soundscape {
       case 'bleat':
         return this.call('bleat', x, z, amount, 0.4);
       case 'goatStep':
+        if (onBoards) return this.playAt('wood', x, z, (0.15 + amount * 0.55) * HOOF_ON_WOOD_LEVEL, 20, HOOF_ON_WOOD_RATE);
         if (event.terrain === MUD) return this.playAt('mud', x, z, (0.15 + amount * 0.55) * MUD_LEVEL, 20, GOAT_STEP_RATE);
         return this.playAt('hoof', x, z, 0.15 + amount * 0.55, 20);
       case 'bolt':
@@ -285,6 +294,7 @@ export class Soundscape {
     this.earX = player.x;
     this.earZ = player.z;
     this.earHeading = player.facing;
+    this.base = sim.layout.base;
     if (!this.ready) return;
     const away = distance(player.x, player.z, monster.x, monster.z);
     const playing = sim.status === 'playing';
