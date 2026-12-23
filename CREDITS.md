@@ -2,7 +2,7 @@
 
 Everything in Goater is made in code, except the recordings below. Each licence was read on the page of the sound itself, on the date in the last column.
 
-All files are in `src/audio/recordings`. They were cut from the preview files on Freesound, filtered to remove rumble, brought to a similar loudness, and saved again as mono MP3. The steps in mud were also made drier: the tones above 1600 Hz were turned down, the hard clicks rounded off and the ends shortened.
+All files are in `src/audio/recordings`. They were cut from the preview files on Freesound, filtered to remove rumble, brought to a similar loudness, and saved again as mono MP3. The steps in mud were also made drier: the tones above 1400 Hz were turned down, most of the short drops of water were taken out, and the ends were shortened.
 
 | Files | Recording | Author | Licence | Checked |
 |---|---|---|---|---|
