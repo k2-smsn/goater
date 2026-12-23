@@ -106,15 +106,17 @@ vec2 openTo(vec2 away, float gap, float height) {
   return vec2(way.r * mix(1.0, ${CONFIG.light.leftInShadow.toFixed(2)}, shadow), way.g);
 }
 
+// How far the flashlight points down for every metre ahead, so its light only reaches the ground a few steps ahead.
+const float BEAM_TILT = 0.24;
+
 // How well a place lies inside the cone of the flashlight, as the cosine of its angle to the middle of the cone. Close
 // by, the cone starts at the flashlight. Far away it is the beam that wakes a goat, which is measured from the shepherd.
-// The flashlight points a little down, so its light only reaches the ground a few steps ahead.
 float beamTurn(vec3 place, float gap) {
   vec2 ray = place.xz - mix(uHand.xz, uEye, smoothstep(1.5, 7.0, gap));
   float along = dot(ray, uAim);
   if (along <= 0.0) return -1.0;
   float side = ray.x * uAim.y - ray.y * uAim.x;
-  float down = max(0.0, uHand.y - place.y - along * 0.24);
+  float down = max(0.0, uHand.y - place.y - along * BEAM_TILT);
   return along / length(vec3(along, side, down));
 }
 

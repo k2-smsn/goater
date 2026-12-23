@@ -185,7 +185,7 @@ export class View {
     this.addLampGlows();
     this.glows.end();
     this.beam.mesh.visible = this.lightMix > 0.01;
-    this.beam.liftEnd(FLOOR * (1 - smoothstep(CONFIG.light.range, CONFIG.light.range + 3, gapToBarn(sim.layout.base, x, z))));
+    this.beam.standOn(this.shepherd.rig.lift, FLOOR * (1 - smoothstep(CONFIG.light.range, CONFIG.light.range + 3, gapToBarn(sim.layout.base, x, z))));
     this.cameraRig.update(x, z, facing, this.lightMix, this.framing, this.time, dt);
     this.updateLens(sim, x, z, dt);
     this.scenery?.update(this.cameraRig.focus.x, this.cameraRig.focus.z, this.cameraRig.shows);
