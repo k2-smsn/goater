@@ -1,18 +1,17 @@
 // SCENERY
-// Rocks, dead trees, the hut, the pen and everything around the field. All things of one kind are drawn at once.
+// Rocks, trees, the hut, the pen and everything around the field. All things of one kind are drawn at once.
 
 import * as THREE from 'three';
 import type { Field } from '../sim/field.ts';
 import { fencePosts, type Base } from '../sim/layout.ts';
-import { Rng } from '../sim/rng.ts';
 import { createBoundary } from './boundary.ts';
 import { createSceneryMaterial, type SharedUniforms } from './materials.ts';
+import { treeGeometry } from './plants.ts';
 import { placeOf, Scatter, type Place, type Shown } from './scatter.ts';
-import { box, curve, limb, lump, merge, type Rgb, type Vec } from './shapes.ts';
+import { box, limb, lump, merge, type Rgb, type Vec } from './shapes.ts';
 
 const STONE: Rgb = [0.27, 0.28, 0.29];
 const STONE_DARK: Rgb = [0.19, 0.2, 0.2];
-const BARK: Rgb = [0.16, 0.13, 0.11];
 const PLANK: Rgb = [0.25, 0.17, 0.11];
 const PLANK_DARK: Rgb = [0.16, 0.11, 0.075];
 const THATCH: Rgb = [0.31, 0.25, 0.14];
@@ -28,12 +27,15 @@ export class Scenery {
 
   constructor(field: Field, base: Base, shared: SharedUniforms) {
     const material = createSceneryMaterial(shared, 1.1);
+    const crowns = createSceneryMaterial(shared, 1.1, 'crown');
     const rocks = field.obstacles.filter((o) => o.kind === 'rock').map(placeOf);
     const trees = field.obstacles.filter((o) => o.kind === 'tree').map(placeOf);
     for (let variant = 0; variant < 2; variant++) {
       const pick = (_: Place, i: number) => i % 2 === variant;
       this.scatters.push(new Scatter(rockGeometry(variant), rocks.filter(pick), material));
-      this.scatters.push(new Scatter(treeGeometry(variant), trees.filter(pick), material));
+      const tree = treeGeometry(variant);
+      this.scatters.push(new Scatter(tree.wood, trees.filter(pick), material));
+      this.scatters.push(new Scatter(tree.leaves, trees.filter(pick), crowns));
     }
     this.scatters.push(...createBoundary(field.size, shared));
     const home = new THREE.Mesh(baseGeometry(base), material);
@@ -57,29 +59,6 @@ function rockGeometry(variant: number): THREE.BufferGeometry {
     lump([1, 0.8, 0.9], [0.7, 0.12, 0.45], STONE_DARK, 0, 1, 0.2, seed + 1),
     lump([0.6, 0.4, 0.6], [-0.8, 0.05, 0.4], STONE, 0, 0, 0.1, seed + 2),
   ]);
-}
-
-// Bare trees, so nothing hides the shepherd from the camera above.
-function treeGeometry(variant: number): THREE.BufferGeometry {
-  const rng = new Rng(31 + variant * 9);
-  const trunk: Vec[] = [[0, -0.1, 0], [0.08, 1, 0.05], [-0.06, 2.1, 0.12], [0.1, 3.1, 0]];
-  const parts = curve(trunk, 0.3, 0.13, BARK, 0, 6);
-  for (let i = 0; i < 3; i++) parts.push(limb([0, 0.25, 0], rootEnd(i, rng), 0.12, 0.03, BARK, 0, 4));
-  for (let i = 0; i < 7; i++) {
-    const from = trunk[1 + (i % 3)]!;
-    const angle = i * 2.4 + rng.range(-0.4, 0.4);
-    const reach = rng.range(0.8, 1.5);
-    const mid: Vec = [from[0] + Math.sin(angle) * reach * 0.6, from[1] + rng.range(0.4, 0.8), from[2] + Math.cos(angle) * reach * 0.6];
-    const end: Vec = [mid[0] + Math.sin(angle + 0.5) * reach * 0.7, mid[1] + rng.range(0.1, 0.7), mid[2] + Math.cos(angle + 0.5) * reach * 0.7];
-    const twig: Vec = [mid[0] + Math.sin(angle - 0.9) * reach * 0.5, mid[1] + rng.range(0.2, 0.6), mid[2] + Math.cos(angle - 0.9) * reach * 0.5];
-    parts.push(...curve([from, mid, end], 0.085, 0.015, BARK, 0, 4), limb(mid, twig, 0.035, 0.01, BARK, 0, 3));
-  }
-  return merge(parts);
-}
-
-function rootEnd(i: number, rng: Rng): Vec {
-  const angle = i * 2.1 + rng.next();
-  return [Math.sin(angle) * 0.6, -0.05, Math.cos(angle) * 0.6];
 }
 
 // THE BASE

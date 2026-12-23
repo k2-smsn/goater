@@ -72,7 +72,7 @@ const PALM_ROWS: Row[] = [
 
 export function createBoundary(size: number, shared: SharedUniforms): Scatter[] {
   const solid = createSceneryMaterial(shared, 1.1);
-  const plants = createSceneryMaterial(shared, 1.1, true);
+  const plants = createSceneryMaterial(shared, 1.1, 'plant');
   const rng = new Rng(5);
   const growth = growthAround(size, rng);
   const rows = (list: Row[]) => list.flatMap((row) => row.sides.flatMap((side) => plantRow(row, side, size, growth, rng)));

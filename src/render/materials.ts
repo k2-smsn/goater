@@ -6,17 +6,33 @@ import { FINISH_GLSL, NIGHT_GLSL, type NightUniforms } from './nightShader.ts';
 
 export const MAX_BONES = 20;
 
+// Fading uses a dot pattern, so nothing ever needs to be sorted or blended.
+const DOTS_GLSL = `
+float dots() {
+  vec2 cell = floor(mod(gl_FragCoord.xy, 4.0));
+  return fract(cell.x * 0.4375 + cell.y * 0.8125 + cell.x * cell.y * 0.3125);
+}
+`;
+// The share of a crown that disappears in front of something in full sight. A little is left, so it is still a tree.
+const CROWN_OPENS = '0.78';
+
 export interface SharedUniforms {
   night: NightUniforms;
   uFrameSeed: THREE.IUniform<number>;
 }
 
-// Scenery drawn many times: rocks, trees, fence posts, walls and plants. Plants bend in the wind, and their leaves can
-// be seen from both sides.
-export function createSceneryMaterial(shared: SharedUniforms, bias: number, plant = false): THREE.ShaderMaterial {
+// Plants bend in the wind, and their leaves can be seen from both sides. A crown stands between the camera and the field,
+// so it also opens up wherever it would hide something the shepherd can see.
+export type SceneryKind = 'solid' | 'plant' | 'crown';
+
+// Scenery drawn many times: rocks, trees, fence posts, walls and plants.
+export function createSceneryMaterial(shared: SharedUniforms, bias: number, kind: SceneryKind = 'solid'): THREE.ShaderMaterial {
+  const defines: Record<string, number> = {};
+  if (kind !== 'solid') defines.PLANT = 1;
+  if (kind === 'crown') defines.CROWN = 1;
   return new THREE.ShaderMaterial({
-    side: plant ? THREE.DoubleSide : THREE.FrontSide,
-    defines: plant ? { PLANT: 1 } : {},
+    side: kind === 'solid' ? THREE.FrontSide : THREE.DoubleSide,
+    defines,
     uniforms: { ...shared.night, uFrameSeed: shared.uFrameSeed, uBias: { value: bias } },
     vertexShader: `
       ${NIGHT_GLSL}
@@ -49,12 +65,22 @@ export function createSceneryMaterial(shared: SharedUniforms, bias: number, plan
     fragmentShader: `
       ${NIGHT_GLSL}
       ${FINISH_GLSL}
+      ${DOTS_GLSL}
       uniform float uBias;
       varying vec3 vColor;
       varying vec3 vPlace;
       varying vec3 vNormal;
       varying vec2 vAir;
       void main() {
+        #ifdef CROWN
+          // Follows the view on to what is behind the leaf, once at the height of a goat and once at that of a head.
+          vec3 ray = vPlace - cameraPosition;
+          ray /= max(-ray.y, 0.01);
+          vec3 body = vPlace + ray * max(vPlace.y - 0.6, 0.0);
+          vec3 head = vPlace + ray * max(vPlace.y - 1.7, 0.0);
+          float behind = max(sightAt(body, 0.0).vision, sightAt(head, 0.0).vision);
+          if (smoothstep(0.0, 0.6, behind) * ${CROWN_OPENS} > dots()) discard;
+        #endif
         float low = 0.6 + 0.4 * smoothstep(0.0, 0.7, vPlace.y);
         vec3 normal = normalize(vNormal);
         #ifdef PLANT
@@ -101,6 +127,7 @@ export function createBodyMaterial(shared: SharedUniforms): THREE.ShaderMaterial
     fragmentShader: `
       ${NIGHT_GLSL}
       ${FINISH_GLSL}
+      ${DOTS_GLSL}
       uniform float uFade;
       uniform vec3 uTint;
       uniform float uRim;
@@ -108,10 +135,7 @@ export function createBodyMaterial(shared: SharedUniforms): THREE.ShaderMaterial
       varying vec3 vPlace;
       varying vec3 vNormal;
       void main() {
-        // Fading uses a dot pattern, so bodies never need to be sorted or blended.
-        vec2 cell = floor(mod(gl_FragCoord.xy, 4.0));
-        float dots = fract(cell.x * 0.4375 + cell.y * 0.8125 + cell.x * cell.y * 0.3125);
-        if (uFade <= dots * 0.98 + 0.01) discard;
+        if (uFade <= dots() * 0.98 + 0.01) discard;
         vec3 n = normalize(vNormal);
         vec3 lit = nightShade(vColor * uTint, n, vPlace, 1.0, sightAt(vPlace, 1.6), vec2(cloudAt(vPlace.xz), mistAt(vPlace)));
         float edge = pow(1.0 - max(dot(n, normalize(cameraPosition - vPlace)), 0.0), 2.5);
