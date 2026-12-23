@@ -73,3 +73,9 @@ export function windLevel(gust: number, dip: number): number {
 export function insectLevel(hush: number, dip: number): number {
   return 0.14 * (1 - hush) ** 2 * (1 - DIP * dip);
 }
+
+// The shepherd only breathes audibly while hiding with the monster near, and more quietly than an ordinary gust. The
+// dread is how frightening the moment is, from 0 to 1.
+export function breathLevel(dread: number): number {
+  return 0.05 * smoothstep(0.15, 0.9, dread);
+}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { breathLevel, loudnessOf, toStandard, windLevel } from '../src/audio/loudness.ts';
 import * as synth from '../src/audio/synth.ts';
 
 const ONE_SHOTS: Record<string, () => Float32Array> = {
@@ -64,5 +65,15 @@ describe('synthesised sounds', () => {
     expect(brightness(synth.whistle())).toBeGreaterThan(1300);
     expect(brightness(synth.heartbeat())).toBeLessThan(90);
     expect(brightness(synth.stepTall(5))).toBeGreaterThan(brightness(synth.stepMud(9)));
+  });
+});
+
+describe('the breath of the shepherd', () => {
+  it('is silent when nothing is near, and stays quieter than the wind when the monster is', () => {
+    const breath = LOOPS.ownBreath!();
+    const wind = loudnessOf(toStandard(Float32Array.from(breath))) * windLevel(0.5, 0);
+    expect(breathLevel(0)).toBe(0);
+    expect(breathLevel(1)).toBeGreaterThan(0);
+    expect(loudnessOf(breath) * breathLevel(1)).toBeLessThan(wind);
   });
 });

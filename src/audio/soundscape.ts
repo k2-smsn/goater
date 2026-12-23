@@ -8,7 +8,7 @@ import { Rng } from '../sim/rng.ts';
 import type { Simulation } from '../sim/simulation.ts';
 import type { GameEvent } from '../sim/types.ts';
 import { Chorus, CRICKETS } from './chorus.ts';
-import { CALLS, callLevel, callTone, type CallName, insectLevel, toStandard, windLevel } from './loudness.ts';
+import { breathLevel, CALLS, callLevel, callTone, type CallName, insectLevel, toStandard, windLevel } from './loudness.ts';
 import { RECORDINGS } from './recordings.ts';
 import * as synth from './synth.ts';
 
@@ -293,7 +293,7 @@ export class Soundscape {
     // A mimic holds its breath, but the insects still know.
     this.setPlaced('monsterBreath', monster.x, monster.z, playing && monster.state !== 'mimic' ? 0.75 : 0, 13);
     this.setBed('chase', hunting ? 0.5 * (1 - smoothstep(8, 40, away)) + 0.12 : 0, 0, 9000);
-    this.setBed('ownBreath', playing && player.hidden ? 0.1 + this.dread * 0.35 : 0, 0, 6000);
+    this.setBed('ownBreath', playing && player.hidden ? breathLevel(this.dread) : 0, 0, 6000);
     this.beatHeart(dt, playing);
   }
 
