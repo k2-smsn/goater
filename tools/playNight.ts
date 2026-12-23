@@ -16,6 +16,7 @@ const LIMIT = 55_000;
 
 interface Snapshot extends Omit<BotView, 'field' | 'layout'> {
   status: string;
+  monster: BotView['monster'] & { warns: boolean };
   mouse: { x: number; y: number };
   frame: { fps: number; p95: number };
   calls: number;
@@ -32,7 +33,7 @@ function readGame(aim: number): Snapshot {
     status: sim.status,
     rules: { battery: sim.rules.battery },
     player: { x: player.x, z: player.z, facing: player.facing, lightOn: player.lightOn, hidden: player.hidden, battery: player.battery },
-    monster: { x: monster.x, z: monster.z, state: monster.state, speed: monster.speed },
+    monster: { x: monster.x, z: monster.z, state: monster.state, speed: monster.speed, warns: monster.warns },
     herds: sim.herds.map((herd: any) => ({
       bar: herd.bar,
       awake: herd.awake,
@@ -85,14 +86,20 @@ while (now.status === 'playing' && Date.now() - started < LIMIT) {
   now = await page.evaluate(readGame, aim);
   await page.mouse.move(now.mouse.x, now.mouse.y);
   worstCalls = Math.max(worstCalls, now.calls);
-  const scene = `${now.monster.state}-${now.herds[0]?.state}`;
+  const scene = `${now.monster.warns ? 'warns' : now.monster.state}-${now.herds[0]?.state}`;
   if (folder !== '' && scene !== lastShot && shots < 14) {
     lastShot = scene;
     shots++;
     await page.screenshot({ path: `${folder}/${String(shots).padStart(2, '0')}-${scene}.png` });
   }
 }
-await page.waitForTimeout(600);
+// A lost night first shows the mauling, and only then the menu. Every key is let go, because a new press would skip it.
+for (const key of held) await page.keyboard.up(key);
+for (let i = 0; i < (now.status === 'caught' ? 6 : 0) && folder !== ''; i++) {
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: `${folder}/mauling-${i + 1}.png` });
+}
+await page.waitForTimeout(now.status === 'caught' ? 3200 : 2000);
 if (folder !== '') await page.screenshot({ path: `${folder}/end-${now.status}.png` });
 const text = await page.evaluate(() => document.querySelector<HTMLElement>('#ui')!.innerText.split('\n').slice(-4).join(' / '));
 console.log(
