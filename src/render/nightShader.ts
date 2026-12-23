@@ -190,7 +190,7 @@ vec3 nightShade(vec3 albedo, vec3 normal, vec3 place, float open, Sight s, vec2 
   float close = 1.0 - smoothstep(0.8, uCone.w, s.gap);
   float shade = mix(open * mix(1.0, open, unseen), min(open * 1.7, 1.0), close);
   // Where hardly any moonlight falls, which is below the floor of the barn and right at the foot of things, the sky and
-  // the lantern hardly reach either.
+  // the lantern hardly reach either, and the mist does not glow.
   float reached = smoothstep(0.1, 0.35, open);
   float moon = max(dot(normal, MOON_DIR), 0.0) * shade * air.x;
   float sky = (0.55 + 0.45 * normal.y) * (0.45 + 0.55 * shade) * mix(0.3, 1.0, reached);
@@ -215,7 +215,7 @@ vec3 nightShade(vec3 albedo, vec3 normal, vec3 place, float open, Sight s, vec2 
 
   vec3 color = dark + albedo * (lamp * 1.9 + beam * 2.6);
   vec3 glow = SKY_COLOR * mix(0.4, 0.075, unseen) + LAMP_COLOR * lampFall * 0.16 + BEAM_COLOR * s.beam * 0.32;
-  return mix(color, glow, air.y * 0.4);
+  return mix(color, glow * mix(0.25, 1.0, reached), air.y * 0.4);
 }
 `;
 
