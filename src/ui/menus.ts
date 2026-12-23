@@ -30,6 +30,13 @@ function button(label: string, onClick: () => void): HTMLButtonElement {
   return element;
 }
 
+// The name of the game. The horns belong to its second letter, and a screen reader only hears the word.
+function heading(): HTMLElement {
+  const title = make('h1', '', 'G', make('span', 'horned', 'o'), 'ater');
+  title.setAttribute('aria-label', 'Goater');
+  return title;
+}
+
 export class Menus {
   private readonly root: HTMLElement;
   private readonly actions: MenuActions;
@@ -82,7 +89,7 @@ export class Menus {
     this.show(
       'title',
       null,
-      make('h1', '', 'Goater'),
+      heading(),
       make('p', 'lead', 'Your flashlight is the only thing that gets the goat home. It is also what gives you away.'),
       list,
       make('p', 'small', 'Best with headphones, in a dark room.'),

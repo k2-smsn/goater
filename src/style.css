@@ -56,7 +56,7 @@ body {
 }
 
 .menu.title {
-  background: linear-gradient(90deg, rgb(3 5 8 / 88%) 0%, rgb(3 5 8 / 60%) 38%, transparent 68%);
+  background: linear-gradient(90deg, rgb(3 5 8 / 90%) 0%, rgb(3 5 8 / 62%) 38%, transparent 68%);
 }
 
 .menu.dim {
@@ -64,7 +64,11 @@ body {
 }
 
 .menu.won {
-  background: linear-gradient(90deg, rgb(3 5 8 / 85%), rgb(3 5 8 / 35%));
+  background: radial-gradient(120% 90% at 100% 0%, rgb(120 62 18 / 26%), transparent 60%), linear-gradient(90deg, rgb(3 5 8 / 86%), rgb(3 5 8 / 35%));
+}
+
+.menu.lost {
+  background: radial-gradient(130% 110% at 60% 45%, transparent 30%, rgb(46 6 4 / 42%) 100%), linear-gradient(90deg, rgb(3 5 8 / 88%), rgb(3 5 8 / 45%));
 }
 
 .panel {
@@ -72,13 +76,65 @@ body {
   margin-block: auto;
 }
 
+.panel > * {
+  animation: appear 0.7s backwards;
+}
+
+.panel > :nth-child(2) {
+  animation-delay: 0.08s;
+}
+
+.panel > :nth-child(n + 3) {
+  animation-delay: 0.16s;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* The heading is as dim as the field, and now and then a light passes over it. */
 .menu h1 {
   margin: 0;
-  font-size: clamp(3.4rem, 9vw, 6rem);
+  padding-top: 0.24em;
+  width: fit-content;
+  font-size: clamp(4rem, 10vw, 7rem);
   font-weight: 400;
   line-height: 1;
   letter-spacing: -0.02em;
-  color: #ece5d8;
+  color: transparent;
+  background: linear-gradient(100deg, #b9b5ac 0 38%, #fff3d6 50%, #b9b5ac 62% 100%) 100% 0 / 300% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  animation: appear 0.7s backwards, light-passes 11s 1.2s ease-in-out infinite;
+}
+
+@keyframes light-passes {
+  0%,
+  55% {
+    background-position: 100% 0;
+  }
+
+  100% {
+    background-position: 0% 0;
+  }
+}
+
+.horned {
+  position: relative;
+}
+
+.horned::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0.67em;
+  width: 0.52em;
+  height: 0.35em;
+  transform: translateX(-50%);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 62 42'%3E%3Cpath d='M24 42C20 30 15 22 3 17 2 9 5 3 9 0c0 8 3 12 9 16 7 5 11 13 13 25zM38 42c4-12 9-20 21-25 1-8-2-14-6-17 0 8-3 12-9 16-7 5-11 13-13 25z' fill='%23b9b5ac'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 .menu h2 {
@@ -108,6 +164,7 @@ body {
 }
 
 .menu button {
+  position: relative;
   padding: 0.5rem 0;
   border: 0;
   background: none;
@@ -116,6 +173,34 @@ body {
   font-size: 1.22rem;
   text-align: left;
   cursor: pointer;
+  transition: color 0.2s, transform 0.2s;
+}
+
+/* A small flame stands beside the entry that would be chosen. */
+.choices button::before {
+  content: '';
+  position: absolute;
+  left: -0.05rem;
+  top: 50%;
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 0 60% 60% 60%;
+  background: var(--lamp);
+  box-shadow: 0 0 10px 2px rgb(224 164 92 / 45%);
+  opacity: 0;
+  transform: translateY(-50%) rotate(45deg);
+  transition: opacity 0.2s;
+}
+
+.choices button:hover,
+.choices button:focus-visible {
+  transform: translateX(1.1rem);
+}
+
+.choices button:hover::before,
+.choices button:focus-visible::before {
+  left: -1.1rem;
+  opacity: 1;
 }
 
 .menu button:hover,
@@ -123,10 +208,17 @@ body {
   color: var(--lamp);
 }
 
-.menu button:focus-visible,
+.options button:focus-visible,
 .menu input:focus-visible {
   outline: 1px solid var(--lamp);
   outline-offset: 5px;
+}
+
+.choices button:focus-visible {
+  outline: none;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
 }
 
 .row {
@@ -135,6 +227,10 @@ body {
   justify-content: space-between;
   gap: 1rem;
   min-height: 3.1rem;
+}
+
+.row + .row {
+  border-top: 1px solid rgb(205 212 220 / 9%);
 }
 
 .row:first-of-type {
@@ -170,7 +266,12 @@ body {
 }
 
 .keys dt {
+  place-self: start;
+  padding: 0.08rem 0.6rem;
+  border: 1px solid rgb(224 164 92 / 38%);
+  border-radius: 4px;
   color: var(--lamp);
+  font-size: 0.95rem;
 }
 
 .keys dd {
@@ -322,10 +423,27 @@ body {
   font: 12px/1.5 Consolas, Menlo, monospace;
 }
 
+/* SMALL SCREENS */
+/* The text covers the whole width there, so the field behind it is darker everywhere. */
+@media (max-width: 720px) {
+  .menu.title,
+  .menu.won,
+  .menu.lost {
+    background: linear-gradient(180deg, rgb(3 5 8 / 55%), rgb(3 5 8 / 86%) 45%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hint,
   .intro,
-  .caption {
+  .caption,
+  .menu button,
+  .choices button::before {
     transition: none;
+  }
+
+  .panel > *,
+  .menu h1 {
+    animation: none;
   }
 }
