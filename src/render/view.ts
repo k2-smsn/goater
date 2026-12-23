@@ -163,7 +163,7 @@ export class View {
     this.addLampGlows(sim, x, z, facing);
     this.glows.end();
     this.beam.visible = this.lightMix > 0.01;
-    this.cameraRig.update(x, z, facing, lerp(2.2, 4.6, this.lightMix), this.framing * -7, this.time, dt);
+    this.cameraRig.update(x, z, facing, this.lightMix, this.framing, this.time, dt);
     this.updateLens(sim, x, z, dt);
     this.scenery?.update(this.cameraRig.focus.x, this.cameraRig.focus.z);
     this.grass.update(this.cameraRig.camera, this.cameraRig.focus.x, this.cameraRig.focus.z);
