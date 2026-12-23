@@ -13,6 +13,16 @@ const DETAIL = 3;
 const SHADOW_X = 0.75;
 const SHADOW_Z = 0.66;
 
+// SHADE THAT NEVER MOVES
+// How much of the light each kind of shade takes, from 0 to 1. Shade from different things adds up.
+const UNDER_CROWN = 0.4;
+const CROWN_SHADOW = 0.45;
+const AT_FOOT = 0.5;
+// The bamboo and the trees behind the wall keep the moon out on the two sides it comes from. The other two sides only
+// lose some of the sky. The reach is in metres and changes along the wall.
+const MOON_SIDE = { amount: 0.58, reach: 6.5 };
+const FAR_SIDE = { amount: 0.4, reach: 2.6 };
+
 export function createTerrainMap(field: Field, base: Base, noise: NoiseTiles): THREE.DataTexture {
   const side = field.size * DETAIL;
   const data = new Uint8Array(side * side * 4);
@@ -36,6 +46,10 @@ export function createTerrainMap(field: Field, base: Base, noise: NoiseTiles): T
     if (obstacle.kind === 'post') continue;
     castMoonShadow(data, side, obstacle);
     clearGrass(data, side, obstacle);
+  }
+  shadeAlongWalls(data, side, noise);
+  for (const obstacle of field.obstacles) {
+    if (obstacle.kind !== 'post') shadeAround(data, side, obstacle, noise);
   }
   castBarnShadow(data, side, base);
   const texture = new THREE.DataTexture(data, side, side, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -76,7 +90,49 @@ function castMoonShadow(data: Uint8Array, side: number, o: Obstacle): void {
     const z = o.z + SHADOW_Z * length * t;
     darken(data, side, x, z, width * (1 - t * 0.35) + 0.25, 0.62 * (1 - t * 0.45));
   }
-  if (o.kind === 'tree') darken(data, side, o.x + SHADOW_X * length, o.z + SHADOW_Z * length, 1.7 * o.scale, 0.3);
+}
+
+// It is darkest right at the foot of a rock or a trunk. Under a crown lies a wide shade with lighter spots, where the
+// moon comes through the leaves, and the crown throws a second one beside it.
+function shadeAround(data: Uint8Array, side: number, o: Obstacle, noise: NoiseTiles): void {
+  if (o.kind === 'tree') {
+    const away = 2.4 * o.scale;
+    shade(data, side, o.x, o.z, 0.6 * o.scale, 2.7 * o.scale, UNDER_CROWN, noise);
+    shade(data, side, o.x + SHADOW_X * away, o.z + SHADOW_Z * away, 1.2 * o.scale, 2.9 * o.scale, CROWN_SHADOW, noise);
+  }
+  shade(data, side, o.x, o.z, o.r * 0.9, o.r + 0.6, AT_FOOT);
+}
+
+function shadeAlongWalls(data: Uint8Array, side: number, noise: NoiseTiles): void {
+  const size = side / DETAIL;
+  const widest = MOON_SIDE.reach * 1.3;
+  for (let pz = 0; pz < side; pz++) {
+    for (let px = 0; px < side; px++) {
+      const x = (px + 0.5) / DETAIL;
+      const z = (pz + 0.5) / DETAIL;
+      if (Math.min(x, z, size - x, size - z) > widest) continue;
+      const uneven = 0.4 + 0.9 * noise.at(x * 0.05, z * 0.05, 1);
+      const moonSide = MOON_SIDE.amount * (1 - smoothstep(0.3, MOON_SIDE.reach * uneven, Math.min(x, z)));
+      const farSide = FAR_SIDE.amount * (1 - smoothstep(0.3, FAR_SIDE.reach * uneven, Math.min(size - x, size - z)));
+      data[(pz * side + px) * 4 + 2]! *= 1 - Math.max(moonSide, farSide);
+    }
+  }
+}
+
+// Takes a share of the light that is there, so shades that overlap get darker together. Noise makes spots in it.
+function shade(data: Uint8Array, side: number, x: number, z: number, full: number, reach: number, amount: number, noise?: NoiseTiles): void {
+  const x0 = Math.max(0, Math.floor((x - reach) * DETAIL));
+  const x1 = Math.min(side - 1, Math.ceil((x + reach) * DETAIL));
+  const z0 = Math.max(0, Math.floor((z - reach) * DETAIL));
+  const z1 = Math.min(side - 1, Math.ceil((z + reach) * DETAIL));
+  for (let pz = z0; pz <= z1; pz++) {
+    for (let px = x0; px <= x1; px++) {
+      const atX = (px + 0.5) / DETAIL;
+      const atZ = (pz + 0.5) / DETAIL;
+      const spots = noise === undefined ? 1 : 0.35 + 0.65 * smoothstep(0.3, 0.6, noise.at(atX * 0.09, atZ * 0.09, 0));
+      data[(pz * side + px) * 4 + 2]! *= 1 - amount * spots * (1 - smoothstep(full, reach, Math.hypot(atX - x, atZ - z)));
+    }
+  }
 }
 
 // No grass grows through rocks and tree trunks.

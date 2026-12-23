@@ -184,11 +184,14 @@ float cloudAt(vec2 place) {
 }
 
 // The air holds the cloud shadow and the mist, which change so slowly that corners are enough to work them out.
-vec3 nightShade(vec3 albedo, vec3 normal, vec3 place, float shade, Sight s, vec2 air) {
+// Shade is deeper where the shepherd does not look, and softer right at the feet, so there is always enough to walk by.
+vec3 nightShade(vec3 albedo, vec3 normal, vec3 place, float open, Sight s, vec2 air) {
+  float unseen = 1.0 - s.bright;
+  float close = 1.0 - smoothstep(0.8, uCone.w, s.gap);
+  float shade = mix(open * mix(1.0, open, unseen), min(open * 1.7, 1.0), close);
   float moon = max(dot(normal, MOON_DIR), 0.0) * shade * air.x;
   vec3 dark = albedo * (MOON_COLOR * moon + SKY_COLOR * (0.55 + 0.45 * normal.y) * (0.45 + 0.55 * shade));
   float grey = luma(dark);
-  float unseen = 1.0 - s.bright;
   dark = mix(dark, vec3(grey) * vec3(0.78, 0.92, 1.25), max(unseen * 0.85, uDread * 0.55));
   dark *= mix(${SEEN.toFixed(3)}, ${UNSEEN.toFixed(3)}, unseen);
 
@@ -199,7 +202,7 @@ vec3 nightShade(vec3 albedo, vec3 normal, vec3 place, float shade, Sight s, vec2
     lampFall = 1.13 * pow(1.0 - lampGap / 19.0, 2.8) * (0.35 + 0.65 * max(dot(normal, toLamp / lampGap), 0.0));
   }
   // Where hardly any moonlight falls, which is below the floor of the barn, the lantern does not reach either.
-  vec3 lamp = LAMP_COLOR * lampFall * uLamp.w * mix(1.0, 0.62, unseen) * smoothstep(0.1, 0.35, shade);
+  vec3 lamp = LAMP_COLOR * lampFall * uLamp.w * mix(1.0, 0.62, unseen) * smoothstep(0.1, 0.35, open);
 
   vec3 beam = vec3(0.0);
   if (s.beam > 0.0) {
