@@ -284,7 +284,7 @@ export class View {
     const hand = this.shared.night.uHand.value;
     this.glows.add(hand.x, hand.y, hand.z, 0.75, 1, 0.86, 0.6, this.shared.night.uBeam.value.w * 0.9);
     const lamp = this.shared.night.uLamp.value;
-    this.glows.add(lamp.x, lamp.y, lamp.z - LAMP_AHEAD, 3.4, 1, 0.55, 0.2, lamp.w * 0.5);
+    this.glows.add(lamp.x, lamp.y, lamp.z - LAMP_AHEAD, 2.4, 1, 0.55, 0.2, lamp.w * 0.5);
   }
 
   // Eyes shine back at the flashlight, a little further than the beam can wake a goat.

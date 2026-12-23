@@ -17,6 +17,11 @@ const AT_FEET = 0.476;
 // The lantern lights the ground by itself. With all of the moonlight as well, the feet would stand in a bright circle.
 const AT_FEET_BY_LANTERN = 0.3;
 
+// THE LANTERN
+// How bright its light is, how many metres it reaches, and how fast it fades on the way. It still has to be noticed 11
+// metres away, because that is how close the monster comes.
+const LAMP = { strength: 0.62, reach: 19, fade: 3.8 };
+
 // How much brighter than the unseen parts the ground at the feet is, from 0 to 1.
 export function feetLight(gapToLantern: number): number {
   const wanted = AT_FEET_BY_LANTERN + (AT_FEET - AT_FEET_BY_LANTERN) * smoothstep(7, 16, gapToLantern);
@@ -192,8 +197,8 @@ vec3 nightShade(vec3 albedo, vec3 normal, vec3 place, float open, Sight s, vec2 
   vec3 toLamp = uLamp.xyz - place;
   float lampGap = length(toLamp);
   float lampFall = 0.0;
-  if (lampGap < 19.0) {
-    lampFall = 1.13 * pow(1.0 - lampGap / 19.0, 2.8) * (0.35 + 0.65 * max(dot(normal, toLamp / lampGap), 0.0));
+  if (lampGap < ${LAMP.reach.toFixed(1)}) {
+    lampFall = ${LAMP.strength.toFixed(2)} * pow(1.0 - lampGap / ${LAMP.reach.toFixed(1)}, ${LAMP.fade.toFixed(1)}) * (0.35 + 0.65 * max(dot(normal, toLamp / lampGap), 0.0));
   }
   vec3 lamp = LAMP_COLOR * lampFall * uLamp.w * mix(1.0, 0.62, unseen) * reached;
 
