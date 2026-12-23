@@ -11,7 +11,6 @@ import { FINISH_GLSL, NIGHT_GLSL } from './nightShader.ts';
 import { TRAIL_SIZE } from './trailMap.ts';
 
 const CHUNK = 8;
-const OUTSIDE = 24;
 // Beyond this distance from the middle of the screen, chunks use fewer and simpler blades.
 const DETAIL_RADIUS = 12.5;
 const DETAIL_CHUNK = DETAIL_RADIUS + CHUNK * 0.71;
@@ -32,7 +31,6 @@ export class Grass {
   private readonly matrix = new THREE.Matrix4();
   private readonly box = new THREE.Box3();
   private readonly focus = { value: new THREE.Vector2() };
-  private size = 0;
   private tallChunks = new Uint8Array(0);
   private perSide = 0;
 
@@ -46,12 +44,11 @@ export class Grass {
   }
 
   load(field: Field): void {
-    this.size = field.size;
-    this.perSide = Math.ceil((field.size + OUTSIDE * 2) / CHUNK);
+    this.perSide = Math.ceil(field.size / CHUNK);
     this.tallChunks = new Uint8Array(this.perSide * this.perSide);
     for (let cz = 0; cz < this.perSide; cz++) {
       for (let cx = 0; cx < this.perSide; cx++) {
-        this.tallChunks[cz * this.perSide + cx] = hasTallGrass(field, cx * CHUNK - OUTSIDE, cz * CHUNK - OUTSIDE) ? 1 : 0;
+        this.tallChunks[cz * this.perSide + cx] = hasTallGrass(field, cx * CHUNK, cz * CHUNK) ? 1 : 0;
       }
     }
   }
@@ -62,8 +59,8 @@ export class Grass {
     this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.matrix);
     for (const layer of this.layers) layer.begin();
-    const middleX = Math.floor((focusX + OUTSIDE) / CHUNK);
-    const middleZ = Math.floor((focusZ + OUTSIDE) / CHUNK);
+    const middleX = Math.floor(focusX / CHUNK);
+    const middleZ = Math.floor(focusZ / CHUNK);
     for (let cz = middleZ - 5; cz <= middleZ + 4; cz++) {
       for (let cx = middleX - 5; cx <= middleX + 5; cx++) this.place(cx, cz, focusX, focusZ);
     }
@@ -72,14 +69,13 @@ export class Grass {
 
   private place(cx: number, cz: number, focusX: number, focusZ: number): void {
     if (cx < 0 || cz < 0 || cx >= this.perSide || cz >= this.perSide) return;
-    const x = cx * CHUNK - OUTSIDE;
-    const z = cz * CHUNK - OUTSIDE;
+    const x = cx * CHUNK;
+    const z = cz * CHUNK;
     this.box.min.set(x - 0.5, 0, z - 0.5);
     this.box.max.set(x + CHUNK + 0.5, 1.6, z + CHUNK + 0.5);
     if (!this.frustum.intersectsBox(this.box)) return;
     const far = Math.hypot(x + CHUNK / 2 - focusX, z + CHUNK / 2 - focusZ) > DETAIL_CHUNK;
-    const inField = x > -CHUNK && z > -CHUNK && x < this.size && z < this.size;
-    if (inField && this.tallChunks[cz * this.perSide + cx] === 1) this.layers[0]!.add(x, z, far);
+    if (this.tallChunks[cz * this.perSide + cx] === 1) this.layers[0]!.add(x, z, far);
     this.layers[1]!.add(x, z, far);
   }
 
@@ -217,7 +213,8 @@ function createGrassMaterial(kind: Kind, uniforms: Record<string, THREE.IUniform
         float thinning = smoothstep(${(DETAIL_RADIUS - 4).toFixed(1)}, ${DETAIL_RADIUS.toFixed(1)}, fromFocus);
         height *= 1.0 - thinning * step(${FAR_SHARE.toFixed(2)}, blade.w);
         width *= 1.0 + thinning * 0.6;
-        if (height < 0.03) {
+        // The outermost chunks reach past the wall, where no grass grows.
+        if (height < 0.03 || max(root.x, root.y) > uSize) {
           vColor = vec3(0.0);
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
           return;

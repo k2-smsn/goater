@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { FINISH_GLSL, NIGHT_GLSL } from './nightShader.ts';
 import type { SharedUniforms } from './materials.ts';
 
-// The ground goes on past the wall, so the edge of the world is never on screen.
+// The ground goes on past the wall, under the bamboo and the trees, so the edge of the world is never on screen.
 const MARGIN = 45;
 
 export function createGround(size: number, terrainMap: THREE.Texture, shared: SharedUniforms): THREE.Mesh {
@@ -37,12 +37,17 @@ export function createGround(size: number, terrainMap: THREE.Texture, shared: Sh
       varying vec2 vAir;
       void main() {
         vec4 land = texture2D(uTerrain, vPlace.xz / uSize);
+        // The terrain map ends at the wall. Past it, the ground lies in the shade and is covered in dry leaves.
+        vec2 past = abs(vPlace.xz - uSize * 0.5) - uSize * 0.5;
+        float outside = smoothstep(-0.3, 0.3, max(past.x, past.y));
+        land = mix(land, vec4(0.0, 0.0, 0.3, 0.5), outside);
         vec4 rough = texture2D(uNoise, vPlace.xz * 0.23);
         vec4 fine = texture2D(uNoise, vPlace.zx * 0.71);
-        float mud = smoothstep(0.35, 0.65, land.g + (rough.a - 0.5) * 0.5);
+        float mud = smoothstep(0.35, 0.65, land.g + (rough.a - 0.5) * 0.5) * (1.0 - outside);
         vec3 soil = mix(vec3(0.10, 0.13, 0.07), vec3(0.19, 0.20, 0.11), land.a * 0.7 + rough.r * 0.5);
         soil = mix(soil, vec3(0.055, 0.075, 0.04), land.r * 0.8);
         vec3 wet = mix(vec3(0.042, 0.036, 0.026), vec3(0.094, 0.08, 0.054), fine.a);
+        soil = mix(soil, vec3(0.085, 0.07, 0.045), outside);
         vec3 albedo = mix(soil * (0.75 + 0.5 * fine.a), wet, mud);
 
         Sight s = sightAt(vPlace, 0.0);
