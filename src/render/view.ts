@@ -99,6 +99,7 @@ export class View {
     for (const goat of this.goats) this.scene.add(goat.rig.mesh);
     const { lantern } = sim.layout.base;
     this.shared.night.uLamp.value.set(lantern.x + 0.46, 2.2, lantern.z + 0.4, 1);
+    this.cameraRig.keepInside(sim.field.size);
     this.cameraRig.jumpTo(sim.player.x, sim.player.z);
     this.lightMix = 0;
   }

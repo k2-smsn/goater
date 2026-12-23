@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config.ts';
+import { EDGE } from '../src/sim/field.ts';
 import { CameraRig } from '../src/render/cameraRig.ts';
 
 const SHAPES: [string, number, number][] = [
@@ -29,6 +30,68 @@ function furthest(width: number, height: number, light: number, reach: number): 
   }
   return worst;
 }
+
+const SIZE = 100;
+
+// A camera that has settled on a shepherd somewhere in the field.
+function settled(width: number, height: number, x: number, z: number, heading: number, light: number): CameraRig {
+  const rig = new CameraRig();
+  rig.resize(width, height);
+  rig.keepInside(SIZE);
+  rig.jumpTo(x, z);
+  rig.update(x, z, heading, light, 0, 0, 60);
+  return rig;
+}
+
+// Places all along the wall and a little further inside, each with every direction to look.
+function eachPlaceAtTheEdge(visit: (x: number, z: number, heading: number) => void): void {
+  for (const gap of [EDGE, 6]) {
+    for (const along of [EDGE, 5, 12, 50, 88, 95, SIZE - EDGE]) {
+      for (let i = 0; i < 24; i++) {
+        const heading = (i / 24) * Math.PI * 2;
+        visit(along, gap, heading);
+        visit(along, SIZE - gap, heading);
+        visit(gap, along, heading);
+        visit(SIZE - gap, along, heading);
+      }
+    }
+  }
+}
+
+describe('the camera at the edge of the field', () => {
+  it.each(SHAPES)('shows the flashlight up to the wall on %s', (_, width, height) => {
+    let worst = 0;
+    eachPlaceAtTheEdge((x, z, heading) => {
+      const rig = settled(width, height, x, z, heading, 1);
+      for (let reach = 0; reach <= CONFIG.light.range; reach += 1) {
+        const px = x + Math.sin(heading) * reach;
+        const pz = z + Math.cos(heading) * reach;
+        if (px < 0 || pz < 0 || px > SIZE || pz > SIZE) break;
+        const at = rig.screenPoint(px, pz);
+        worst = Math.max(worst, Math.abs(at.x), Math.abs(at.y));
+      }
+    });
+    expect(worst).toBeLessThan(1);
+  });
+
+  it.each(SHAPES)('keeps the shepherd away from the sides of the screen on %s', (_, width, height) => {
+    let worst = 0;
+    eachPlaceAtTheEdge((x, z, heading) => {
+      for (const light of [0, 1]) {
+        const at = settled(width, height, x, z, heading, light).screenPoint(x, z);
+        worst = Math.max(worst, Math.abs(at.x), Math.abs(at.y));
+      }
+    });
+    expect(worst).toBeLessThan(0.8);
+  });
+
+  // A phone held upright is too narrow for that, because the light would not fit beside the wall.
+  it.each(SHAPES.slice(0, -1))('shows hardly any ground beyond the lower wall on %s', (_, width, height) => {
+    const point = { x: 0, z: 0 };
+    settled(width, height, 50, SIZE - EDGE, 0, 1).groundPoint(0, -1, point);
+    expect(point.z).toBeLessThan(SIZE + 3);
+  });
+});
 
 describe('the camera', () => {
   it.each(SHAPES)('shows the whole reach of the flashlight on %s', (_, width, height) => {

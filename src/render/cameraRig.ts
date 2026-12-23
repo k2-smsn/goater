@@ -1,7 +1,10 @@
 // THE CAMERA
-// Looks down at a tilt and follows the shepherd, leaning a little towards wherever they are looking.
+// Looks down at a tilt and follows the shepherd, leaning a little towards wherever they are looking. Near the edge of
+// the field the picture stops, and the shepherd walks towards the side of the screen instead.
 
 import * as THREE from 'three';
+import { CONFIG } from '../config.ts';
+import { EDGE } from '../sim/field.ts';
 import { clamp, DEG, lerp } from '../sim/maths.ts';
 
 // How steeply the camera looks down in degrees, where 90 is straight down, and how many metres it is away from the
@@ -24,17 +27,38 @@ const WIDE = 1.45;
 const NARROW = 0.5;
 const NARROW_TILT = 57;
 const NARROW_DISTANCE = 27.5;
+// The picture stops when this many metres of ground outside the field show at its lower edge and lower corners.
+const OUTSIDE_NEAR = 0.8;
+const OUTSIDE_SIDE = 1.2;
+// At the far edge of the field, the plants are shown up to this height. A tall screen would have to stop very early for
+// that, so it never stops further from the edge than the second number.
+const FAR_HEIGHT = 3.5;
+const FAR_MOST = 8;
+// Beside the lower wall, the shepherd stands no lower than this share of half the screen. The picture gets narrower
+// towards its lower edge, so a narrow screen stops later, where the light still fits when it is aimed to the side.
+const LOWEST = 0.65;
+const LIGHT_WIDTH = CONFIG.light.range - LEAN_LIT + 0.5;
 
 export class CameraRig {
   readonly camera = new THREE.PerspectiveCamera(FOV, 1, 4, 140);
   readonly focus = new THREE.Vector3();
+  // How many metres of ground the picture shows to each side at its widest, and beyond and before its middle.
+  readonly shows = { side: 0, far: 0, near: 0 };
+  // The closest the middle of the picture gets to the edges of the field.
+  private readonly stop = { side: 0, far: 0, near: 0 };
+  private size = Infinity;
   private height = 0;
   private back = 0;
   private shake = 0;
   private readonly ray = new THREE.Vector3();
 
+  // Keeps the picture inside a field of this size.
+  keepInside(size: number): void {
+    this.size = size;
+  }
+
   jumpTo(x: number, z: number): void {
-    this.focus.set(x, 0, z + NEARER);
+    this.focus.set(this.insideX(x), 0, this.insideZ(z + NEARER));
   }
 
   resize(width: number, height: number): void {
@@ -48,6 +72,32 @@ export class CameraRig {
     this.height = Math.sin(tilt) * distance;
     this.back = Math.cos(tilt) * distance;
     this.camera.updateProjectionMatrix();
+    this.measure(tilt);
+  }
+
+  // Works out how much ground the picture shows, and where it has to stop because of that.
+  private measure(tilt: number): void {
+    const { shows, stop, height, back } = this;
+    const half = Math.tan((this.camera.fov / 2) * DEG);
+    // How steeply the camera looks down at a height on the screen, given from -1 to 1.
+    const steepness = (y: number) => tilt - Math.atan(y * half);
+    const ground = (y: number) => back - height / Math.tan(steepness(y));
+    const halfWidth = (z: number) => (height * Math.sin(tilt) + (back - z) * Math.cos(tilt)) * half * this.camera.aspect;
+    shows.near = ground(-1);
+    shows.far = -ground(1);
+    shows.side = halfWidth(-shows.far);
+    const wideEnough = back - (LIGHT_WIDTH / (half * this.camera.aspect) - height * Math.sin(tilt)) / Math.cos(tilt);
+    stop.near = Math.min(shows.near - OUTSIDE_NEAR, ground(-LOWEST) + EDGE, wideEnough + EDGE);
+    stop.far = Math.min((height - FAR_HEIGHT) / Math.tan(steepness(1)) - back, FAR_MOST);
+    stop.side = halfWidth(shows.near) - OUTSIDE_SIDE;
+  }
+
+  private insideX(x: number): number {
+    return clamp(x, this.stop.side, this.size - this.stop.side);
+  }
+
+  private insideZ(z: number): number {
+    return clamp(z, this.stop.far, this.size - this.stop.near);
   }
 
   bump(amount: number): void {
@@ -59,8 +109,8 @@ export class CameraRig {
   update(x: number, z: number, heading: number, light: number, title: number, time: number, dt: number): void {
     const ease = 1 - Math.exp(-dt * 3.2);
     const lean = lerp(LEAN_DARK, LEAN_LIT, light);
-    this.focus.x = lerp(this.focus.x, x + Math.sin(heading) * lean - title * TITLE_LEFT, ease);
-    this.focus.z = lerp(this.focus.z, z + Math.cos(heading) * lean + NEARER - title * TITLE_UP, ease);
+    this.focus.x = lerp(this.focus.x, this.insideX(x + Math.sin(heading) * lean - title * TITLE_LEFT), ease);
+    this.focus.z = lerp(this.focus.z, this.insideZ(z + Math.cos(heading) * lean + NEARER - title * TITLE_UP), ease);
     this.shake *= Math.exp(-dt * 3.5);
     const sx = Math.sin(time * 47) * this.shake * 0.25;
     const sz = Math.sin(time * 39 + 2) * this.shake * 0.25;
