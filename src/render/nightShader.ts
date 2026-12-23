@@ -5,7 +5,23 @@
 
 import * as THREE from 'three';
 import { CONFIG } from '../config.ts';
+import { smoothstep } from '../sim/maths.ts';
 import { FAN_LENGTH, RAYS, SHADOW_SCALE } from './sightFan.ts';
+
+// HOW DARK THE NIGHT IS
+// How much of the moonlight is left where the shepherd looks, everywhere else, and on the ground at the feet while the
+// flashlight is on. A lower number for the unseen parts makes the whole night darker, and the feet stay as they are.
+const SEEN = 1.12;
+const UNSEEN = 0.07;
+const AT_FEET = 0.476;
+// The lantern lights the ground by itself. With all of the moonlight as well, the feet would stand in a bright circle.
+const AT_FEET_BY_LANTERN = 0.3;
+
+// How much brighter than the unseen parts the ground at the feet is, from 0 to 1.
+export function feetLight(gapToLantern: number): number {
+  const wanted = AT_FEET_BY_LANTERN + (AT_FEET - AT_FEET_BY_LANTERN) * smoothstep(7, 16, gapToLantern);
+  return Math.max(0, wanted - UNSEEN) / (SEEN - UNSEEN);
+}
 
 export interface NightUniforms {
   [name: string]: THREE.IUniform;
@@ -15,6 +31,7 @@ export interface NightUniforms {
   uAim: THREE.IUniform<THREE.Vector2>;
   uHand: THREE.IUniform<THREE.Vector3>;
   uGlare: THREE.IUniform<number>;
+  uFeet: THREE.IUniform<number>;
   uCone: THREE.IUniform<THREE.Vector4>;
   uBeam: THREE.IUniform<THREE.Vector4>;
   uSight: THREE.IUniform<THREE.Texture | null>;
@@ -38,6 +55,7 @@ export function createNightUniforms(): NightUniforms {
     uHand: { value: new THREE.Vector3(0, CONFIG.light.handHeight, 0) },
     // Next to the light of the flashlight, everything around the shepherd looks darker. Goes from 0 to 1.
     uGlare: { value: 0 },
+    uFeet: { value: feetLight(Infinity) },
     // Cosine of the inner angle, cosine of the outer angle, range, and radius of the circle that is always seen.
     uCone: { value: new THREE.Vector4(0.9, 0.8, 9, 3) },
     // Cosine of the inner angle, cosine of the outer angle, range, and brightness.
@@ -60,6 +78,7 @@ uniform vec2 uEye;
 uniform vec2 uAim;
 uniform vec3 uHand;
 uniform float uGlare;
+uniform float uFeet;
 uniform vec4 uCone;
 uniform vec4 uBeam;
 uniform sampler2D uSight;
@@ -130,7 +149,7 @@ Sight sightAt(vec3 place, float bias) {
   // While the flashlight is on, only a soft ring around its beam stays bright. The ground at the feet is dim, or it
   // would look like a second light.
   float ring = mix(1.0, smoothstep(uCone.y, uCone.x, lit), uGlare);
-  float around = near * mix(1.0, 0.3 * (1.0 - s.gap / uCone.w), uGlare);
+  float around = near * mix(1.0, uFeet * (1.0 - s.gap / uCone.w), uGlare);
   s.bright = max(max(cone * ring, around) * reached, uReveal);
   float spot = smoothstep(uBeam.y, uBeam.x, lit);
   float core = smoothstep(uBeam.x, 1.0, lit);
@@ -159,13 +178,13 @@ vec3 nightShade(vec3 albedo, vec3 normal, vec3 place, float shade, Sight s, vec2
   float grey = luma(dark);
   float unseen = 1.0 - s.bright;
   dark = mix(dark, vec3(grey) * vec3(0.78, 0.92, 1.25), max(unseen * 0.85, uDread * 0.55));
-  dark *= mix(1.12, 0.2, unseen);
+  dark *= mix(${SEEN.toFixed(3)}, ${UNSEEN.toFixed(3)}, unseen);
 
   vec3 toLamp = uLamp.xyz - place;
   float lampGap = length(toLamp);
   float lampFall = 0.0;
   if (lampGap < 19.0) {
-    lampFall = pow(1.0 - lampGap / 19.0, 2.2) * (0.35 + 0.65 * max(dot(normal, toLamp / lampGap), 0.0));
+    lampFall = 1.13 * pow(1.0 - lampGap / 19.0, 2.8) * (0.35 + 0.65 * max(dot(normal, toLamp / lampGap), 0.0));
   }
   // Where hardly any moonlight falls, which is below the floor of the barn, the lantern does not reach either.
   vec3 lamp = LAMP_COLOR * lampFall * uLamp.w * mix(1.0, 0.62, unseen) * smoothstep(0.1, 0.35, shade);

@@ -21,7 +21,7 @@ import { Lens, warningLevel } from './lens.ts';
 import { LightBars } from './lightBars.ts';
 import type { SharedUniforms } from './materials.ts';
 import { MonsterModel } from './monsterModel.ts';
-import { createNightUniforms } from './nightShader.ts';
+import { createNightUniforms, feetLight } from './nightShader.ts';
 import { Scenery } from './scenery.ts';
 import { Prints } from './prints.ts';
 import type { Quality } from './quality.ts';
@@ -224,6 +224,7 @@ export class View {
     night.uAim.value.set(Math.sin(facing), Math.cos(facing));
     this.shepherd.lens(night.uHand.value);
     night.uGlare.value = this.lightMix;
+    night.uFeet.value = feetLight(Math.hypot(x - sim.layout.base.lantern.x, z - sim.layout.base.lantern.z));
     night.uCone.value.set(Math.cos(half * 0.72), Math.cos(half), range, v.nearRadius);
     const beamHalf = CONFIG.light.halfAngle * DEG;
     night.uBeam.value.set(Math.cos(beamHalf * 0.8), Math.cos(beamHalf * 1.12), CONFIG.light.range, this.beamPower(sim));
