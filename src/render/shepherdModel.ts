@@ -1,13 +1,14 @@
 // THE SHEPHERD MODEL
-// A figure in a cloak and a wide hat, which is the part that reads best from above. The right hand holds the
-// flashlight and the left hand a crook.
+// Dressed like shepherds in the rural Philippines: an old shirt with long sleeves, loose slacks, rubber boots and a wide
+// straw hat, which is the part that reads best from above. The right hand holds the flashlight.
 
 import * as THREE from 'three';
 import type { Player } from '../sim/player.ts';
-import { clamp, lerp } from '../sim/maths.ts';
+import { clamp, lerp, smoothstep } from '../sim/maths.ts';
+import { Rng } from '../sim/rng.ts';
 import type { SharedUniforms } from './materials.ts';
 import { Rig, type BoneSpec } from './rig.ts';
-import { box, curve, limb, lump, merge, type Rgb } from './shapes.ts';
+import { ball, box, limb, merge, skin, type Rgb, type Ring } from './shapes.ts';
 
 const HIPS = 0;
 const CHEST = 1;
@@ -20,58 +21,237 @@ const LEG_L = 7;
 const SHIN_L = 8;
 const LEG_R = 9;
 const SHIN_R = 10;
+const HAT = 11;
+const TORCH = 12;
+const FOOT_L = 13;
+const FOOT_R = 14;
 
 const BONES: BoneSpec[] = [
   { parent: -1, at: [0, 0.86, 0] },
   { parent: HIPS, at: [0, 0.08, 0] },
   { parent: CHEST, at: [0, 0.58, 0.02] },
-  { parent: CHEST, at: [0.24, 0.48, 0] },
+  { parent: CHEST, at: [0.2, 0.47, 0] },
   { parent: ARM_L, at: [0, -0.3, 0] },
   { parent: CHEST, at: [-0.24, 0.48, 0] },
   { parent: ARM_R, at: [0, -0.3, 0] },
-  { parent: HIPS, at: [0.11, 0, 0] },
+  { parent: HIPS, at: [0.1, 0, 0] },
   { parent: LEG_L, at: [0, -0.43, 0] },
-  { parent: HIPS, at: [-0.11, 0, 0] },
+  { parent: HIPS, at: [-0.1, 0, 0] },
   { parent: LEG_R, at: [0, -0.43, 0] },
+  { parent: HEAD, at: [0, 0.2, -0.01] },
+  { parent: FORE_R, at: [0, 0, 0] },
+  { parent: SHIN_L, at: [0, -0.37, 0] },
+  { parent: SHIN_R, at: [0, -0.37, 0] },
 ];
 
-const CLOAK: Rgb = [0.3, 0.22, 0.15];
-const CLOAK_DARK: Rgb = [0.2, 0.145, 0.1];
-const SCARF: Rgb = [0.42, 0.13, 0.08];
-const HAT: Rgb = [0.4, 0.31, 0.19];
-const SKIN: Rgb = [0.5, 0.33, 0.23];
-const TROUSER: Rgb = [0.13, 0.12, 0.12];
-const BOOT: Rgb = [0.09, 0.07, 0.05];
-const METAL: Rgb = [0.35, 0.36, 0.38];
-const WOOD: Rgb = [0.33, 0.22, 0.12];
+// The shirt is washed out and light enough to stand out from the ground, but it is cooler and darker than any goat.
+const SHIRT: Rgb = [0.25, 0.3, 0.33];
+const SHIRT_WORN: Rgb = [0.33, 0.37, 0.38];
+const SHIRT_DARK: Rgb = [0.17, 0.205, 0.23];
+const SLACKS: Rgb = [0.2, 0.165, 0.125];
+const SLACKS_PATCH: Rgb = [0.27, 0.25, 0.21];
+const BELT: Rgb = [0.07, 0.05, 0.035];
+const STRAW: Rgb = [0.5, 0.37, 0.18];
+const HAT_BAND: Rgb = [0.13, 0.07, 0.05];
+const SKIN: Rgb = [0.42, 0.265, 0.17];
+const HAIR: Rgb = [0.03, 0.026, 0.025];
+const BOOT: Rgb = [0.075, 0.08, 0.075];
+const METAL: Rgb = [0.3, 0.31, 0.33];
+// The distance from the elbow to the palm.
+const FOREARM = 0.3;
+// The lengths of the leg, from the hip to the knee, to the ankle and to the sole. The toes and the heel are measured
+// from the ankle.
+const THIGH = 0.43;
+const SHANK = 0.37;
+const SOLE = 0.06;
+const TOES = 0.17;
+const HEEL = 0.08;
 
-function createGeometry() {
+function shirt(): THREE.BufferGeometry[] {
+  const front = (y: number) => lerp(0.142, 0.128, clamp((y + 0.1) / 0.5, 0, 1));
+  const parts = [
+    // It hangs over the slacks, longer at the back than at the front, where the belt shows.
+    skin([
+      { at: [0, -0.17, 0], wide: 0.2, deep: 0.15, light: 0.72, rise: 0.055 },
+      { at: [0, -0.1, 0], wide: 0.196, deep: 0.147, light: 0.9, rise: 0.02 },
+      { at: [0, 0.02, 0], wide: 0.183, deep: 0.135 },
+      { at: [0, 0.14, 0], wide: 0.186, deep: 0.132, light: 0.94 },
+      { at: [0, 0.28, 0], wide: 0.203, deep: 0.135, light: 1.04 },
+      { at: [0, 0.4, 0], wide: 0.214, deep: 0.13, light: 1.08 },
+      { at: [0, 0.475, 0], wide: 0.196, deep: 0.115, light: 1.1 },
+      { at: [0, 0.53, 0.004], wide: 0.128, deep: 0.095, light: 1.06 },
+      { at: [0, 0.565, 0.01], wide: 0.075, deep: 0.075 },
+    ], SHIRT, CHEST, { sides: 18, folds: 0.045, seed: 21 }),
+    // The collar stands up a little and falls open at the front.
+    skin([
+      { at: [0, 0.535, 0.006], wide: 0.092, deep: 0.088, light: 0.9, rise: -0.02 },
+      { at: [0, 0.585, 0.008], wide: 0.082, deep: 0.082, light: 1.15, rise: -0.03 },
+    ], SHIRT_WORN, CHEST, { sides: 14, openStart: true, openEnd: true }),
+    box([0.055, 0.012, 0.075], [0.045, 0.535, 0.082], SHIRT_WORN, CHEST, [0.75, 0.35, -0.35]),
+    box([0.055, 0.012, 0.075], [-0.045, 0.535, 0.082], SHIRT_WORN, CHEST, [0.75, -0.35, 0.35]),
+    box([0.075, 0.085, 0.012], [0.095, 0.33, 0.118], SHIRT_WORN, CHEST, [0.05, 0.38, 0]),
+    // A patch on the back, where the cloth wore through.
+    box([0.12, 0.11, 0.01], [-0.04, 0.3, -0.131], SHIRT_DARK, CHEST, [0, 0.05, 0.12]),
+    skin([{ at: [0, 0.5, 0], wide: 0.052, deep: 0.055 }, { at: [0, 0.64, 0.02], wide: 0.047, deep: 0.05 }], SKIN, CHEST),
+  ];
+  for (let i = 0; i < 6; i++) {
+    const y = -0.06 + i * 0.098;
+    parts.push(box([0.03, 0.1, 0.008], [0, y, front(y) + 0.002], SHIRT_WORN, CHEST, [i > 3 ? 0.18 : 0, 0, 0]));
+    parts.push(ball([0.016, 0.016, 0.01], [0, y, front(y) + 0.01], SHIRT_DARK, CHEST, 1));
+  }
+  return parts;
+}
+
+function sleeve(arm: number, fore: number, seed: number): THREE.BufferGeometry[] {
+  return [
+    skin([
+      { at: [0, 0.045, 0], wide: 0.055, deep: 0.06, light: 1.1 },
+      { at: [0, 0, 0], wide: 0.082, deep: 0.084, light: 1.1 },
+      { at: [0, -0.1, 0], wide: 0.077, deep: 0.08 },
+      { at: [0, -0.2, 0], wide: 0.068, deep: 0.071, light: 0.94 },
+      { at: [0, -0.31, 0], wide: 0.062, deep: 0.064, light: 0.9 },
+    ], SHIRT, arm, { sides: 12, folds: 0.07, seed }),
+    ball([0.125, 0.125, 0.125], [0, -0.3, 0], SHIRT, arm),
+    skin([
+      { at: [0, 0.02, 0], wide: 0.06, deep: 0.062, light: 0.9 },
+      { at: [0, -0.08, 0], wide: 0.06, deep: 0.062 },
+      { at: [0, -0.16, 0], wide: 0.052, deep: 0.054, light: 0.94 },
+      { at: [0, -0.215, 0], wide: 0.056, deep: 0.058, light: 0.86 },
+    ], SHIRT, fore, { sides: 12, folds: 0.07, seed: seed + 1 }),
+    skin([{ at: [0, -0.21, 0], wide: 0.047, deep: 0.049 }, { at: [0, -0.25, 0], wide: 0.046, deep: 0.048 }], SHIRT_WORN, fore, { sides: 12 }),
+    skin([{ at: [0, -0.24, 0], wide: 0.03, deep: 0.026 }, { at: [0, -0.28, 0], wide: 0.036, deep: 0.024 }], SKIN, fore, { sides: 8 }),
+  ];
+}
+
+// The free hand is open, with the fingers a little bent.
+function openHand(fore: number, side: number): THREE.BufferGeometry[] {
+  const parts = [ball([0.082, 0.09, 0.046], [0, -0.3, 0], SKIN, fore)];
+  for (let i = 0; i < 4; i++) {
+    const x = (i - 1.5) * 0.021;
+    const length = i === 0 || i === 3 ? 0.03 : 0.037;
+    parts.push(limb([x, -0.33, 0], [x * 1.1, -0.33 - length, 0.008], 0.012, 0.011, SKIN, fore, 6));
+    parts.push(limb([x * 1.1, -0.33 - length, 0.008], [x * 1.1, -0.33 - length * 1.8, 0.026], 0.011, 0.008, SKIN, fore, 6));
+  }
+  parts.push(limb([side * -0.035, -0.285, 0.005], [side * -0.058, -0.325, 0.03], 0.014, 0.01, SKIN, fore, 6));
+  return parts;
+}
+
+// The other hand is closed around the flashlight.
+function gripHand(fore: number): THREE.BufferGeometry[] {
+  const parts = [ball([0.075, 0.095, 0.05], [0, -0.295, -0.026], SKIN, fore)];
+  for (let i = 0; i < 4; i++) {
+    const y = -0.265 - i * 0.021;
+    parts.push(limb([-0.036, y, -0.02], [-0.03, y - 0.004, 0.026], 0.0135, 0.013, SKIN, fore, 6));
+    parts.push(limb([-0.03, y - 0.004, 0.026], [0.014, y - 0.006, 0.037], 0.013, 0.012, SKIN, fore, 6));
+  }
+  parts.push(limb([0.036, -0.27, -0.015], [0.03, -0.33, 0.026], 0.015, 0.011, SKIN, fore, 6));
+  return parts;
+}
+
+function torch(): THREE.BufferGeometry[] {
+  return [
+    limb([0, -0.2, 0], [0, -0.45, 0], 0.024, 0.026, METAL, TORCH, 12),
+    limb([0, -0.38, 0], [0, -0.395, 0], 0.031, 0.031, BELT, TORCH, 12),
+    limb([0, -0.45, 0], [0, -0.49, 0], 0.028, 0.045, METAL, TORCH, 12),
+    limb([0, -0.49, 0], [0, -0.52, 0], 0.047, 0.047, METAL, TORCH, 12),
+  ];
+}
+
+function slacks(leg: number, shin: number, foot: number, seed: number): THREE.BufferGeometry[] {
+  return [
+    skin([
+      { at: [0, 0.05, 0], wide: 0.09, deep: 0.11, light: 0.92 },
+      { at: [0, -0.08, 0], wide: 0.1, deep: 0.112 },
+      { at: [0, -0.22, 0], wide: 0.09, deep: 0.099, light: 1.05 },
+      { at: [0, -0.35, 0], wide: 0.079, deep: 0.086, light: 0.95 },
+      { at: [0, -0.45, 0], wide: 0.074, deep: 0.08, light: 0.85 },
+    ], SLACKS, leg, { sides: 12, folds: 0.055, seed }),
+    ball([0.145, 0.15, 0.155], [0, -0.43, 0], SLACKS, leg),
+    skin([
+      { at: [0, 0.03, 0], wide: 0.073, deep: 0.077, light: 0.88 },
+      { at: [0, -0.06, 0], wide: 0.076, deep: 0.082 },
+      { at: [0, -0.16, 0], wide: 0.074, deep: 0.082, light: 1.04 },
+      { at: [0, -0.24, 0], wide: 0.079, deep: 0.086, light: 0.9 },
+    ], SLACKS, shin, { sides: 12, folds: 0.07, seed: seed + 1 }),
+    // The ends are rolled up over the boots.
+    skin([{ at: [0, -0.215, 0], wide: 0.085, deep: 0.092 }, { at: [0, -0.265, 0], wide: 0.084, deep: 0.091 }], SLACKS_PATCH, shin, { sides: 12, folds: 0.03, seed: seed + 2 }),
+    skin([
+      { at: [0, -0.23, -0.005], wide: 0.058, deep: 0.066 },
+      { at: [0, -0.34, 0], wide: 0.052, deep: 0.062 },
+      { at: [0, -0.385, 0], wide: 0.05, deep: 0.056 },
+    ], BOOT, shin, { sides: 10 }),
+    skin([
+      { at: [0, -0.005, -0.07], wide: 0.036, deep: 0.036 },
+      { at: [0, 0, 0], wide: 0.054, deep: 0.056 },
+      { at: [0, -0.01, 0.09], wide: 0.056, deep: 0.042 },
+      { at: [0, -0.022, 0.17], wide: 0.044, deep: 0.026 },
+    ], BOOT, foot, { sides: 10 }),
+    box([0.112, 0.022, 0.265], [0, -0.048, 0.05], BELT, foot),
+  ];
+}
+
+function head(): THREE.BufferGeometry[] {
+  return [
+    ball([0.165, 0.225, 0.2], [0, 0.12, 0.005], SKIN, HEAD),
+    ball([0.12, 0.1, 0.13], [0, 0.045, 0.035], SKIN, HEAD),
+    ball([0.032, 0.045, 0.04], [0, 0.1, 0.108], SKIN, HEAD, 1),
+    ball([0.03, 0.055, 0.035], [0.084, 0.11, 0], SKIN, HEAD, 1),
+    ball([0.03, 0.055, 0.035], [-0.084, 0.11, 0], SKIN, HEAD, 1),
+    ball([0.176, 0.19, 0.17], [0, 0.145, -0.03], HAIR, HEAD),
+    ball([0.022, 0.014, 0.012], [0.035, 0.125, 0.1], HAIR, HEAD, 1),
+    ball([0.022, 0.014, 0.012], [-0.035, 0.125, 0.1], HAIR, HEAD, 1),
+    ball([0.06, 0.012, 0.012], [0, 0.055, 0.1], [0.27, 0.13, 0.1], HEAD, 1),
+  ];
+}
+
+// Rings of woven straw, lighter and darker in turns. The brim dips at its edge, and loose ends of straw stick out of it.
+function hat(): THREE.BufferGeometry[] {
+  const rng = new Rng(8);
+  const woven = (i: number) => (i % 2 === 0 ? 0.82 : 1.12);
+  const top: Ring[] = [];
+  const brim = [0.375, 0.35, 0.325, 0.3, 0.275, 0.25, 0.225, 0.2, 0.175];
+  brim.forEach((reach, i) => top.push({ at: [0, 0.018 - 0.05 * smoothstep(0.24, 0.39, reach), 0], wide: reach, deep: reach * 1.03, light: woven(i), rise: -0.012 }));
+  const crown: [number, number][] = [[0.158, 0.035], [0.15, 0.07], [0.145, 0.1], [0.138, 0.13], [0.118, 0.155], [0.085, 0.17], [0.04, 0.174]];
+  crown.forEach(([reach, y], i) => top.push({ at: [0, y, 0], wide: reach * 0.94, deep: reach * 1.05, light: woven(i) * 1.05 }));
+  const parts = [
+    skin(top, STRAW, HAT, { sides: 26, folds: 0.012, seed: 4, openStart: true }),
+    // The underside, which is in the shade of the brim.
+    skin([
+      { at: [0, 0.01, 0], wide: 0.13, deep: 0.14, light: 0.45 },
+      { at: [0, -0.033, 0], wide: 0.374, deep: 0.386, light: 0.6, rise: -0.012 },
+    ], STRAW, HAT, { sides: 26, openEnd: true }),
+    skin([{ at: [0, 0.024, 0], wide: 0.156, deep: 0.173 }, { at: [0, 0.06, 0], wide: 0.147, deep: 0.164 }], HAT_BAND, HAT, { sides: 20 }),
+  ];
+  for (let i = 0; i < 34; i++) {
+    const angle = (i / 34) * Math.PI * 2 + rng.range(-0.08, 0.08);
+    const reach = rng.range(0.385, 0.425);
+    const turn = angle + rng.range(-0.05, 0.05);
+    const y = -0.032 - Math.sin(angle) * 0.012;
+    parts.push(limb([Math.cos(angle) * 0.36, y + 0.004, Math.sin(angle) * 0.37], [Math.cos(turn) * reach, y - rng.range(0, 0.02), Math.sin(turn) * reach], 0.005, 0.003, STRAW, HAT, 3));
+  }
+  return parts;
+}
+
+function createGeometry(): THREE.BufferGeometry {
   return merge([
-    limb([0, -0.3, -0.02], [0, 0.22, -0.02], 0.36, 0.25, CLOAK_DARK, CHEST, 8),
-    limb([0, 0.1, -0.02], [0, 0.56, 0], 0.29, 0.15, CLOAK, CHEST, 8),
-    lump([0.56, 0.24, 0.34], [0, 0.46, -0.01], CLOAK, CHEST),
-    lump([0.3, 0.13, 0.28], [0, 0.57, 0.02], SCARF, CHEST),
-    limb([0.05, 0.56, -0.13], [0.08, 0.2, -0.24], 0.06, 0.04, SCARF, CHEST, 4),
-    lump([0.21, 0.26, 0.23], [0, 0.13, 0.01], SKIN, HEAD),
-    limb([0, 0.18, 0], [0, 0.2, 0], 0.35, 0.33, HAT, HEAD, 9),
-    limb([0, 0.19, 0], [0, 0.34, -0.01], 0.17, 0.12, HAT, HEAD, 7),
-    limb([0, 0.2, 0], [0, 0.23, 0], 0.18, 0.175, CLOAK_DARK, HEAD, 7),
-    limb([0, 0.02, 0], [0, -0.32, 0], 0.085, 0.07, CLOAK, ARM_L),
-    limb([0, 0, 0], [0, -0.27, 0], 0.07, 0.05, CLOAK, FORE_L),
-    lump([0.09, 0.1, 0.09], [0, -0.3, 0], SKIN, FORE_L, 0),
-    limb([0, 0.02, 0], [0, -0.32, 0], 0.085, 0.07, CLOAK, ARM_R),
-    limb([0, 0, 0], [0, -0.27, 0], 0.07, 0.05, CLOAK, FORE_R),
-    lump([0.09, 0.1, 0.09], [0, -0.3, 0], SKIN, FORE_R, 0),
-    limb([0, -0.25, 0], [0, -0.46, 0], 0.03, 0.035, METAL, FORE_R, 6),
-    limb([0, -0.46, 0], [0, -0.52, 0], 0.045, 0.055, METAL, FORE_R, 6),
-    ...curve([[0, 0.55, 0.1], [0, -0.78, -0.02]], 0.02, 0.022, WOOD, FORE_L, 5),
-    ...curve([[0, 0.55, 0.1], [0, 0.68, 0.16], [0, 0.7, 0.27], [0, 0.6, 0.31]], 0.022, 0.016, WOOD, FORE_L, 4),
-    limb([0, 0.02, 0], [0, -0.43, 0], 0.1, 0.075, TROUSER, LEG_L),
-    limb([0, 0, 0], [0, -0.38, 0], 0.07, 0.06, TROUSER, SHIN_L),
-    box([0.12, 0.1, 0.27], [0, -0.38, 0.05], BOOT, SHIN_L),
-    limb([0, 0.02, 0], [0, -0.43, 0], 0.1, 0.075, TROUSER, LEG_R),
-    limb([0, 0, 0], [0, -0.38, 0], 0.07, 0.06, TROUSER, SHIN_R),
-    box([0.12, 0.1, 0.27], [0, -0.38, 0.05], BOOT, SHIN_R),
+    ...shirt(),
+    ...sleeve(ARM_L, FORE_L, 31),
+    ...sleeve(ARM_R, FORE_R, 37),
+    ...openHand(FORE_L, 1),
+    ...gripHand(FORE_R),
+    ...torch(),
+    skin([
+      { at: [0, -0.13, 0], wide: 0.13, deep: 0.115, light: 0.85 },
+      { at: [0, -0.05, 0], wide: 0.168, deep: 0.13 },
+      { at: [0, 0.06, 0], wide: 0.163, deep: 0.125 },
+    ], SLACKS, HIPS, { sides: 16, folds: 0.03, seed: 5 }),
+    skin([{ at: [0, 0.015, 0], wide: 0.17, deep: 0.133 }, { at: [0, 0.05, 0], wide: 0.17, deep: 0.133 }], BELT, HIPS, { sides: 16 }),
+    box([0.045, 0.04, 0.012], [0, 0.032, 0.136], METAL, HIPS),
+    ...slacks(LEG_L, SHIN_L, FOOT_L, 51),
+    ...slacks(LEG_R, SHIN_R, FOOT_R, 57),
+    box([0.1, 0.11, 0.012], [0.005, -0.4, 0.077], SLACKS_PATCH, LEG_L, [0.1, 0.05, 0.1]),
+    ...head(),
+    ...hat(),
   ]);
 }
 
@@ -81,55 +261,123 @@ export class ShepherdModel {
   private stride = 0;
   private lean = 0;
   private aimed = 0;
+  private running = 0;
+  private inGrass = 0;
+  private whistling = 0;
+  // Where the legs are in their step. It is counted from the distance walked, so the feet do not slide.
+  private phase = 0;
+  private lastWalked = 0;
+  private readonly target = new THREE.Vector3();
+  private readonly pole = new THREE.Vector3();
+  private readonly swung = [new THREE.Quaternion(), new THREE.Quaternion()] as const;
 
   constructor(shared: SharedUniforms) {
     this.rig = new Rig(BONES, createGeometry(), shared);
-    this.rig.uniforms.uRim.value = 0.4;
+    this.rig.uniforms.uRim.value = 0.3;
+    this.rig.uniforms.uHaze.value = 0.35;
     this.rig.root.scale.setScalar(1.08);
   }
 
-  pose(player: Player, x: number, z: number, facing: number, time: number, dt: number): void {
+  // Grass is how tall the grass is where the shepherd stands, from 0 to 1.
+  pose(player: Player, x: number, z: number, facing: number, grass: number, time: number, dt: number): void {
     const { rig } = this;
     const ease = 1 - Math.exp(-dt * 11);
     const speed = player.speed;
+    const run = player.gait === 'run' && speed > 3.2 ? 1 : 0;
     this.crouch = lerp(this.crouch, player.crouching ? 1 : 0, ease);
-    this.stride = lerp(this.stride, clamp(speed / 3, 0, 1.45), ease);
+    this.stride = lerp(this.stride, clamp(speed / 2.6, 0, 1), ease);
+    this.running = lerp(this.running, run, ease * 0.7);
     this.lean = lerp(this.lean, player.gait === 'run' ? 0.28 : 0.06, ease);
     this.aimed = lerp(this.aimed, player.lightOn ? 1 : 0, ease);
-    const phase = player.walked * (player.gait === 'run' ? 2.5 : 3.4);
-    const swing = Math.sin(phase) * 0.55 * this.stride;
-    const lift = Math.abs(Math.cos(phase)) * 0.05 * this.stride;
-    const breath = Math.sin(time * 1.9) * 0.015;
-    const c = this.crouch;
+    this.inGrass = lerp(this.inGrass, grass > 0.5 && speed > 0.3 ? 1 : 0, ease * 0.5);
+    this.whistling = lerp(this.whistling, player.whistling ? 1 : 0, ease);
+    // One turn of the phase is two steps, as long as the steps that are heard.
+    const stepLength = lerp(lerp(0.8, 1.25, this.running), 0.7, this.crouch);
+    this.phase += (clamp(player.walked - this.lastWalked, 0, 1) * Math.PI) / stepLength;
+    this.lastWalked = player.walked;
 
     rig.root.position.set(x, rig.lift, z);
     rig.root.rotation.y = facing;
-    rig.bone(HIPS).position.set(0, 0.86 - c * 0.42 + lift, -c * 0.12);
     // The legs follow the way of walking, while the upper body keeps facing the light.
     const legs = speed > 0.3 ? Math.atan2(player.vx, player.vz) - facing : 0;
     const back = Math.cos(legs) < 0;
-    rig.turn(HIPS, 0, clamp(wrap(back ? legs + Math.PI : legs), -0.9, 0.9), 0);
-    const step = back ? -swing : swing;
-    rig.turn(CHEST, this.lean + c * 0.75 + breath, -rig.bone(HIPS).rotation.y, Math.sin(phase) * 0.03 * this.stride);
-    rig.turn(HEAD, -this.lean * 0.6 - c * 0.6, 0, 0);
-    rig.turn(LEG_L, -step - c * 1.45, 0, 0);
-    rig.turn(SHIN_L, Math.max(0, step) * 0.9 + c * 1.9, 0, 0);
-    rig.turn(LEG_R, step - c * 1.1, 0, 0);
-    rig.turn(SHIN_R, Math.max(0, -step) * 0.9 + c * 2.0, 0, 0);
-    rig.turn(ARM_L, -0.25 + step * 0.35 - c * 0.7, 0, 0.18);
-    rig.turn(FORE_L, -0.35, 0, 0);
-    const raised = player.whistling ? 1 : 0;
-    rig.turn(ARM_R, lerp(0.1 - step * 0.35 - c * 0.6, -0.62 - c * 0.55, this.aimed), 0, -0.14);
-    // The forearm makes up for the lean of the body, so the flashlight always points where its light goes.
-    rig.turn(FORE_R, lerp(-0.3, -0.72 - c * 0.2 - this.lean, this.aimed), 0, 0);
-    if (raised) rig.turn(ARM_L, -1.1, 0, -0.5);
-    if (raised) rig.turn(FORE_L, -1.9, 0, 0);
+    const turned = clamp(wrap(back ? legs + Math.PI : legs), -0.9, 0.9);
+    const yaw = lerp(rig.bone(HIPS).rotation.y, turned, ease * 0.8);
+    this.poseLegs(yaw, back ? -1 : 1);
+    this.poseBody(yaw, time);
+    this.poseArms();
     rig.sync();
+  }
+
+  private poseLegs(yaw: number, way: number): void {
+    const { rig, phase, stride, running, crouch: c } = this;
+    const reach = lerp(lerp(0.42, 0.72, running), 0.26, c) * stride;
+    let height = 0;
+    for (const [leg, shin, foot, side] of [[LEG_L, SHIN_L, FOOT_L, 1], [LEG_R, SHIN_R, FOOT_R, -1]] as const) {
+      const at = phase * way + (side < 0 ? Math.PI : 0);
+      const forward = Math.sin(at) * reach + 0.06 * stride * running;
+      // The knee bends while the foot is in the air, which is when the leg moves forward.
+      const inAir = Math.max(0, Math.cos(at));
+      const fold = inAir * lerp(0.95, 1.65, running) * stride + 0.1 * stride;
+      const squat = side > 0 ? 1.45 : 1.1;
+      const thigh = -forward - fold * 0.35 - c * squat;
+      const shank = thigh + fold * (1 - c * 0.5) + c * (side > 0 ? 1.9 : 2);
+      // The foot is flat while it carries the shepherd. The toes point up before it lands and down when it pushes off, and
+      // the back foot of a crouch stands on its toes.
+      const tip = (Math.max(0, -Math.sin(at)) * 0.55 - Math.max(0, Math.sin(at)) * 0.22) * stride * way * (1 - c) + c * (side > 0 ? 0 : 0.7);
+      const pitch = tip + inAir * 0.25 * stride;
+      rig.turn(leg, thigh, 0, side * 0.03);
+      rig.turn(shin, shank - thigh, 0, 0);
+      rig.turn(foot, pitch - shank, 0, 0);
+      const below = Math.max(SOLE * Math.cos(pitch) + TOES * Math.sin(pitch), SOLE * Math.cos(pitch) - HEEL * Math.sin(pitch));
+      height = Math.max(height, THIGH * Math.cos(thigh) + SHANK * Math.cos(shank) + below);
+    }
+    // The hips are as high as the leg that carries them, so that foot is always on the ground. A run has a short flight.
+    const flight = Math.cos(phase) ** 2 * 0.05 * running * stride;
+    rig.bone(HIPS).position.set(Math.sin(phase) * 0.012 * stride, height + flight, -c * 0.12);
+    rig.turn(HIPS, 0, yaw, Math.cos(phase) * 0.035 * stride * (1 - c));
+  }
+
+  private poseBody(yaw: number, time: number): void {
+    const { rig, phase, stride, crouch: c } = this;
+    const breath = Math.sin(time * 1.9) * 0.015;
+    // The shoulders turn against the hips. With the light on they are held still, so the beam does not swing.
+    const twist = Math.sin(phase) * 0.1 * stride * (1 - this.aimed) * (1 - c);
+    rig.turn(CHEST, this.lean + c * 0.75 + breath, twist - yaw, Math.sin(phase) * 0.03 * stride);
+    rig.turn(HEAD, -this.lean * 0.6 - c * 0.6, -twist * 0.8, 0);
+  }
+
+  private poseArms(): void {
+    const { rig, phase, stride, running, crouch: c, aimed } = this;
+    const swing = Math.sin(phase) * lerp(0.42, 0.2, running) * stride * (1 - c * 0.7);
+    // The arm that holds the flashlight. The forearm makes up for the lean of the body, so the light always points where it
+    // is drawn.
+    rig.turn(ARM_R, lerp(0.05 - swing * 0.9 - c * 0.6 - running * 0.1, -0.62 - c * 0.55, aimed), 0, -0.14);
+    rig.turn(FORE_R, lerp(-0.25 - running * 1 - c * 0.7, -0.72 - c * 0.2 - this.lean, aimed), 0, 0);
+    // The free arm swings. It holds the hat while running, pushes the grass aside, and goes to the mouth for a whistle.
+    rig.turn(ARM_L, 0.02 + swing - c * 0.75, 0, 0.13);
+    rig.turn(FORE_L, -0.22 - Math.max(0, -swing) * 0.6 - c * 0.45, 0, 0);
+    this.reachWith(running * (1 - this.whistling), 0.09, 0.33, 0.16, 0.8, 0.1, -0.35);
+    const sweep = Math.sin(phase * 0.5) * 0.12;
+    this.reachWith(this.inGrass * (1 - running) * (1 - c * 0.6) * (1 - this.whistling), 0.14 + sweep, -0.06, 0.43, 0.7, -0.7, -0.4);
+    this.reachWith(this.whistling, -0.17, 0.17, 0.17, 0.75, -0.75, 0.05);
+  }
+
+  // Moves the free hand towards a place, measured from its shoulder, with the elbow pointing the given way.
+  private reachWith(share: number, x: number, y: number, z: number, outX: number, outY: number, outZ: number): void {
+    if (share < 0.01) return;
+    const upper = this.rig.bone(ARM_L);
+    const lower = this.rig.bone(FORE_L);
+    this.swung[0].copy(upper.quaternion);
+    this.swung[1].copy(lower.quaternion);
+    this.rig.reach(ARM_L, FORE_L, this.target.set(x, y, z), this.pole.set(outX, outY, outZ), FOREARM);
+    upper.quaternion.slerpQuaternions(this.swung[0], upper.quaternion.clone(), share);
+    lower.quaternion.slerpQuaternions(this.swung[1], lower.quaternion.clone(), share);
   }
 
   // Where the light leaves the flashlight.
   lens(place: THREE.Vector3): THREE.Vector3 {
-    return place.set(0, -0.52, 0).applyMatrix4(this.rig.bone(FORE_R).matrixWorld);
+    return place.set(0, -0.52, 0).applyMatrix4(this.rig.bone(TORCH).matrixWorld);
   }
 }
 

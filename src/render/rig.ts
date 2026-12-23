@@ -10,6 +10,16 @@ export interface BoneSpec {
   at: readonly [number, number, number];
 }
 
+// Used again for every limb, so nothing has to be thrown away in the middle of a night.
+const scratch = {
+  way: new THREE.Vector3(),
+  out: new THREE.Vector3(),
+  along: new THREE.Vector3(),
+  side: new THREE.Vector3(),
+  back: new THREE.Vector3(),
+  basis: new THREE.Matrix4(),
+};
+
 export class Rig {
   readonly mesh: THREE.Mesh;
   readonly bones: THREE.Object3D[];
@@ -38,6 +48,30 @@ export class Rig {
 
   turn(index: number, x: number, y = 0, z = 0): void {
     this.bones[index]!.rotation.set(x, y, z);
+  }
+
+  // Bends an arm or a leg so that its end gets to a target, which is measured from the joint in the space of the parent.
+  // The limb points down when it is not turned. The pole is the direction the elbow or knee points to. An elbow folds the
+  // lower part forward, and a knee folds it back.
+  reach(upper: number, lower: number, target: THREE.Vector3, pole: THREE.Vector3, lowerLength: number, folds: 'elbow' | 'knee' = 'elbow'): void {
+    const first = this.bone(upper);
+    const second = this.bone(lower);
+    const upperLength = second.position.length();
+    const { way, out, along, side, back, basis } = scratch;
+    const gap = Math.min(Math.max(target.length(), Math.abs(upperLength - lowerLength) + 0.01), upperLength + lowerLength - 0.001);
+    way.copy(target).normalize();
+    out.copy(pole).addScaledVector(way, -pole.dot(way)).normalize();
+    const cosUpper = (upperLength ** 2 + gap ** 2 - lowerLength ** 2) / (2 * upperLength * gap);
+    along.copy(way).multiplyScalar(cosUpper).addScaledVector(out, Math.sqrt(Math.max(0, 1 - cosUpper ** 2)));
+    // The lower part folds away from the pole.
+    back.copy(out).addScaledVector(along, -out.dot(along)).normalize();
+    if (folds === 'elbow') back.negate();
+    along.negate();
+    side.crossVectors(along, back);
+    first.quaternion.setFromRotationMatrix(basis.makeBasis(side, along, back));
+    const cosInner = (upperLength ** 2 + lowerLength ** 2 - gap ** 2) / (2 * upperLength * lowerLength);
+    const fold = Math.PI - Math.acos(Math.min(1, Math.max(-1, cosInner)));
+    second.rotation.set(folds === 'elbow' ? -fold : fold, 0, 0);
   }
 
   sync(): void {

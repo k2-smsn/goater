@@ -134,6 +134,7 @@ export interface BodyUniforms {
   uFade: THREE.IUniform<number>;
   uTint: THREE.IUniform<THREE.Vector3>;
   uRim: THREE.IUniform<number>;
+  uHaze: THREE.IUniform<number>;
 }
 
 // Bodies made of stiff parts. Each corner follows one bone, so a whole animal is a single draw call.
@@ -143,6 +144,8 @@ export function createBodyMaterial(shared: SharedUniforms): THREE.ShaderMaterial
     uFade: { value: 1 },
     uTint: { value: new THREE.Vector3(1, 1, 1) },
     uRim: { value: 0.25 },
+    // How much of the lit mist lies over the body. It makes dark things look pale.
+    uHaze: { value: 1 },
   };
   return new THREE.ShaderMaterial({
     uniforms: { ...shared.night, uFrameSeed: shared.uFrameSeed, ...own },
@@ -168,6 +171,7 @@ export function createBodyMaterial(shared: SharedUniforms): THREE.ShaderMaterial
       uniform float uFade;
       uniform vec3 uTint;
       uniform float uRim;
+      uniform float uHaze;
       varying vec3 vColor;
       varying vec3 vPlace;
       varying vec3 vNormal;
@@ -177,7 +181,7 @@ export function createBodyMaterial(shared: SharedUniforms): THREE.ShaderMaterial
         // A body is never dimmed by the glare of the flashlight, so whatever comes close stays easy to see.
         Sight s = sightAt(vPlace, 1.6);
         s.bright = s.vision;
-        vec3 lit = nightShade(vColor * uTint, n, vPlace, 1.0, s, vec2(cloudAt(vPlace.xz), mistAt(vPlace)));
+        vec3 lit = nightShade(vColor * uTint, n, vPlace, 1.0, s, vec2(cloudAt(vPlace.xz), mistAt(vPlace) * uHaze));
         float edge = pow(1.0 - max(dot(n, normalize(cameraPosition - vPlace)), 0.0), 2.5);
         lit += MOON_COLOR * edge * uRim * max(0.0, n.y + 0.35);
         gl_FragColor = finish(lit);

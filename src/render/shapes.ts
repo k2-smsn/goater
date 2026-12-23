@@ -1,6 +1,6 @@
 // LOW POLY SHAPES
-// Small building blocks for models made in code. Every shape has flat faces and one colour per corner, so any
-// number of them can be merged into a single mesh and drawn at once.
+// Small building blocks for models made in code. Most shapes have flat faces, and a skin is smooth. All of them have one
+// colour per corner, so any number of them can be merged into a single mesh and drawn at once.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -13,6 +13,10 @@ function finish(geometry: THREE.BufferGeometry, color: Rgb, bone = 0): THREE.Buf
   const flat = geometry.index ? geometry.toNonIndexed() : geometry;
   flat.deleteAttribute('uv');
   flat.computeVertexNormals();
+  return paint(flat, color, bone);
+}
+
+function paint(flat: THREE.BufferGeometry, color: Rgb, bone: number): THREE.BufferGeometry {
   const count = flat.getAttribute('position').count;
   const colors = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) colors.set(color, i * 3);
@@ -45,6 +49,127 @@ export function limb(from: Vec, to: Vec, r0: number, r1: number, color: Rgb, bon
   const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.clone().normalize());
   geometry.applyMatrix4(new THREE.Matrix4().compose(a.add(b).multiplyScalar(0.5), turn, new THREE.Vector3(1, 1, 1)));
   return finish(geometry, color, bone);
+}
+
+// SMOOTH SKINS
+// One ring of a skin: its middle, half its width and half its depth. Light makes the colour brighter or darker, for
+// creases and dirt. Rise lifts the front of the ring and lowers its back.
+export interface Ring {
+  at: Vec;
+  wide: number;
+  deep: number;
+  light?: number;
+  rise?: number;
+}
+
+export interface SkinOptions {
+  sides?: number;
+  // How uneven the surface is, as a share of its width. Hollows also get darker, which makes them look like folds.
+  folds?: number;
+  seed?: number;
+  // Leaves the first or the last ring open instead of closing it.
+  openStart?: boolean;
+  openEnd?: boolean;
+}
+
+// A smooth surface through several rings, for bodies and clothes. The width of a ring runs along x, unless the skin itself
+// runs along x, where it runs along z.
+export function skin(rings: readonly Ring[], color: Rgb, bone = 0, options: SkinOptions = {}): THREE.BufferGeometry {
+  const { sides = 10, folds = 0, seed = 1 } = options;
+  const rng = new Rng(seed);
+  const places: number[] = [];
+  const shades: number[] = [];
+  const way = new THREE.Vector3();
+  const across = new THREE.Vector3();
+  const up = new THREE.Vector3();
+  const spot = new THREE.Vector3();
+  rings.forEach((ring, i) => {
+    const before = rings[Math.max(0, i - 1)]!.at;
+    const after = rings[Math.min(rings.length - 1, i + 1)]!.at;
+    way.set(after[0] - before[0], after[1] - before[1], after[2] - before[2]).normalize();
+    across.set(Math.abs(way.x) > 0.9 ? 0 : 1, 0, Math.abs(way.x) > 0.9 ? 1 : 0);
+    across.addScaledVector(way, -across.dot(way)).normalize();
+    up.crossVectors(way, across);
+    // The front of a body is where z is higher.
+    if (up.z < -0.01) up.negate();
+    for (let side = 0; side < sides; side++) {
+      const angle = (side / sides) * Math.PI * 2;
+      const fold = (rng.next() - 0.5) * 2 * folds;
+      spot.set(...ring.at);
+      spot.addScaledVector(across, Math.cos(angle) * ring.wide * (1 + fold));
+      spot.addScaledVector(up, Math.sin(angle) * ring.deep * (1 + fold));
+      spot.y += Math.sin(angle) * (ring.rise ?? 0);
+      places.push(spot.x, spot.y, spot.z);
+      shades.push((ring.light ?? 1) * (1 + fold * 2.2));
+    }
+  });
+  const faces: number[] = [];
+  for (let i = 0; i < rings.length - 1; i++) {
+    for (let side = 0; side < sides; side++) {
+      const a = i * sides + side;
+      const b = i * sides + ((side + 1) % sides);
+      faces.push(a, b, a + sides, b, b + sides, a + sides);
+    }
+  }
+  const close = (ring: number, flip: boolean) => {
+    const middle = places.length / 3;
+    places.push(...rings[ring]!.at);
+    shades.push(rings[ring]!.light ?? 1);
+    for (let side = 0; side < sides; side++) {
+      const a = ring * sides + side;
+      const b = ring * sides + ((side + 1) % sides);
+      faces.push(...(flip ? [middle, b, a] : [middle, a, b]));
+    }
+  };
+  if (options.openStart !== true) close(0, true);
+  if (options.openEnd !== true) close(rings.length - 1, false);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(places), 3));
+  geometry.setAttribute('shade', new THREE.BufferAttribute(new Float32Array(shades), 1));
+  geometry.setIndex(faces);
+  turnOutwards(geometry, rings);
+  geometry.computeVertexNormals();
+  const smooth = paint(geometry.toNonIndexed(), color, bone);
+  const colors = smooth.getAttribute('color');
+  const shade = smooth.getAttribute('shade');
+  for (let i = 0; i < colors.count; i++) {
+    const light = shade.getX(i);
+    colors.setXYZ(i, color[0] * light, color[1] * light, color[2] * light);
+  }
+  smooth.deleteAttribute('shade');
+  return smooth;
+}
+
+// The order of the corners decides which side of a face is drawn. It depends on the way the rings run, so it is checked
+// on the widest part of the first stretch and turned around when it is wrong.
+function turnOutwards(geometry: THREE.BufferGeometry, rings: readonly Ring[]): void {
+  const position = geometry.getAttribute('position');
+  const index = geometry.getIndex()!;
+  const corner = (i: number) => new THREE.Vector3().fromBufferAttribute(position, index.getX(i));
+  let outward = 0;
+  for (let i = 0; i < index.count; i += 3) {
+    const a = corner(i);
+    const normal = corner(i + 1).sub(a).cross(corner(i + 2).sub(a));
+    // The volume below every face, seen from the middle of the skin, is positive when the faces point outwards.
+    outward += normal.dot(a.sub(new THREE.Vector3(...rings[Math.floor(rings.length / 2)]!.at)));
+  }
+  if (outward >= 0) return;
+  for (let i = 0; i < index.count; i += 3) {
+    const kept = index.getX(i + 1);
+    index.setX(i + 1, index.getX(i + 2));
+    index.setX(i + 2, kept);
+  }
+}
+
+// A smooth ball, for joints, heads and hands.
+export function ball(size: Vec, at: Vec, color: Rgb, bone = 0, detail = 2): THREE.BufferGeometry {
+  const geometry = new THREE.IcosahedronGeometry(0.5, detail);
+  geometry.deleteAttribute('uv');
+  geometry.setAttribute('normal', geometry.getAttribute('position').clone());
+  geometry.applyMatrix4(new THREE.Matrix4().makeScale(...size));
+  geometry.normalizeNormals();
+  geometry.translate(...at);
+  return paint(geometry, color, bone);
 }
 
 // A flat leaf from its stem to its tip, folded along the middle. Lift raises the widest part above the straight line, so

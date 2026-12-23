@@ -37,7 +37,7 @@ const LAMP_AHEAD = 0.3;
 // Goats that are home can be seen from this close, in metres to the middle of the barn.
 const ROOF_OPENS_WITHIN = 10;
 // How large the dark ground under each body is, and how tall the body is, in metres.
-const SHEPHERD_SHADOW = { halfWidth: 0.55, halfLength: 0.55, height: 1.75 };
+const SHEPHERD_SHADOW = { halfWidth: 0.46, halfLength: 0.44, height: 1.75 };
 const GOAT_SHADOW = { halfWidth: 0.5, halfLength: 0.9, height: 1.2 };
 const MONSTER_SHADOW = { halfWidth: 0.65, halfLength: 0.95, height: 1 };
 
@@ -168,7 +168,7 @@ export class View {
     const z = lerp(player.prevZ, player.z, alpha);
     const facing = player.prevFacing + angleDelta(player.prevFacing, player.facing) * alpha;
     this.standOnFloor(sim, this.shepherd.rig, x, z, dt);
-    this.shepherd.pose(player, x, z, facing, this.time, dt);
+    this.shepherd.pose(player, x, z, facing, sim.isTall(x, z) ? 1 : 0, this.time, dt);
     this.updateSight(sim, x, z, facing, dt);
     this.glows.begin();
     this.shadows.begin();

@@ -12,7 +12,7 @@ function lensOf(changes: Partial<Player>, facing = HEADING_SOUTH) {
   const { player } = scene();
   Object.assign(player, { lightOn: true, ...changes });
   const model = new ShepherdModel({ night: createNightUniforms(), uFrameSeed: { value: 0 } });
-  for (let i = 0; i < 120; i++) model.pose(player, 50, 50, facing, 0, 1 / 60);
+  for (let i = 0; i < 120; i++) model.pose(player, 50, 50, facing, 0, 0, 1 / 60);
   const { x, y, z } = model.lens(new THREE.Vector3());
   const forward = (x - 50) * Math.sin(facing) + (z - 50) * Math.cos(facing);
   const right = (z - 50) * Math.sin(facing) - (x - 50) * Math.cos(facing);
