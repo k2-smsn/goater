@@ -23,7 +23,7 @@ export interface Obstacle {
   scale: number;
 }
 
-// The stone wall around the field keeps everything this far inside the edge.
+// The wall around the field keeps everything this far inside the edge.
 export const EDGE = 1.2;
 
 const BUCKET = 4;
