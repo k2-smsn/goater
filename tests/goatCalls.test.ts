@@ -54,13 +54,11 @@ describe('a goat', () => {
     expect(bleats(events)).toBe(bleatsPerNight);
   });
 
-  it('is too far away to bleat right at the start of a night', () => {
-    for (let night = 1; night <= 7; night++) {
-      for (let seed = 1; seed <= 12; seed++) {
-        const { player, goats } = createLayout(seed, night);
-        for (const goat of goats) {
-          expect(distance(goat.x, goat.z, player.x, player.z), `seed ${seed} night ${night}`).toBeGreaterThan(bleatRadius + 5);
-        }
+  it.each([1, 2, 3, 4, 5, 6, 7])('is too far away to bleat right at the start of night %i', (night) => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const { player, goats } = createLayout(seed, night);
+      for (const goat of goats) {
+        expect(distance(goat.x, goat.z, player.x, player.z), `seed ${seed}`).toBeGreaterThan(bleatRadius + 5);
       }
     }
   });
