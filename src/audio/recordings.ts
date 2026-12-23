@@ -13,7 +13,8 @@ export const RECORDINGS: Record<string, string[]> = {
     new URL('./recordings/goat-fright-1.mp3', import.meta.url).href,
     new URL('./recordings/goat-fright-2.mp3', import.meta.url).href,
   ],
-  // Soft, padded steps, one in each file. They were recorded on an air mattress, not in mud.
+  // Steps on moist ground with air inside, one in each file. They are put together from an air mattress and a wet
+  // sponge, not recorded in mud.
   mud: [
     new URL('./recordings/step-mud-1.mp3', import.meta.url).href,
     new URL('./recordings/step-mud-2.mp3', import.meta.url).href,

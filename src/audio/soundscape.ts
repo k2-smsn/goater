@@ -48,8 +48,8 @@ const GOAT_STEP_RATE = 1.25;
 const MONSTER_STEP_RATE = 0.78;
 // The steps in mud are low and padded. The ear hears low sounds as quieter, so they are played at a higher level. The
 // shepherd's own steps get less of that, because soft mud makes little noise.
-const MUD_LEVEL = 2;
-const OWN_MUD_LEVEL = 1.25;
+const MUD_LEVEL = 1.25;
+const OWN_MUD_LEVEL = 0.83;
 const BEDS = ['wind', 'chase', 'monsterBreath', 'ownBreath'];
 // A tokay gecko calls once in a while, but not at the start of a night, when the player listens for a goat.
 const GECKO_QUIET_START = 60;
