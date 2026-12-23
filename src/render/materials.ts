@@ -24,7 +24,7 @@ export interface SharedUniforms {
 // Plants bend in the wind, and their leaves can be seen from both sides. A crown stands between the camera and the field,
 // so it also opens up wherever it would hide something the shepherd can see. A roof is made of rusty sheets with waves in
 // them, and opens up as a whole. A room stands under such a roof, so its inside is darker.
-export type SceneryKind = 'solid' | 'plant' | 'crown' | 'roof' | 'room';
+export type SceneryKind = 'solid' | 'plant' | 'crown' | 'roof' | 'room' | 'stone' | 'bark';
 
 // The share of the moonlight that is left in the middle of a room.
 const IN_ROOM = '0.25';
@@ -37,6 +37,8 @@ export function createSceneryMaterial(shared: SharedUniforms, bias: number, kind
   if (kind === 'crown') defines.CROWN = 1;
   if (kind === 'roof') defines.ROOF = 1;
   if (kind === 'room') defines.ROOM = 1;
+  if (kind === 'stone') defines.STONE = 1;
+  if (kind === 'bark') defines.BARK = 1;
   return new THREE.ShaderMaterial({
     side: plant ? THREE.DoubleSide : THREE.FrontSide,
     defines,
@@ -113,6 +115,28 @@ export function createSceneryMaterial(shared: SharedUniforms, bias: number, kind
             place.y += 6.0;
             seen.beam = 0.0;
           }
+        #endif
+        #ifdef STONE
+          // The pattern goes through the rock at a slant, so it has no seam and hardly any face stretches it.
+          vec2 on = vPlace.xz + vPlace.y * vec2(0.74, -0.62);
+          vec4 coarse = texture2D(uNoise, on * 0.21);
+          vec4 grain = texture2D(uNoise, on * 0.83 + 0.37);
+          color *= (0.72 + 0.56 * grain.a) * mix(vec3(0.94, 0.98, 1.06), vec3(1.1, 1.0, 0.86), coarse.g);
+          float crack = 1.0 - smoothstep(0.0, 0.022, abs(coarse.r - 0.5)) * smoothstep(0.0, 0.012, abs(grain.b - 0.42) + 0.006);
+          color *= 1.0 - 0.6 * crack * smoothstep(0.35, 0.6, coarse.b);
+          normal = normalize(normal + vec3(grain.r - 0.5, 0.0, grain.g - 0.5) * 0.55);
+          // Moss grows on top and in the wet places near the ground.
+          float moss = smoothstep(0.62, 0.78, coarse.a * 0.35 + coarse.b * 0.65 + 0.2 * normal.y - 0.08 + 0.12 * smoothstep(0.5, 0.0, vPlace.y));
+          color = mix(color, vec3(0.075, 0.105, 0.042) * (0.6 + 0.8 * grain.a), moss * 0.75);
+        #endif
+        #ifdef BARK
+          // Long cracks run up the trunk, with rough plates between them.
+          vec2 along = vec2(vPlace.x * 0.62 + vPlace.z * 0.47, vPlace.y * 0.11);
+          vec4 plates = texture2D(uNoise, along);
+          vec4 fibres = texture2D(uNoise, along * vec2(2.6, 3.1) + 0.21);
+          color *= (0.45 + 1.1 * smoothstep(0.3, 0.62, plates.r * 0.6 + fibres.g * 0.4)) * (0.8 + 0.4 * fibres.a);
+          color = mix(color, vec3(0.08, 0.1, 0.05), 0.55 * smoothstep(0.55, 0.75, plates.b + 0.2 * smoothstep(1.2, 0.0, vPlace.y)));
+          normal = normalize(normal + vec3(plates.r - 0.5, 0.0, fibres.r - 0.5) * 0.7);
         #endif
         #ifdef PLANT
           if (!gl_FrontFacing) normal = -normal;

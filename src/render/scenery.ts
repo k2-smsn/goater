@@ -8,11 +8,8 @@ import { barnFrame, barnRoof } from './barn.ts';
 import { createBoundary } from './boundary.ts';
 import { createSceneryMaterial, type SharedUniforms } from './materials.ts';
 import { treeGeometry } from './plants.ts';
+import { rockGeometries } from './rocks.ts';
 import { placeOf, Scatter, type Place, type Shown } from './scatter.ts';
-import { lump, merge, type Rgb } from './shapes.ts';
-
-const STONE: Rgb = [0.27, 0.28, 0.29];
-const STONE_DARK: Rgb = [0.19, 0.2, 0.2];
 
 // The camera has to move this far before the things in the picture are chosen again.
 const REFRESH_EVERY = 2;
@@ -25,15 +22,18 @@ export class Scenery {
   private readonly last = { x: Infinity, z: Infinity, side: 0 };
 
   constructor(field: Field, base: Base, shared: SharedUniforms) {
-    const material = createSceneryMaterial(shared, 1.1);
+    const stone = createSceneryMaterial(shared, 1.1, 'stone');
+    const bark = createSceneryMaterial(shared, 1.1, 'bark');
     const crowns = createSceneryMaterial(shared, 1.1, 'crown');
     const rocks = field.obstacles.filter((o) => o.kind === 'rock').map(placeOf);
     const trees = field.obstacles.filter((o) => o.kind === 'tree').map(placeOf);
+    rockGeometries().forEach((geometry, variant, all) => {
+      this.scatters.push(new Scatter(geometry, rocks.filter((_, i) => i % all.length === variant), stone));
+    });
     for (let variant = 0; variant < 2; variant++) {
       const pick = (_: Place, i: number) => i % 2 === variant;
-      this.scatters.push(new Scatter(rockGeometry(variant), rocks.filter(pick), material));
       const tree = treeGeometry(variant);
-      this.scatters.push(new Scatter(tree.wood, trees.filter(pick), material));
+      this.scatters.push(new Scatter(tree.wood, trees.filter(pick), bark));
       this.scatters.push(new Scatter(tree.leaves, trees.filter(pick), crowns));
     }
     this.scatters.push(...createBoundary(field.size, shared));
@@ -67,13 +67,4 @@ export class Scenery {
     Object.assign(last, { x, z, side: shown.side });
     for (const scatter of this.scatters) scatter.choose(x, z, shown);
   }
-}
-
-function rockGeometry(variant: number): THREE.BufferGeometry {
-  const seed = 11 + variant * 5;
-  return merge([
-    lump([2.1, 1.5, 1.9], [0, 0.35, 0], STONE, 0, 1, 0.16, seed),
-    lump([1, 0.8, 0.9], [0.7, 0.12, 0.45], STONE_DARK, 0, 1, 0.2, seed + 1),
-    lump([0.6, 0.4, 0.6], [-0.8, 0.05, 0.4], STONE, 0, 0, 0.1, seed + 2),
-  ]);
 }

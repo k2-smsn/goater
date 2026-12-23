@@ -4,7 +4,7 @@
 
 import type * as THREE from 'three';
 import { Rng } from '../sim/rng.ts';
-import { curve, leaf, limb, lump, merge, type Rgb, type Vec } from './shapes.ts';
+import { bough, curve, leaf, limb, lump, merge, type Rgb, type Vec } from './shapes.ts';
 
 const TURN = Math.PI * 2;
 const BARK: Rgb = [0.17, 0.14, 0.11];
@@ -40,9 +40,14 @@ function foliage(size: Vec, at: Vec, color: Rgb, seed: number): THREE.BufferGeom
 export function treeGeometry(variant: number): { wood: THREE.BufferGeometry; leaves: THREE.BufferGeometry } {
   const rng = new Rng(31 + variant * 9);
   const trunk: Vec[] = [[0, -0.1, 0], [0.08, 1, 0.05], [-0.06, 2.1, 0.12], [0.1, 3.1, 0]];
-  const wood = curve(trunk, 0.3, 0.13, BARK, 0, 6);
+  // The trunk gets wider at the ground, and has a few thick places where branches broke off.
+  const knots = (t: number) => 1 + 0.5 * Math.max(0, 1 - t * 7) ** 2 + 0.09 * Math.sin(t * 19 + variant) + 0.06 * Math.sin(t * 43);
+  const wood = [bough(trunk, 0.27, 0.1, BARK, 9, 14, knots)];
   const leaves: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 3; i++) wood.push(limb([0, 0.25, 0], rootEnd(i, rng), 0.12, 0.03, BARK, 0, 4));
+  for (let i = 0; i < 5; i++) {
+    const [x, y, z] = rootEnd(i, rng);
+    wood.push(bough([[x * 0.1, 0.42, z * 0.1], [x * 0.5, 0.13, z * 0.5], [x, y, z]], 0.13, 0.03, BARK, 5, 4));
+  }
   for (let i = 0; i < 7; i++) {
     const from = trunk[1 + (i % 3)]!;
     const angle = i * 2.4 + rng.range(-0.4, 0.4);
@@ -50,17 +55,24 @@ export function treeGeometry(variant: number): { wood: THREE.BufferGeometry; lea
     const mid: Vec = [from[0] + Math.sin(angle) * reach * 0.6, from[1] + rng.range(0.4, 0.8), from[2] + Math.cos(angle) * reach * 0.6];
     const end: Vec = [mid[0] + Math.sin(angle + 0.5) * reach * 0.7, mid[1] + rng.range(0.1, 0.7), mid[2] + Math.cos(angle + 0.5) * reach * 0.7];
     const twig: Vec = [mid[0] + Math.sin(angle - 0.9) * reach * 0.5, mid[1] + rng.range(0.2, 0.6), mid[2] + Math.cos(angle - 0.9) * reach * 0.5];
-    wood.push(...curve([from, mid, end], 0.085, 0.015, BARK, 0, 4), limb(mid, twig, 0.035, 0.01, BARK, 0, 3));
-    for (const [at, radius, count] of [[end, 0.42, 5], [twig, 0.35, 4], [mid, 0.25, 2]] as const) {
-      for (let k = 0; k < count; k++) leaves.push(...whorl(at, radius, rng));
+    const side: Vec = [mid[0] + Math.sin(angle + 1.5) * reach * 0.45, mid[1] + rng.range(0.1, 0.45), mid[2] + Math.cos(angle + 1.5) * reach * 0.45];
+    wood.push(bough([from, mid, end], 0.08, 0.014, BARK, 5, 5));
+    wood.push(bough([mid, midway(mid, twig, 0.06), twig], 0.033, 0.009, BARK, 4, 2), bough([mid, midway(mid, side, 0.06), side], 0.03, 0.009, BARK, 4, 2));
+    for (const [at, radius, count] of [[end, 0.46, 10], [twig, 0.38, 7], [side, 0.36, 6], [mid, 0.28, 3]] as const) {
+      for (let k = 0; k < count; k++) leaves.push(...whorl(at, radius, rng, 0.62));
     }
   }
   return { wood: merge(wood), leaves: merge(leaves) };
 }
 
 function rootEnd(i: number, rng: Rng): Vec {
-  const angle = i * 2.1 + rng.next();
-  return [Math.sin(angle) * 0.6, -0.05, Math.cos(angle) * 0.6];
+  const angle = i * 1.26 + rng.next() * 0.8;
+  const reach = rng.range(0.5, 0.8);
+  return [Math.sin(angle) * reach, -0.05, Math.cos(angle) * reach];
+}
+
+function midway(a: Vec, b: Vec, lift: number): Vec {
+  return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + lift, (a[2] + b[2]) / 2];
 }
 
 // AROUND THE FIELD
@@ -115,7 +127,7 @@ export function mangoGeometry(variant: number): THREE.BufferGeometry {
 }
 
 // Long leaves that spread from the end of a twig on a round crown and hang down a little.
-function whorl(middle: Vec, radius: number, rng: Rng): THREE.BufferGeometry[] {
+function whorl(middle: Vec, radius: number, rng: Rng, size = 1): THREE.BufferGeometry[] {
   const angle = rng.range(0, TURN);
   const up = rng.range(-0.15, 0.98);
   const flat = Math.sqrt(1 - up * up);
@@ -123,11 +135,11 @@ function whorl(middle: Vec, radius: number, rng: Rng): THREE.BufferGeometry[] {
   const color = shade(MANGO_LEAF, rng.range(0.75, 1.5));
   return Array.from({ length: 5 }, (_, i) => {
     const way = angle + (i / 5) * TURN + rng.range(-0.3, 0.3);
-    const long = rng.range(0.38, 0.6);
+    const long = rng.range(0.38, 0.6) * size;
     // Leaves on the outer side of the crown reach further out than the ones that point back to its middle.
     const out = 0.65 + 0.35 * Math.cos(way - angle) * flat;
     const to: Vec = [at[0] + Math.sin(way) * long * out, at[1] + long * (up * 0.35 - 0.3), at[2] + Math.cos(way) * long * out];
-    return leaf(at, to, 0.21, shade(color, rng.range(0.8, 1.2)), 0.09);
+    return leaf(at, to, 0.21 * size, shade(color, rng.range(0.8, 1.2)), 0.09 * size);
   });
 }
 

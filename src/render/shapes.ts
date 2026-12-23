@@ -169,6 +169,43 @@ function turnOutwards(geometry: THREE.BufferGeometry, rings: readonly Ring[]): v
   }
 }
 
+// Moves every corner of a shape and gives it its own brightness, which the callback returns. The surface stays smooth, although
+// every face of the shape has its own copy of its corners.
+export function tint(shape: THREE.BufferGeometry, color: Rgb, change: (position: THREE.BufferAttribute, i: number) => number): THREE.BufferGeometry {
+  const position = shape.getAttribute('position') as THREE.BufferAttribute;
+  const normals = new Map<string, THREE.Vector3>();
+  const keys = Array.from({ length: position.count }, (_, i) => [position.getX(i), position.getY(i), position.getZ(i)].map((value) => value.toFixed(4)).join());
+  const light = keys.map((_, i) => change(position, i));
+  shape.computeVertexNormals();
+  const normal = shape.getAttribute('normal');
+  keys.forEach((key, i) => normals.set(key, (normals.get(key) ?? new THREE.Vector3()).add(new THREE.Vector3().fromBufferAttribute(normal, i))));
+  keys.forEach((key, i) => normal.setXYZ(i, ...(normals.get(key)!.clone().normalize().toArray() as Vec)));
+  shape.deleteAttribute('uv');
+  const painted = paint(shape, color, 0);
+  const colors = painted.getAttribute('color');
+  light.forEach((amount, i) => colors.setXYZ(i, color[0] * amount, color[1] * amount, color[2] * amount));
+  return painted;
+}
+
+// A round, smooth branch through several points. Its thickness goes from one end to the other, and wide makes it wider at a
+// place between 0 and 1.
+export function bough(points: Vec[], r0: number, r1: number, color: Rgb, sides = 6, steps = 6, wide: (t: number) => number = () => 1): THREE.BufferGeometry {
+  const path = new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(...point)));
+  const tube = new THREE.TubeGeometry(path, steps, 1, sides).toNonIndexed();
+  const position = tube.getAttribute('position');
+  const uv = tube.getAttribute('uv');
+  const middle = new THREE.Vector3();
+  const spot = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    const t = uv.getX(i);
+    path.getPointAt(t, middle);
+    spot.fromBufferAttribute(position, i).sub(middle).multiplyScalar((r0 + (r1 - r0) * t) * wide(t)).add(middle);
+    position.setXYZ(i, spot.x, spot.y, spot.z);
+  }
+  tube.deleteAttribute('uv');
+  return paint(tube, color, 0);
+}
+
 // A smooth ball, for joints, heads and hands.
 export function ball(size: Vec, at: Vec, color: Rgb, bone = 0, detail = 2): THREE.BufferGeometry {
   const geometry = new THREE.IcosahedronGeometry(0.5, detail);
