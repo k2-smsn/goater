@@ -13,7 +13,7 @@ export const RECORDINGS: Record<string, string[]> = {
     new URL('./recordings/goat-fright-1.mp3', import.meta.url).href,
     new URL('./recordings/goat-fright-2.mp3', import.meta.url).href,
   ],
-  // Boots in wet mud, one step in each file.
+  // Slow steps in soft, wet mud, one in each file.
   mud: [
     new URL('./recordings/step-mud-1.mp3', import.meta.url).href,
     new URL('./recordings/step-mud-2.mp3', import.meta.url).href,
