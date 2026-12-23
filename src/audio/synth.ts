@@ -302,33 +302,6 @@ export function caught(): Float32Array<ArrayBuffer> {
 
 // SURROUNDINGS
 
-// A few crickets, each with its own pitch and its own rhythm.
-export function cricketLoop(seed: number, seconds: number): Float32Array<ArrayBuffer> {
-  const rng = new Rng(seed);
-  const out = samples(seconds);
-  for (let voice = 0; voice < 4; voice++) {
-    const pitch = 3700 + rng.next() * 1500;
-    const chirps = Math.round(seconds * (1 + rng.next() * 1.3));
-    const level = 0.35 + rng.next() * 0.65;
-    const offset = rng.next() / chirps;
-    for (let chirp = 0; chirp < chirps; chirp++) {
-      const start = (chirp / chirps + offset) * seconds;
-      for (let pulse = 0; pulse < 3 + (voice % 2); pulse++) addPulse(out, start + pulse * 0.034, 0.024, pitch, level);
-    }
-  }
-  return finish(out, 0.5, true);
-}
-
-function addPulse(out: Float32Array, start: number, length: number, pitch: number, level: number): void {
-  const first = Math.round(start * RATE);
-  const count = Math.round(length * RATE);
-  for (let i = 0; i < count; i++) {
-    const t = i / RATE;
-    // Going round the end keeps the loop free of cut off chirps.
-    out[(first + i) % out.length]! += Math.sin(TURN * pitch * t) * Math.sin((i / count) * Math.PI) ** 2 * level;
-  }
-}
-
 export function fireLoop(): Float32Array<ArrayBuffer> {
   const seconds = 5;
   const source = samples(seconds + 0.5);

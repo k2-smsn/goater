@@ -18,7 +18,6 @@ const ONE_SHOTS: Record<string, () => Float32Array> = {
 };
 
 const LOOPS: Record<string, () => Float32Array> = {
-  crickets: () => synth.cricketLoop(51, 7),
   fire: synth.fireLoop,
   chase: synth.chaseLoop,
   monsterBreath: () => synth.breathLoop(61, 420, 900, 2.4, 0.75),
@@ -63,7 +62,6 @@ describe('synthesised sounds', () => {
   });
 
   it('sounds as high or as low as it should', () => {
-    expect(brightness(synth.cricketLoop(51, 7))).toBeGreaterThan(3000);
     expect(brightness(synth.whistle())).toBeGreaterThan(1300);
     expect(brightness(synth.heartbeat())).toBeLessThan(90);
     expect(brightness(synth.stepTall(5))).toBeGreaterThan(brightness(synth.stepMud(9)));

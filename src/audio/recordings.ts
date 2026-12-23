@@ -1,6 +1,7 @@
 // RECORDED SOUNDS
-// The goat, its bell and the wind are real recordings. Where each one comes from and its licence are listed in `CREDITS.md`.
-// Every address is written out in full, because the build only finds files that way.
+// The goat, its bell, the wind, the crickets and the gecko are real recordings. Where each one comes from and its
+// licence are listed in `CREDITS.md`. Every address is written out in full, because the build only finds files
+// that way.
 
 export const RECORDINGS: Record<string, string[]> = {
   // Both bleats come from the same animal, so a goat does not change its voice between calls.
@@ -18,4 +19,18 @@ export const RECORDINGS: Record<string, string[]> = {
     new URL('./recordings/goat-bell-3.mp3', import.meta.url).href,
   ],
   wind: [new URL('./recordings/wind-in-grass.mp3', import.meta.url).href],
+  // One list for each cricket, with its phrases.
+  cricket1: [
+    new URL('./recordings/cricket-1a.mp3', import.meta.url).href,
+    new URL('./recordings/cricket-1b.mp3', import.meta.url).href,
+  ],
+  cricket2: [
+    new URL('./recordings/cricket-2a.mp3', import.meta.url).href,
+    new URL('./recordings/cricket-2b.mp3', import.meta.url).href,
+  ],
+  cricket3: [
+    new URL('./recordings/cricket-3a.mp3', import.meta.url).href,
+    new URL('./recordings/cricket-3b.mp3', import.meta.url).href,
+  ],
+  gecko: [new URL('./recordings/tokay-gecko.mp3', import.meta.url).href],
 };

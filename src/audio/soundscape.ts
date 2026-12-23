@@ -7,7 +7,8 @@ import { angleDelta, approach, clamp, distance, headingOf, lerp, smoothstep } fr
 import { Rng } from '../sim/rng.ts';
 import type { Simulation } from '../sim/simulation.ts';
 import type { GameEvent } from '../sim/types.ts';
-import { CALLS, callLevel, callTone, type CallName, toStandard, windLevel } from './loudness.ts';
+import { Chorus, CRICKETS } from './chorus.ts';
+import { CALLS, callLevel, callTone, type CallName, insectLevel, toStandard, windLevel } from './loudness.ts';
 import { RECORDINGS } from './recordings.ts';
 import * as synth from './synth.ts';
 
@@ -33,8 +34,6 @@ const RECIPES: Record<string, Recipe[]> = {
   throat: [synth.throatClicks],
   caught: [synth.caught],
   chime: [synth.homeChime],
-  cricketsA: [() => synth.cricketLoop(51, 7)],
-  cricketsB: [() => synth.cricketLoop(52, 8.7)],
   fire: [synth.fireLoop],
   chase: [synth.chaseLoop],
   monsterBreath: [() => synth.breathLoop(61, 420, 900, 2.4, 0.75)],
@@ -46,6 +45,11 @@ const RECIPES: Record<string, Recipe[]> = {
 const WIND_OVERLAP = 2.5;
 // How long the wind and the insects stay quieter after a goat calls, in seconds.
 const DIP_SECONDS = 1.6;
+const BEDS = ['wind', 'fire', 'chase', 'monsterBreath', 'ownBreath'];
+// A tokay gecko calls once in a while, but not at the start of a night, when the player listens for a goat.
+const GECKO_QUIET_START = 60;
+const GECKO_EVERY_MIN = 60;
+const GECKO_EVERY_MAX = 150;
 
 export class Soundscape {
   private context: AudioContext | null = null;
@@ -59,6 +63,10 @@ export class Soundscape {
   private dread = 0;
   private untilHeartbeat = 0;
   private sinceCall = 99;
+  // Crickets and the gecko play through one volume control, so they all fall silent together.
+  private insects: GainNode | null = null;
+  private chorus: Chorus | null = null;
+  private untilGecko = 10;
   private earX = 0;
   private earZ = 0;
   private earHeading = 0;
@@ -84,7 +92,11 @@ export class Soundscape {
     await Promise.all([this.loadRecordings(context), this.makeBuffers(context)]);
     this.closeWindLoop(context);
     this.echo.buffer = this.buffers.get('echo')![0]!;
-    for (const name of ['wind', 'cricketsA', 'cricketsB', 'fire', 'chase', 'monsterBreath', 'ownBreath']) this.addBed(name);
+    this.insects = context.createGain();
+    this.insects.gain.value = 0;
+    this.insects.connect(this.master);
+    this.chorus = this.createChorus();
+    for (const name of BEDS) this.addBed(name);
   }
 
   // A recording that cannot be loaded stays silent and does not take the other sounds with it.
@@ -129,6 +141,12 @@ export class Soundscape {
     }
   }
 
+  // Without all of the recordings there are no crickets.
+  private createChorus(): Chorus | null {
+    const lengths = CRICKETS.map(({ name, rate }) => (this.buffers.get(name) ?? []).map((phrase) => phrase.duration / rate));
+    return lengths.every((phrases) => phrases.length > 0) ? new Chorus(this.rng, lengths) : null;
+  }
+
   private addBed(name: string): void {
     const context = this.context!;
     const source = context.createBufferSource();
@@ -147,7 +165,7 @@ export class Soundscape {
   }
 
   get ready(): boolean {
-    return this.beds.size === 7;
+    return this.beds.size === BEDS.length;
   }
 
   setVolume(volume: number): void {
@@ -272,13 +290,12 @@ export class Soundscape {
     const hunting = playing && monster.state === 'chase';
     this.hush = approach(this.hush, playing ? 1 - smoothstep(13, 30, away) : 0, dt * 0.55);
     this.dread = approach(this.dread, playing ? monsterDread(sim, away) : 0, dt * 0.8);
-    const insects = (1 - this.hush) ** 2;
     this.sinceCall += dt;
     const dip = 1 - smoothstep(DIP_SECONDS * 0.5, DIP_SECONDS, this.sinceCall);
     // A stronger wind is also brighter, because it reaches the tips of the grass.
     this.setBed('wind', windLevel(gust, dip), 0, lerp(900, 7000, gust));
-    this.setBed('cricketsA', 0.13 * insects, -0.45, 9000);
-    this.setBed('cricketsB', 0.11 * insects, 0.5, 9000);
+    this.insects!.gain.setTargetAtTime(insectLevel(this.hush, dip), this.context!.currentTime, 0.18);
+    this.singInsects(dt, playing && sim.time > GECKO_QUIET_START);
     const { lantern } = sim.layout.base;
     this.setPlaced('fire', lantern.x, lantern.z, 0.4, 26);
     // A mimic holds its breath, but the insects still know.
@@ -286,6 +303,34 @@ export class Soundscape {
     this.setBed('chase', hunting ? 0.5 * (1 - smoothstep(8, 40, away)) + 0.12 : 0, 0, 9000);
     this.setBed('ownBreath', playing && player.hidden ? 0.1 + this.dread * 0.35 : 0, 0, 6000);
     this.beatHeart(dt, playing);
+  }
+
+  private singInsects(dt: number, geckoAllowed: boolean): void {
+    const next = this.chorus?.update(dt) ?? null;
+    if (next !== null) {
+      const { name, pan, rate, level } = CRICKETS[next.cricket]!;
+      this.playInsect(this.buffers.get(name)![next.phrase]!, level, pan, rate);
+    }
+    // The gecko waits while the monster is near, so its call never sounds like a warning.
+    if (!geckoAllowed || this.hush > 0.05) return;
+    this.untilGecko -= dt;
+    if (this.untilGecko > 0) return;
+    this.untilGecko = this.rng.range(GECKO_EVERY_MIN, GECKO_EVERY_MAX);
+    const gecko = this.buffers.get('gecko')?.[0];
+    if (gecko !== undefined) this.playInsect(gecko, 1.3, this.rng.range(-0.8, 0.8), 1);
+  }
+
+  private playInsect(buffer: AudioBuffer, level: number, pan: number, rate: number): void {
+    const context = this.context!;
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    const gain = context.createGain();
+    gain.gain.value = level;
+    const panner = context.createStereoPanner();
+    panner.pan.value = pan;
+    source.connect(gain).connect(panner).connect(this.insects!);
+    source.start();
   }
 
   private beatHeart(dt: number, playing: boolean): void {
@@ -315,7 +360,7 @@ export class Soundscape {
     this.analyser?.getFloatTimeDomainData(data);
     const level = Math.sqrt(data.reduce((sum, value) => sum + value * value, 0) / data.length);
     const gainOf = (name: string) => this.beds.get(name)?.gain.gain.value ?? 0;
-    return { level, insects: gainOf('cricketsA'), chase: gainOf('chase'), wind: gainOf('wind') };
+    return { level, insects: this.insects?.gain.value ?? 0, chase: gainOf('chase'), wind: gainOf('wind') };
   }
 }
 
