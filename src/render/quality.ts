@@ -15,9 +15,9 @@ export interface Quality {
 }
 
 export const QUALITY: Record<QualityName, Quality> = {
-  low: { antialias: false, maxRatio: 0.8, tallPerMetre: 15, shortPerMetre: 7, mist: 0.8 },
-  medium: { antialias: false, maxRatio: 1, tallPerMetre: 21, shortPerMetre: 12, mist: 1 },
-  high: { antialias: true, maxRatio: 1.5, tallPerMetre: 32, shortPerMetre: 20, mist: 1 },
+  low: { antialias: false, maxRatio: 0.8, tallPerMetre: 15, shortPerMetre: 10, mist: 0.8 },
+  medium: { antialias: false, maxRatio: 1, tallPerMetre: 21, shortPerMetre: 16, mist: 1 },
+  high: { antialias: true, maxRatio: 1.5, tallPerMetre: 32, shortPerMetre: 26, mist: 1 },
 };
 
 // The limits suit a full size screen. A small one, such as a phone, may use more pixels per point, because it still

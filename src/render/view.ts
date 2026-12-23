@@ -19,6 +19,7 @@ import { Glows } from './glows.ts';
 import { GOAT_HEAD, GoatModel } from './goatModel.ts';
 import { Grass } from './grass.ts';
 import { createGround } from './ground.ts';
+import { createDetailTile, createWearMap } from './groundDetail.ts';
 import { Lens, warningLevel } from './lens.ts';
 import { LightBars } from './lightBars.ts';
 import type { SharedUniforms } from './materials.ts';
@@ -67,6 +68,8 @@ export class View {
   private readonly trail = new TrailMap();
   private readonly grass: Grass;
   private readonly terrain: THREE.IUniform<THREE.Texture | null> = { value: null };
+  private readonly wear: THREE.IUniform<THREE.Texture | null> = { value: null };
+  private readonly detail = createDetailTile();
   private readonly fieldSize: THREE.IUniform<number> = { value: 1 };
   private scene = new THREE.Scene();
   private ground: THREE.Object3D | undefined;
@@ -96,7 +99,7 @@ export class View {
     this.monster = new MonsterModel(this.shared);
     this.beam = new Beam(this.shared);
     const trail = { value: this.trail.texture };
-    this.grass = new Grass(this.terrain, this.fieldSize, trail, this.shared, quality);
+    this.grass = new Grass(this.terrain, this.fieldSize, this.wear, trail, this.shared, quality);
     this.shared.night.uMist.value = quality.mist;
   }
 
@@ -106,10 +109,11 @@ export class View {
     this.sim = sim;
     this.scene = new THREE.Scene();
     this.terrain.value = createTerrainMap(sim.field, sim.layout.base, this.noise);
+    this.wear.value = createWearMap(sim.field, sim.layout.base, this.noise);
     this.fieldSize.value = sim.field.size;
     this.grass.load(sim.field);
     this.trail.clear(sim.player.x, sim.player.z);
-    this.ground = createGround(sim.field.size, this.terrain.value, this.shared);
+    this.ground = createGround(sim.field.size, this.terrain.value, this.wear.value, this.detail, this.shared);
     this.scenery = new Scenery(sim.field, sim.layout.base, this.shared);
     this.scene.add(this.ground, this.scenery.group, this.grass.group);
     this.goats = sim.goats.map((goat) => new GoatModel(goat.id, this.shared));
@@ -157,7 +161,7 @@ export class View {
       if (!(object instanceof THREE.Mesh) || kept.has(object)) return;
       object.geometry.dispose();
       const material = object.material as THREE.ShaderMaterial;
-      (material.uniforms.uTerrain?.value as THREE.Texture | undefined)?.dispose();
+      for (const map of ['uTerrain', 'uWear']) (material.uniforms[map]?.value as THREE.Texture | undefined)?.dispose();
       material.dispose();
     });
   }

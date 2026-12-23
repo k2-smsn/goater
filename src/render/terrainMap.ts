@@ -9,6 +9,9 @@ import { clamp, smoothstep } from '../sim/maths.ts';
 import { Rng } from '../sim/rng.ts';
 
 const DETAIL = 3;
+// Around every patch of tall grass, the grass gets lower and thinner instead of stopping at a line. This is how much of it
+// the map shows out there. It hides nobody.
+const FRINGE = 0.3;
 // Shadows fall away from the moon, in the direction the shader has it.
 export const SHADOW_X = 0.75;
 export const SHADOW_Z = 0.66;
@@ -28,6 +31,7 @@ export function createTerrainMap(field: Field, base: Base, noise: NoiseTiles): T
   const data = new Uint8Array(side * side * 4);
   const tall = blurredCells(field, TALL);
   const mud = blurredCells(field, MUD);
+  const around = widened(tall, field.size);
   for (let pz = 0; pz < side; pz++) {
     for (let px = 0; px < side; px++) {
       const x = (px + 0.5) / DETAIL;
@@ -36,7 +40,8 @@ export function createTerrainMap(field: Field, base: Base, noise: NoiseTiles): T
       const wx = x + (noise.at(x * 0.31, z * 0.31, 0) - 0.5) * 1.1;
       const wz = z + (noise.at(x * 0.31, z * 0.31, 1) - 0.5) * 1.1;
       const i = (pz * side + px) * 4;
-      data[i] = 255 * smoothstep(0.28, 0.62, sampleCells(tall, field.size, wx, wz));
+      const fringe = FRINGE * smoothstep(0.02, 0.5, sampleCells(around, field.size, wx, wz));
+      data[i] = 255 * Math.max(fringe, smoothstep(0.28, 0.62, sampleCells(tall, field.size, wx, wz)));
       data[i + 1] = 255 * smoothstep(0.25, 0.7, sampleCells(mud, field.size, wx, wz));
       data[i + 2] = 255;
       data[i + 3] = 255 * noise.at(x * 0.045, z * 0.045, 2);
@@ -65,6 +70,19 @@ function blurredCells(field: Field, terrain: number): Float32Array {
     for (let x = 0; x < size; x++) out[z * size + x] = field.terrain[z * size + x] === terrain ? 1 : 0;
   }
   return out;
+}
+
+// The average of every cell and its eight neighbours.
+function widened(cells: Float32Array, size: number): Float32Array {
+  return cells.map((_, i) => {
+    const x = i % size;
+    const z = Math.floor(i / size);
+    let sum = 0;
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) sum += cells[clamp(z + dz, 0, size - 1) * size + clamp(x + dx, 0, size - 1)]!;
+    }
+    return sum / 9;
+  });
 }
 
 function sampleCells(cells: Float32Array, size: number, x: number, z: number): number {

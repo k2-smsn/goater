@@ -19,6 +19,8 @@ const FAR_SHARE = 0.55;
 const AT_ROOTS_TALL = 0.3;
 const AT_ROOTS_SHORT = 0.9;
 const POOL = 64;
+// Short grass grows in tufts of this many blades.
+const TUFT = 4;
 
 export interface GrassQuality {
   tallPerMetre: number;
@@ -37,8 +39,8 @@ export class Grass {
   private tallChunks = new Uint8Array(0);
   private perSide = 0;
 
-  constructor(terrain: THREE.IUniform, size: THREE.IUniform, trail: THREE.IUniform, shared: SharedUniforms, quality: GrassQuality) {
-    const uniforms = { ...shared.night, uFrameSeed: shared.uFrameSeed, uTerrain: terrain, uSize: size, uTrail: trail, uFocus: this.focus };
+  constructor(terrain: THREE.IUniform, size: THREE.IUniform, wear: THREE.IUniform, trail: THREE.IUniform, shared: SharedUniforms, quality: GrassQuality) {
+    const uniforms = { ...shared.night, uFrameSeed: shared.uFrameSeed, uTerrain: terrain, uWear: wear, uSize: size, uTrail: trail, uFocus: this.focus };
     this.layers = [
       new GrassLayer('tall', quality.tallPerMetre, uniforms),
       new GrassLayer('short', quality.shortPerMetre, uniforms),
@@ -88,9 +90,10 @@ export class Grass {
 }
 
 function hasTallGrass(field: Field, x: number, z: number): boolean {
-  // The terrain map blurs and shifts patch edges by up to a metre, so the search goes a little wider.
-  for (let dz = -1; dz <= CHUNK; dz++) {
-    for (let dx = -1; dx <= CHUNK; dx++) {
+  // The terrain map blurs and shifts patch edges by up to a metre, and lower grass grows around them, so the search goes a
+  // little wider.
+  for (let dz = -2; dz <= CHUNK + 1; dz++) {
+    for (let dx = -2; dx <= CHUNK + 1; dx++) {
       const px = x + dx + 0.5;
       const pz = z + dz + 0.5;
       if (px < 0 || pz < 0 || px >= field.size || pz >= field.size) continue;
@@ -109,10 +112,10 @@ class GrassLayer {
 
   constructor(kind: Kind, perMetre: number, uniforms: Record<string, THREE.IUniform>) {
     const count = Math.round(perMetre * CHUNK * CHUNK);
-    const blades = new THREE.InstancedBufferAttribute(createPattern(count), 4);
-    this.near = bladeGeometry(kind === 'tall' ? 3 : 1, blades, count);
+    const blades = new THREE.InstancedBufferAttribute(createPattern(count, kind === 'tall' ? 1 : TUFT), 4);
+    this.near = bladeGeometry(kind === 'tall' ? 3 : 2, blades, count);
     this.far = bladeGeometry(1, blades, Math.round(count * FAR_SHARE));
-    this.material = createGrassMaterial(kind, uniforms);
+    this.material = createGrassMaterial(kind, uniforms, count);
     this.meshes = Array.from({ length: POOL }, () => {
       const mesh = new THREE.Mesh(this.near, this.material);
       mesh.frustumCulled = false;
@@ -146,13 +149,21 @@ class GrassLayer {
   }
 }
 
-// Place in the chunk, a random number, and a rank from 0 to 1. Blades with a high rank are left out far away.
-function createPattern(count: number): Float32Array {
+// Place in the chunk, a random number, and a rank from 0 to 1. Blades with a high rank are left out far away. Several blades
+// can share one root and make a tuft.
+function createPattern(count: number, tuft: number): Float32Array {
   const rng = new Rng(901);
   const data = new Float32Array(count * 4);
+  let x = 0;
+  let z = 0;
   for (let i = 0; i < count; i++) {
-    data[i * 4] = rng.next() * CHUNK;
-    data[i * 4 + 1] = rng.next() * CHUNK;
+    if (i % tuft === 0) {
+      x = rng.next() * CHUNK;
+      z = rng.next() * CHUNK;
+    }
+    const apart = tuft > 1 ? 0.045 : 0;
+    data[i * 4] = x + rng.range(-apart, apart);
+    data[i * 4 + 1] = z + rng.range(-apart, apart);
     data[i * 4 + 2] = rng.next();
     data[i * 4 + 3] = i / count;
   }
@@ -182,16 +193,17 @@ function bladeGeometry(segments: number, blades: THREE.InstancedBufferAttribute,
   return geometry;
 }
 
-function createGrassMaterial(kind: Kind, uniforms: Record<string, THREE.IUniform>): THREE.ShaderMaterial {
+function createGrassMaterial(kind: Kind, uniforms: Record<string, THREE.IUniform>, count: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms,
     side: THREE.DoubleSide,
-    defines: kind === 'tall' ? { TALL_GRASS: 1, ROOTS: AT_ROOTS_TALL } : { ROOTS: AT_ROOTS_SHORT },
+    defines: kind === 'tall' ? { TALL_GRASS: 1, ROOTS: AT_ROOTS_TALL, LEANS: '0.24' } : { ROOTS: AT_ROOTS_SHORT, LEANS: '0.62', TUFTS: Math.round(count / TUFT) },
     vertexShader: `
       ${NIGHT_GLSL}
       attribute vec4 blade;
       uniform sampler2D uTerrain;
       uniform sampler2D uTrail;
+      uniform sampler2D uWear;
       uniform float uSize;
       uniform vec2 uFocus;
       uniform float uGust;
@@ -204,12 +216,16 @@ function createGrassMaterial(kind: Kind, uniforms: Record<string, THREE.IUniform
         float other = fract(random * 57.31 + blade.w * 13.7);
         #ifdef TALL_GRASS
           float grown = smoothstep(0.12, 0.6, land.r);
-          float height = grown * mix(0.85, 1.5, other) * (0.85 + 0.3 * land.a);
+          // Towards the edge of a patch there are fewer blades, not only lower ones.
+          float height = grown * mix(0.85, 1.5, other) * (0.85 + 0.3 * land.a) * step(fract(random * 91.7), grown * 1.3 + 0.12);
           float width = 0.045;
         #else
           float grown = (1.0 - smoothstep(0.25, 0.6, land.g)) * (1.0 - 0.8 * land.r);
-          float height = grown * mix(0.14, 0.36, other * other) * (0.7 + 0.7 * land.a);
-          float width = 0.032;
+          // All blades of a tuft are about as tall, and hardly any grow where the soil is bare.
+          float tuft = fract(floor(blade.w * float(TUFTS)) * 0.618);
+          grown *= 1.0 - 0.9 * smoothstep(0.25, 0.55, textureLod(uWear, root / uSize, 0.0).r + tuft * 0.2 - 0.1);
+          float height = grown * mix(0.13, 0.42, tuft * tuft) * mix(0.6, 1.15, other) * (0.7 + 0.7 * land.a);
+          float width = 0.024;
         #endif
         // Extra blades shrink away before their chunk changes to the simpler kind, so nothing pops.
         float fromFocus = distance(root, uFocus);
@@ -234,7 +250,7 @@ function createGrassMaterial(kind: Kind, uniforms: Record<string, THREE.IUniform
         float calm = mix(0.25, 1.0, s.vision);
         vec2 lean = vec2(0.8, 0.5) * ((wave - 0.35) * mix(0.45, 1.2, uGust) + uGust * 0.16 + flutter * mix(0.045, 0.11, uGust)) * calm;
         float yaw = random * TURN;
-        lean += vec2(sin(yaw * 3.0), cos(yaw * 3.0)) * 0.24;
+        lean += vec2(sin(yaw * 3.0), cos(yaw * 3.0)) * LEANS;
 
         vec2 pushed = (textureLod(uTrail, root / ${TRAIL_SIZE.toFixed(1)}, 0.0).rg * 255.0 - 128.0) / 127.0;
         float inTrail = 1.0 - smoothstep(14.0, 15.5, max(abs(root.x - uEye.x), abs(root.y - uEye.y)));
