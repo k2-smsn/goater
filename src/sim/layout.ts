@@ -6,7 +6,7 @@ import { CONFIG } from '../config.ts';
 import { EDGE, Field, MUD, SHORT, TALL } from './field.ts';
 import { HomeMap } from './homeMap.ts';
 import { checkLayout, grassGaps } from './layoutChecks.ts';
-import { distance, headingOf } from './maths.ts';
+import { DEG, distance, headingOf, lerp } from './maths.ts';
 import { nightRules, type NightRules } from './nights.ts';
 import { mixSeed, Rng } from './rng.ts';
 
@@ -20,9 +20,16 @@ export interface Print extends Spot {
 }
 
 export interface Base extends Spot {
+  // The gate is as wide as the free space between its posts.
   pen: Spot & { halfWidth: number; halfDepth: number; gate: number };
   lantern: Spot;
 }
+
+// The posts of the walls are this thick for whoever bumps into them.
+const POST = 0.3;
+// The gate has one leaf, which stands open to the outside. It is turned this far from the wall.
+const LEAF_TURN = 62 * DEG;
+const LEAF_POST = 0.16;
 
 export interface Layout {
   seed: number;
@@ -80,13 +87,23 @@ function placeBase(field: Field): Base {
   const base: Base = {
     x,
     z,
-    pen: { x: x + 4.6, z: z - 2.6, halfWidth: 4.2, halfDepth: 3.5, gate: 3.4 },
+    pen: { x: x + 4.6, z: z - 2.6, halfWidth: 4.2, halfDepth: 3.5, gate: 1.8 },
     lantern: { x: x + 0.05, z: z + 1.65 },
   };
-  for (const { x: px, z: pz } of wallPosts(base)) {
-    field.addObstacle({ kind: 'post', x: px, z: pz, r: 0.3, height: 1, blocksSight: false, turn: 0, scale: 1 });
-  }
+  for (const post of wallPosts(base)) addPost(field, post, POST);
+  const { hinge, end } = gateLeaf(base);
+  for (const t of [0.35, 0.65, 0.95]) addPost(field, { x: lerp(hinge.x, end.x, t), z: lerp(hinge.z, end.z, t) }, LEAF_POST);
   return base;
+}
+
+function addPost(field: Field, { x, z }: Spot, r: number): void {
+  field.addObstacle({ kind: 'post', x, z, r, height: 1, blocksSight: false, turn: 0, scale: 1 });
+}
+
+// Where the leaf of the gate hangs and where it ends. It is as long as the gate is wide.
+export function gateLeaf({ pen }: Base): { hinge: Spot; end: Spot } {
+  const hinge = { x: pen.x + pen.gate / 2 + 0.1, z: pen.z + pen.halfDepth };
+  return { hinge, end: { x: hinge.x + Math.cos(LEAF_TURN) * pen.gate, z: hinge.z + Math.sin(LEAF_TURN) * pen.gate } };
 }
 
 // The walls of the barn are rows of posts that stand so close together that nothing walks between them. The gate faces
@@ -99,7 +116,12 @@ function wallPosts(base: Base): Spot[] {
   for (let i = 0; i <= across; i++) {
     const px = x - halfWidth + (i / across) * halfWidth * 2;
     posts.push({ x: px, z: z - halfDepth });
-    if (Math.abs(px - x) >= gate / 2) posts.push({ x: px, z: z + halfDepth });
+  }
+  const beside = gate / 2 + POST;
+  const front = Math.ceil((halfWidth - beside) / 0.7);
+  for (let i = 0; i <= front; i++) {
+    const aside = lerp(beside, halfWidth, i / front);
+    posts.push({ x: x - aside, z: z + halfDepth }, { x: x + aside, z: z + halfDepth });
   }
   for (let i = 1; i < along; i++) {
     const pz = z - halfDepth + (i / along) * halfDepth * 2;

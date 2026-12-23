@@ -1,10 +1,10 @@
 // THE BARN
-// A raised barn of old boards on wooden posts, with a ramp at its gate and a roof of rusty steel sheets. The rules of
-// the game only know its walls on flat ground. The floor and the ramp lift whoever walks there in the picture.
+// A raised barn of old boards on wooden posts, with a ramp up to its open gate and a roof of rusty steel sheets.
 
 import type * as THREE from 'three';
-import type { Base } from '../sim/layout.ts';
-import { clamp } from '../sim/maths.ts';
+import { FLOOR, floorAt, RAMP_LENGTH } from '../sim/boards.ts';
+import { gateLeaf, type Base } from '../sim/layout.ts';
+import { lerp } from '../sim/maths.ts';
 import { Rng } from '../sim/rng.ts';
 import { box, curve, limb, lump, merge, type Rgb, type Vec } from './shapes.ts';
 
@@ -20,27 +20,14 @@ const TYRE: Rgb = [0.05, 0.05, 0.052];
 const GLOW: Rgb = [3.4, 1.9, 0.75];
 
 // Heights above the ground, in metres.
-export const FLOOR = 0.95;
 const WALL_TOP = 1.85;
 const EAVE = 3.05;
 const RIDGE = 4.15;
 const LAMP = 2.35;
 
-const RAMP_LENGTH = 2.8;
-// Beside the ramp, the way up is this wide. It is steep, but nobody jumps up at once.
-const RAMP_SIDE = 0.4;
 const OVERHANG = 0.55;
 // The gate is a little wider than the ramp, up to where the solid posts begin.
 const GATE_SPARE = 0.1;
-
-// How high the floor or the ramp is at a place. The ground around the barn is at zero.
-export function floorAt({ pen }: Base, x: number, z: number): number {
-  const aside = Math.abs(x - pen.x);
-  const ahead = z - (pen.z + pen.halfDepth);
-  if (ahead <= 0) return aside < pen.halfWidth && ahead > -2 * pen.halfDepth ? FLOOR : 0;
-  const beside = aside - pen.gate / 2;
-  return FLOOR * clamp(1 - ahead / RAMP_LENGTH, 0, 1) * clamp(1 - beside / RAMP_SIDE, 0, 1);
-}
 
 // True where the roof stands between the camera and a body, which is inside the barn and behind it. The ramp counts too,
 // so the inside can be seen before anybody walks in.
@@ -66,7 +53,7 @@ export function lampPlace({ lantern }: Base): Vec {
 // Everything that always stays in the picture: posts, floor, ramp, walls, the frame of the roof and the lantern.
 export function barnFrame(base: Base): THREE.BufferGeometry {
   const rng = new Rng(41);
-  return merge([...floorParts(base, rng), ...rampParts(base, rng), ...wallParts(base, rng), ...postParts(base), ...lanternParts(base)]);
+  return merge([...floorParts(base, rng), ...rampParts(base, rng), ...wallParts(base, rng), ...gateParts(base, rng), ...postParts(base), ...lanternParts(base)]);
 }
 
 interface Sides {
@@ -158,6 +145,26 @@ function boardWall(from: readonly [number, number], to: readonly [number, number
   for (const y of [FLOOR + 0.18, WALL_TOP - 0.14]) {
     parts.push(limb([from[0], y, from[1]], [to[0], y, to[1]], 0.05, 0.05, BEAM, 0, 4));
   }
+  return parts;
+}
+
+// The open leaf of the gate: boards that lie across, held by two uprights and a slanted brace. It hangs a little crooked.
+function gateParts(base: Base, rng: Rng): THREE.BufferGeometry[] {
+  const { hinge, end } = gateLeaf(base);
+  const long = Math.hypot(end.x - hinge.x, end.z - hinge.z);
+  const turn = -Math.atan2(end.z - hinge.z, end.x - hinge.x);
+  const sag = 0.05;
+  const at = (t: number, y: number): Vec => [lerp(hinge.x, end.x, t), y - sag * t, lerp(hinge.z, end.z, t)];
+  const low = FLOOR + 0.1;
+  const high = WALL_TOP - 0.02;
+  const parts: THREE.BufferGeometry[] = [];
+  const rows = 4;
+  for (let i = 0; i < rows; i++) {
+    const y = lerp(low + 0.07, high - 0.07, i / (rows - 1));
+    parts.push(box([long - 0.06, 0.13, 0.035], at(0.5, y), weathered(rng, BOARD, BOARD_GREY), 0, [0, turn, -sag / long]));
+  }
+  for (const t of [0.06, 0.94]) parts.push(limb(at(t, low - 0.04), at(t, high + 0.05), 0.05, 0.05, BEAM, 0, 4));
+  parts.push(limb(at(0.08, low), at(0.92, high), 0.035, 0.035, BEAM, 0, 4));
   return parts;
 }
 

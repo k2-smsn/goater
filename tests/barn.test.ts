@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config.ts';
-import { barnFrame, barnRoof, FLOOR, floorAt, gapToBarn, isUnderRoof, lampPlace } from '../src/render/barn.ts';
-import { distance } from '../src/sim/maths.ts';
+import { barnFrame, barnRoof, gapToBarn, isUnderRoof, lampPlace } from '../src/render/barn.ts';
+import { FLOOR, floorAt } from '../src/sim/boards.ts';
+import { createLayout, gateLeaf } from '../src/sim/layout.ts';
+import { distance, lerp } from '../src/sim/maths.ts';
 import { scene } from './scene.ts';
 
 const { base } = scene().layout;
@@ -31,6 +33,28 @@ describe('the raised floor', () => {
       last = height;
     }
     expect(last).toBe(FLOOR);
+  });
+});
+
+describe('the gate', () => {
+  const layout = createLayout(1, 1);
+  const { field } = layout;
+  const inside = layout.base.pen;
+  const wall = inside.z + inside.halfDepth;
+
+  it('leaves room for the shepherd and for goats', () => {
+    for (let z = wall + 3; z > inside.z; z -= 0.1) expect(field.isBlocked(inside.x, z, CONFIG.goat.radius + 0.1)).toBe(false);
+  });
+
+  it('is the only way in', () => {
+    for (let x = inside.x - inside.halfWidth; x <= inside.x + inside.halfWidth; x += 0.1) {
+      if (Math.abs(x - inside.x) > inside.gate / 2) expect(field.isBlocked(x, wall, 0.3)).toBe(true);
+    }
+  });
+
+  it('has a leaf that nobody walks through', () => {
+    const { hinge, end } = gateLeaf(layout.base);
+    for (let t = 0; t <= 1; t += 0.05) expect(field.isBlocked(lerp(hinge.x, end.x, t), lerp(hinge.z, end.z, t), 0.3)).toBe(true);
   });
 });
 
