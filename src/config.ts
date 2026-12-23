@@ -139,10 +139,19 @@ export const CONFIG = {
     noticeStillSeconds: 1.5,
     noticeMovingSeconds: 0.45,
     catchRadius: 0.9,
-    // The scream before a chase gives the player a moment to react.
-    screamSeconds: 0.75,
+    // It stands still while it roars before a chase, which gives the player a head start of about 7 metres. When it has
+    // just lost the player and finds them again, it only takes this share of the time.
+    roarSeconds: 1.3,
+    roarAgain: 0.6,
     // It rears up for longer over a hidden player it has just found, which is the last chance to run.
-    foundSeconds: 1.2,
+    foundSeconds: 1.6,
+    // Within these seconds of a roar, the next one is a short one.
+    shortRoarWithin: 12,
+    // Once a night, it roars as a warning when the player sees it first. The player has to see it for a moment, then it
+    // roars, and after that it still leaves them alone for a while.
+    warnAfterSeconds: 0.25,
+    warnSeconds: 1.8,
+    warnPauseSeconds: 1.5,
     loseSightSeconds: 2.6,
     lookSeconds: 1.4,
     searchSeconds: 8,
@@ -168,7 +177,7 @@ export const CONFIG = {
     mimicBreakRadius: 4.5,
     mimicLitSeconds: 1.7,
     // It rears up for this long when the disguise breaks, before it runs.
-    mimicBreakSeconds: 1.1,
+    mimicBreakSeconds: 1.3,
     searchSeconds: 14,
     searchRadius: 9,
     // How strongly tall grass is preferred when it picks a place to check. The basic monster has no preference.

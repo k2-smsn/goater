@@ -87,7 +87,7 @@ export class MonsterModel {
   pose(monster: Monster, x: number, z: number, heading: number, alpha: number, time: number, dt: number): void {
     const { rig } = this;
     const chasing = monster.state === 'chase';
-    const rearing = chasing && monster.scream > 0;
+    const rearing = monster.roar > 0;
     const bob = bobHeight(lerp(monster.prevBobPhase, monster.bobPhase, alpha));
     const wanted = rearing ? 1.25 : chasing ? bob : monster.state === 'search' ? 0.12 : 0.34;
     this.rise = lerp(this.rise, wanted, 1 - Math.exp(-dt * (chasing ? 16 : 4)));

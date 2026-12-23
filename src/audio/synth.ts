@@ -205,30 +205,7 @@ export function breathLoop(seed: number, low: number, high: number, cycle: numbe
 
 // THE MONSTER
 
-// It starts as a bleat that is almost right, and tears open into something else.
-export function scream(): Float32Array<ArrayBuffer> {
-  const rng = new Rng(66);
-  const seconds = 1.7;
-  const out = samples(seconds);
-  const pitch = glide([[0, 240], [0.28, 270], [0.45, 640], [0.85, 830], [1.3, 520], [seconds, 210]]);
-  const formants = [new Filter('band', 800, 2.5), new Filter('band', 1900, 3), new Filter('band', 3200, 4)];
-  let phase = 0;
-  let second = 0;
-  for (let i = 0; i < out.length; i++) {
-    const t = i / RATE;
-    const torn = Math.min(1, Math.max(0, (t - 0.28) / 0.25));
-    const rough = Math.sin(TURN * 73 * t) * 0.16 * torn;
-    phase += (pitch(t) * (1 + rough + (rng.next() - 0.5) * 0.12 * torn)) / RATE;
-    second += (pitch(t) * 1.47) / RATE;
-    const voice = saw(phase) + saw(second) * 0.6 * torn + (rng.next() - 0.5) * (0.3 + torn * 1.3);
-    const sung = formants[0]!.run(voice) * 1.3 + formants[1]!.run(voice) * 1.2 + formants[2]!.run(voice) * 0.7;
-    const shake = 1 - (1 - torn * 0.7) * 0.6 * (0.5 + 0.5 * Math.sin(TURN * 9 * t));
-    out[i] = Math.tanh(sung * 2.4) * shake * swell(seconds, 0.04, 0.5)(t);
-  }
-  return finish(out, 0.95);
-}
-
-// Dry clicks in the throat, for the moment it notices something far away.
+// Dry clicks in the throat, for the moment it gives up.
 export function throatClicks(): Float32Array<ArrayBuffer> {
   const rng = new Rng(8);
   const out = samples(1.1);

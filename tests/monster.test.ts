@@ -73,7 +73,7 @@ describe('the monster', () => {
     const sim = scene({ player: { x: 50, z: 50 }, monster: { x: 50, z: 57 } });
     sim.monster.heading = Math.PI;
     const events = run(sim, 6);
-    expect(kinds(events)).toContain('scream');
+    expect(kinds(events)).toContain('roar');
     expect(sim.status).toBe('caught');
   });
 

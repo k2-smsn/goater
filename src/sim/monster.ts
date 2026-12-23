@@ -5,6 +5,7 @@
 import { CONFIG } from '../config.ts';
 import { MUD, TALL } from './field.ts';
 import { angleDelta, clamp, DEG, distance, headingOf, lerp, smoothstep, turnTowards } from './maths.ts';
+import { shepherdSees } from './sight.ts';
 import type { Simulation } from './simulation.ts';
 import { HAND } from './tracks.ts';
 
@@ -27,7 +28,8 @@ export class Monster {
   // Where it is in the rise and drop of the chase, counted in full cycles.
   bobPhase = 0;
   prevBobPhase = 0;
-  scream = 0;
+  // Seconds left of the roar. It stands still for that long.
+  roar = 0;
   seesPlayer = false;
   // How well the beam works on it, from 0 to 1.
   light = 0;
@@ -43,6 +45,12 @@ export class Monster {
   private sinceStep = 0;
   private searchLeft = 0;
   private sinceChase = 99;
+  private sinceRoar = 99;
+  // How long the player has been looking at it, and whether they know it by now.
+  private watched = 0;
+  private known = false;
+  // Seconds left of a warning, with the pause after the roar.
+  private warning = 0;
   private suspicion = 0;
   private wantsToMimic = false;
   private leaving = false;
@@ -60,22 +68,31 @@ export class Monster {
     return this.light > 0;
   }
 
+  // True while it roars to warn a player it has not noticed.
+  get warns(): boolean {
+    return this.roar > 0 && this.warning > 0;
+  }
+
   // THINKING
 
   think(sim: Simulation, dt: number): void {
     this.stateTime += dt;
     this.sinceChase += dt;
+    this.sinceRoar += dt;
+    this.warning = Math.max(0, this.warning - dt);
     this.calm = Math.max(0, this.calm - dt);
     this.light = sim.beamOn(this.x, this.z, CONFIG.monster.radius);
     if (this.state === 'mimic') {
       this.mimic(sim, dt);
       return;
     }
+    if (this.warns) return;
     this.senseHidden(sim, dt);
     this.seesPlayer = this.canSee(sim);
     if (this.seesPlayer) this.rememberPlayer(sim);
     else this.sinceSeen += dt;
-    if (this.seesPlayer && this.state !== 'chase') this.startChase(sim);
+    if (this.warnPlayer(sim, dt)) return;
+    if (this.seesPlayer && this.state !== 'chase' && this.warning <= 0) this.startChase(sim);
     this.noticeLight(sim, dt);
     this.followTracks(sim);
     if (this.state === 'wander') this.wander(sim);
@@ -89,6 +106,29 @@ export class Monster {
     this.lastSeenX = sim.player.x;
     this.lastSeenZ = sim.player.z;
     this.sinceSeen = 0;
+  }
+
+  // WARNING
+  // The first time the player sees it before it has noticed them, it roars at them instead of attacking, so they know
+  // that it is dangerous. Somebody who hides is left alone, because a roar at them would mean that hiding failed.
+  private warnPlayer(sim: Simulation, dt: number): boolean {
+    if (this.known) return false;
+    this.watched = shepherdSees(sim, this.x, this.z) ? this.watched + dt : 0;
+    if (this.watched < CONFIG.monster.warnAfterSeconds) return false;
+    if (this.state === 'chase') this.known = true;
+    const unaware = this.state === 'wander' || this.state === 'search';
+    if (!unaware || this.seesPlayer || sim.player.hidden) return false;
+    this.known = true;
+    this.warning = CONFIG.monster.warnSeconds + CONFIG.monster.warnPauseSeconds;
+    this.startRoar(sim, CONFIG.monster.warnSeconds);
+    return true;
+  }
+
+  private startRoar(sim: Simulation, seconds: number): void {
+    const short = this.sinceRoar < CONFIG.monster.shortRoarWithin;
+    this.roar = seconds;
+    this.sinceRoar = 0;
+    sim.emit('roar', this.x, this.z, short ? 0.6 : 1);
   }
 
   // Standing close to a hidden player slowly gives them away.
@@ -143,7 +183,7 @@ export class Monster {
   }
 
   hear(sim: Simulation, x: number, z: number, radius: number): void {
-    if (this.state === 'mimic') return;
+    if (this.state === 'mimic' || this.warns) return;
     const senses = (this.calm > 0 ? 0.6 : 1) / Math.sqrt(sim.rules.calm);
     const away = distance(this.x, this.z, x, z);
     if (away > radius * senses) return;
@@ -248,7 +288,7 @@ export class Monster {
     if (exposed && !sim.isPlayerSafe()) {
       this.rememberPlayer(sim);
       this.startChase(sim);
-      this.scream = smart.mimicBreakSeconds;
+      this.roar = smart.mimicBreakSeconds;
     } else if (this.mimicLeft <= 0) {
       this.enter('wander');
       this.pickRoamPoint(sim, CONFIG.monster.roamNear, CONFIG.monster.roamFar);
@@ -291,14 +331,14 @@ export class Monster {
 
   // CHASE
   private startChase(sim: Simulation): void {
-    const again = this.sinceChase < 12;
+    const m = CONFIG.monster;
+    const again = this.sinceChase < m.shortRoarWithin;
     const found = this.suspicion >= 1 || sim.player.hidden;
     this.enter('chase');
     this.suspicion = 0;
-    this.scream = found ? CONFIG.monster.foundSeconds : CONFIG.monster.screamSeconds * (again ? 0.6 : 1);
     this.bobPhase = 0;
     this.prevBobPhase = 0;
-    sim.emit('scream', this.x, this.z, again ? 0.6 : 1);
+    this.startRoar(sim, found ? m.foundSeconds : m.roarSeconds * (again ? m.roarAgain : 1));
   }
 
   private chase(sim: Simulation): void {
@@ -389,8 +429,8 @@ export class Monster {
     this.prevZ = this.z;
     this.prevHeading = this.heading;
     this.prevBobPhase = this.bobPhase;
-    this.scream = Math.max(0, this.scream - dt);
-    if (this.state === 'chase' && this.scream <= 0) this.bobPhase += dt / CONFIG.monster.bobSeconds;
+    this.roar = Math.max(0, this.roar - dt);
+    if (this.state === 'chase' && this.roar <= 0) this.bobPhase += dt / CONFIG.monster.bobSeconds;
     this.steer(sim, dt);
     this.x += Math.sin(this.heading) * this.speed * dt;
     this.z += Math.cos(this.heading) * this.speed * dt;
@@ -400,6 +440,12 @@ export class Monster {
   }
 
   private steer(sim: Simulation, dt: number): void {
+    if (this.warns) {
+      this.speed = Math.max(0, this.speed - 16 * dt);
+      const heading = headingOf(sim.player.x - this.x, sim.player.z - this.z);
+      this.heading = turnTowards(this.heading, heading, CONFIG.monster.turnSpeed * DEG * dt);
+      return;
+    }
     const away = distance(this.x, this.z, this.targetX, this.targetZ);
     const wanted = this.wantedSpeed(sim, away);
     this.speed += clamp(wanted - this.speed, -16 * dt, 11 * dt);
@@ -410,7 +456,7 @@ export class Monster {
 
   private wantedSpeed(sim: Simulation, away: number): number {
     const m = CONFIG.monster;
-    if (this.scream > 0 || this.state === 'mimic') return 0;
+    if (this.roar > 0 || this.state === 'mimic') return 0;
     const terrain = sim.field.terrainAt(this.x, this.z);
     const ground = terrain === TALL ? m.grassFactor : terrain === MUD ? m.mudFactor : 1;
     const arriving = this.state === 'chase' ? 1 : smoothstep(0.2, 1.2, away);

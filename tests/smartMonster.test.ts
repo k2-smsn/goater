@@ -27,7 +27,7 @@ describe('mimicry', () => {
     expect(sim.monster.state).toBe('mimic');
     expect(sim.monster.lit).toBe(true);
     const events = run(sim, 1.2, { aim: HEADING_SOUTH });
-    expect(kinds(events)).toContain('scream');
+    expect(kinds(events)).toContain('roar');
     expect(sim.monster.state).toBe('chase');
   });
 

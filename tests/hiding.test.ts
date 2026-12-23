@@ -37,7 +37,7 @@ describe('hiding', () => {
 
   it('fails when the monster touches the player', () => {
     const sim = stare(CONFIG.monster.touchRadius - 0.1);
-    expect(kinds(run(sim, 0.3, { crouch: true }))).toContain('scream');
+    expect(kinds(run(sim, 0.3, { crouch: true }))).toContain('roar');
   });
 
   it('fails slowly when the monster lingers beside the player, and faster when they move', () => {
@@ -59,7 +59,7 @@ describe('hiding', () => {
   it('gives a found player a last moment to run', () => {
     const sim = stare(CONFIG.monster.touchRadius - 0.1);
     run(sim, 0.3, { crouch: true });
-    expect(sim.monster.scream).toBeGreaterThan(0.8);
+    expect(sim.monster.roar).toBeGreaterThan(0.8);
     expect(sim.status).toBe('playing');
   });
 });

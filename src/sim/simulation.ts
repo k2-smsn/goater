@@ -64,7 +64,7 @@ export class Simulation {
   private checkEnd(): void {
     const { player, monster } = this;
     const away = distance(player.x, player.z, monster.x, monster.z);
-    const caught = monster.state === 'chase' && monster.scream <= 0 && away < CONFIG.monster.catchRadius;
+    const caught = monster.state === 'chase' && monster.roar <= 0 && away < CONFIG.monster.catchRadius;
     if (caught && !this.isPlayerSafe()) {
       this.status = 'caught';
       this.emit('caught', player.x, player.z, 1);

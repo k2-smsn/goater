@@ -15,8 +15,8 @@ const CAPTION_SECONDS = 1.6;
 const CAPTIONS: Partial<Record<EventKind, { text: string; reach: number; threat?: boolean }>> = {
   bleat: { text: 'bleat', reach: CONFIG.goat.earshot },
   bolt: { text: 'frightened bleat', reach: CONFIG.goat.earshot },
-  notice: { text: 'clicking', reach: 50, threat: true },
-  scream: { text: 'scream', reach: 60, threat: true },
+  notice: { text: 'growl', reach: 55, threat: true },
+  roar: { text: 'roar', reach: 250, threat: true },
   monsterStep: { text: 'rustling', reach: 18, threat: true },
 };
 
@@ -83,7 +83,7 @@ export class Hud {
     this.updateCaptions(dt);
     this.hintLeft -= dt;
     this.quiet -= dt;
-    const danger = sim.monster.state === 'chase' || sim.monster.state === 'investigate';
+    const danger = sim.monster.state === 'chase' || sim.monster.state === 'investigate' || sim.monster.warns;
     const busy = this.hintLeft > 0;
     if (busy && (this.urgent || !danger)) return null;
     this.hint.classList.remove('on');

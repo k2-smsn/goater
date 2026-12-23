@@ -10,7 +10,6 @@ const ONE_SHOTS: Record<string, () => Float32Array> = {
   clickOn: () => synth.click(false),
   clickOff: () => synth.click(true),
   heartbeat: synth.heartbeat,
-  scream: synth.scream,
   throatClicks: synth.throatClicks,
   caught: synth.caught,
   homeChime: synth.homeChime,

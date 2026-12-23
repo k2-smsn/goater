@@ -1,6 +1,6 @@
 // RECORDED SOUNDS
-// The goat, the steps in mud and on wood, the wind, the crickets and the gecko are real recordings. Where each one comes from and
-// its licence are listed in `CREDITS.md`. Every address is written out in full, because the build only finds files
+// The goat, the voice of the monster, the steps in mud and on wood, the wind, the crickets and the gecko are real
+// recordings. Where each one comes from and its licence are listed in `CREDITS.md`. Every address is written out in full, because the build only finds files
 // that way.
 
 export const RECORDINGS: Record<string, string[]> = {
@@ -12,6 +12,20 @@ export const RECORDINGS: Record<string, string[]> = {
   fright: [
     new URL('./recordings/goat-fright-1.mp3', import.meta.url).href,
     new URL('./recordings/goat-fright-2.mp3', import.meta.url).href,
+  ],
+  // The voice of the monster, put together from a bull, a lion and two tigers, all played much lower. The roar means that
+  // it is after the shepherd, the short one that it is after them again, and the growl that it comes to look.
+  roar: [
+    new URL('./recordings/monster-roar-1.mp3', import.meta.url).href,
+    new URL('./recordings/monster-roar-2.mp3', import.meta.url).href,
+  ],
+  roarShort: [
+    new URL('./recordings/monster-roar-short-1.mp3', import.meta.url).href,
+    new URL('./recordings/monster-roar-short-2.mp3', import.meta.url).href,
+  ],
+  growl: [
+    new URL('./recordings/monster-growl-1.mp3', import.meta.url).href,
+    new URL('./recordings/monster-growl-2.mp3', import.meta.url).href,
   ],
   // Steps on moist ground with air inside, one in each file. They are put together from an air mattress and a wet
   // sponge, not recorded in mud.

@@ -32,7 +32,7 @@ export type EventKind =
   | 'goatHome'
   | 'monsterStep'
   | 'notice'
-  | 'scream'
+  | 'roar'
   | 'giveUp'
   | 'caught'
   | 'won';

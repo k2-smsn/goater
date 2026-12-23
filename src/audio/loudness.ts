@@ -39,6 +39,9 @@ interface Call {
 export const CALLS = {
   bleat: { level: 2, near: 14, reach: CONFIG.goat.earshot },
   fright: { level: 2.2, near: 14, reach: CONFIG.goat.earshot },
+  // The roar is heard from anywhere on the largest field.
+  roar: { level: 6, near: 22, reach: 260 },
+  growl: { level: 2, near: 12, reach: 60 },
 } satisfies Record<string, Call>;
 
 export type CallName = keyof typeof CALLS;
@@ -61,7 +64,7 @@ export function callTone(name: CallName, away: number, turn: number): number {
 }
 
 // SURROUNDINGS
-// The wind is almost silent between gusts. Wind and insects both dip for a moment when a goat calls.
+// The wind is almost silent between gusts. Wind and insects both dip for a moment when a goat calls or the monster roars.
 
 const DIP = 0.5;
 

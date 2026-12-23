@@ -27,6 +27,12 @@ export const HINTS: readonly Hint[] = [
     when: (sim) => sim.monster.state === 'investigate' || sim.monster.state === 'chase',
   },
   {
+    id: 'warned',
+    text: 'That is not a goat. It has not seen you yet. Keep your light off and stay away from it.',
+    urgent: true,
+    when: (sim) => sim.monster.warns,
+  },
+  {
     id: 'still',
     text: 'It cannot see you here. Stay still until it leaves.',
     urgent: true,

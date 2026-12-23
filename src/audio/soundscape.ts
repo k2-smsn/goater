@@ -31,7 +31,6 @@ const RECIPES: Record<string, Recipe[]> = {
   click: [() => synth.click(false)],
   clack: [() => synth.click(true)],
   heart: [synth.heartbeat],
-  scream: [synth.scream],
   throat: [synth.throatClicks],
   caught: [synth.caught],
   chime: [synth.homeChime],
@@ -43,7 +42,7 @@ const RECIPES: Record<string, Recipe[]> = {
 
 // The wind recording is this much longer than its loop. The rest is blended into the start, so no seam is heard.
 const WIND_OVERLAP = 2.5;
-// How long the wind and the insects stay quieter after a goat calls, in seconds.
+// How long the wind and the insects stay quieter after a call, in seconds.
 const DIP_SECONDS = 1.6;
 // The steps in mud are those of a person. Goats are lighter and the monster is heavier, so they sound higher and lower.
 const GOAT_STEP_RATE = 1.25;
@@ -204,13 +203,14 @@ export class Soundscape {
     this.play(name, level * fade, clamp((x - this.earX) / 13, -0.92, 0.92), dull, rate, echo * (0.4 + away / reach));
   }
 
-  // Plays the call of a goat, which stays clear over a longer way than other sounds and gives a direction.
-  private call(name: CallName, x: number, z: number, amount: number, echo: number, rate = 1): void {
+  // Plays the call of an animal, which stays clear over a longer way than other sounds and gives a direction. The sound can
+  // be another version of the same call.
+  private call(name: CallName, x: number, z: number, amount: number, echo: number, sound: string = name): void {
     const away = distance(x, z, this.earX, this.earZ);
     const turn = angleDelta(this.earHeading, headingOf(x - this.earX, z - this.earZ));
     const pan = clamp((x - this.earX) / 13, -0.92, 0.92);
     if (away < CALLS[name].reach) this.sinceCall = 0;
-    this.play(name, callLevel(name, amount, away, turn), pan, callTone(name, away, turn), rate, echo);
+    this.play(sound, callLevel(name, amount, away, turn), pan, callTone(name, away, turn), 1, echo);
   }
 
   private play(name: string, level: number, pan: number, dull: number, rate: number, echo: number): void {
@@ -268,9 +268,9 @@ export class Soundscape {
       case 'monsterStep':
         return this.playAt(groundName(event), x, z, (0.25 + amount * 0.85) * (event.terrain === MUD ? MUD_LEVEL : 1), event.terrain === TALL ? 26 : 17, MONSTER_STEP_RATE);
       case 'notice':
-        return this.playAt('throat', x, z, 0.75, 55, 0.9, 0.9);
-      case 'scream':
-        return this.playAt('scream', x, z, 0.75 + amount * 0.25, 70, 1, 0.7);
+        return this.call('growl', x, z, amount, 0.6);
+      case 'roar':
+        return this.call('roar', x, z, 0.4 + amount * 0.6, 0.5, amount < 1 ? 'roarShort' : 'roar');
       case 'giveUp':
         return this.playAt('throat', x, z, 0.35, 30, 0.7, 0.4);
       case 'caught':
@@ -381,8 +381,8 @@ function groundName(event: GameEvent): string {
 // How frightening the moment is, from 0 to 1.
 export function monsterDread(sim: Simulation, away: number): number {
   const near = 1 - smoothstep(4, 24, away);
-  const { state } = sim.monster;
-  if (state === 'chase') return Math.max(0.6, near);
+  const { state, warns } = sim.monster;
+  if (state === 'chase' || warns) return Math.max(0.6, near);
   if (state === 'search') return near * 0.85;
   return state === 'investigate' ? near * 0.7 : near * 0.45;
 }
