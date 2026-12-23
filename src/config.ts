@@ -37,7 +37,7 @@ export const CONFIG = {
 
   // The flashlight beam, and what the player can see with it on and off.
   light: {
-    range: 17,
+    range: 12,
     halfAngle: 19,
     // The share of the light that is lost in every metre of tall grass.
     grassLoss: 0.15,
@@ -53,7 +53,7 @@ export const CONFIG = {
     switchTime: 0.18,
   },
   vision: {
-    lightRange: 18.5,
+    lightRange: 13.5,
     lightHalfAngle: 25,
     darkRange: 9.5,
     darkHalfAngle: 42,

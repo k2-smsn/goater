@@ -73,9 +73,13 @@ describe('the light bar', () => {
   });
 
   it('does not fill when hardly any light is left', () => {
-    const sim = goatAhead({ goats: [{ x: 50, z: 66 }], patches: [{ x: 50, z: 58, radius: 7, terrain: TALL }] });
-    run(sim, 2, lit);
-    expect(sim.herds[0]!.bar).toBe(0);
+    const goats = [{ x: 50, z: 50 + CONFIG.light.range }];
+    const open = goatAhead({ goats });
+    const deep = goatAhead({ goats, patches: [{ x: 50, z: 56, radius: 7, terrain: TALL }] });
+    run(open, 2, lit);
+    run(deep, 2, lit);
+    expect(open.herds[0]!.bar).toBeGreaterThan(0.5);
+    expect(deep.herds[0]!.bar).toBe(0);
   });
 
   it('wakes a goat in weak light', () => {

@@ -35,7 +35,7 @@ export function createNightUniforms(): NightUniforms {
     // Cosine of the inner angle, cosine of the outer angle, range, and radius of the circle that is always seen.
     uCone: { value: new THREE.Vector4(0.9, 0.8, 9, 3) },
     // Cosine of the inner angle, cosine of the outer angle, range, and brightness.
-    uBeam: { value: new THREE.Vector4(0.97, 0.94, 17, 0) },
+    uBeam: { value: new THREE.Vector4(0.97, 0.94, CONFIG.light.range, 0) },
     uSight: { value: null },
     uNoise: { value: null },
     // Position of the lantern, and its brightness.

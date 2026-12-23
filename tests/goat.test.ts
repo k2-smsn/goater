@@ -33,7 +33,7 @@ describe('a goat', () => {
   });
 
   it('heads home while lit', () => {
-    const sim = scene({ player: { x: 50, z: 68 }, goats: [{ x: 50, z: 60 }] });
+    const sim = scene({ player: { x: 50, z: 63 }, goats: [{ x: 50, z: 60 }] });
     parkMonster(sim);
     wake(sim);
     const before = homeDistance(sim);
