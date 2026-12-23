@@ -1,0 +1,289 @@
+// THE SOUNDSCAPE
+// Plays the synthesised sounds and places them around the shepherd. Left and right follow the screen, distance
+// makes a sound quieter and duller, and anything behind the shepherd is a little muffled.
+
+import { CONFIG } from '../config.ts';
+import { MUD, TALL } from '../sim/field.ts';
+import { angleDelta, approach, clamp, distance, headingOf, lerp, smoothstep } from '../sim/maths.ts';
+import { Rng } from '../sim/rng.ts';
+import type { Simulation } from '../sim/simulation.ts';
+import type { GameEvent } from '../sim/types.ts';
+import * as synth from './synth.ts';
+
+interface Bed {
+  gain: GainNode;
+  pan: StereoPannerNode;
+  tone: BiquadFilterNode;
+}
+
+type Recipe = () => Float32Array<ArrayBuffer>;
+
+// Several versions of common sounds keep them from getting repetitive.
+const RECIPES: Record<string, Recipe[]> = {
+  bleat: [() => synth.bleat(1, 262, 0.85), () => synth.bleat(2, 236, 1.05), () => synth.bleat(3, 285, 0.7)],
+  fright: [() => synth.bleat(4, 372, 0.6, 1), () => synth.bleat(5, 344, 0.75, 1)],
+  bell: [() => synth.bell(1), () => synth.bell(2), () => synth.bell(3)],
+  short: [1, 2, 3, 4].map((seed) => () => synth.stepShort(seed)),
+  tall: [5, 6, 7, 8].map((seed) => () => synth.stepTall(seed)),
+  mud: [9, 10, 11].map((seed) => () => synth.stepMud(seed)),
+  hoof: [1, 2, 3].map((seed) => () => synth.hoof(seed)),
+  whistle: [synth.whistle],
+  click: [() => synth.click(false)],
+  clack: [() => synth.click(true)],
+  heart: [synth.heartbeat],
+  scream: [synth.scream],
+  throat: [synth.throatClicks],
+  caught: [synth.caught],
+  chime: [synth.homeChime],
+  wind: [synth.windLoop],
+  cricketsA: [() => synth.cricketLoop(51, 7)],
+  cricketsB: [() => synth.cricketLoop(52, 8.7)],
+  fire: [synth.fireLoop],
+  chase: [synth.chaseLoop],
+  monsterBreath: [() => synth.breathLoop(61, 420, 900, 2.4, 0.75)],
+  ownBreath: [() => synth.breathLoop(62, 1300, 2100, 3.1, 0.12)],
+  echo: [synth.echoTail],
+};
+
+export class Soundscape {
+  private context: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private echo: ConvolverNode | null = null;
+  private readonly buffers = new Map<string, AudioBuffer[]>();
+  private readonly beds = new Map<string, Bed>();
+  private readonly rng = new Rng(99);
+  private volume = 0.8;
+  private hush = 0;
+  private dread = 0;
+  private untilHeartbeat = 0;
+  private earX = 0;
+  private earZ = 0;
+  private earHeading = 0;
+  // For checks: how often each sound was played.
+  readonly played: Record<string, number> = {};
+  analyser: AnalyserNode | null = null;
+
+  // Browsers only allow sound after a click or a key press, so this is called from one.
+  async start(): Promise<void> {
+    if (this.context !== null) return;
+    // The echo needs its samples at the rate of the context, so the context takes the rate of the sounds.
+    const context = new AudioContext({ sampleRate: synth.RATE });
+    this.context = context;
+    this.master = context.createGain();
+    this.master.gain.value = this.volume;
+    const limiter = context.createDynamicsCompressor();
+    limiter.threshold.value = -9;
+    limiter.ratio.value = 8;
+    this.analyser = context.createAnalyser();
+    this.master.connect(limiter).connect(this.analyser).connect(context.destination);
+    this.echo = context.createConvolver();
+    this.echo.connect(this.master);
+    await this.makeBuffers(context);
+    this.echo.buffer = this.buffers.get('echo')![0]!;
+    for (const name of ['wind', 'cricketsA', 'cricketsB', 'fire', 'chase', 'monsterBreath', 'ownBreath']) this.addBed(name);
+  }
+
+  // Working out all sounds at once would freeze the page for a moment, so there is a pause after each kind.
+  private async makeBuffers(context: AudioContext): Promise<void> {
+    for (const [name, recipes] of Object.entries(RECIPES)) {
+      const made = recipes.map((recipe) => {
+        const data = recipe();
+        const buffer = context.createBuffer(1, data.length, synth.RATE);
+        buffer.copyToChannel(data, 0);
+        return buffer;
+      });
+      this.buffers.set(name, made);
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+  }
+
+  private addBed(name: string): void {
+    const context = this.context!;
+    const source = context.createBufferSource();
+    source.buffer = this.buffers.get(name)![0]!;
+    source.loop = true;
+    const tone = context.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.value = 16000;
+    const gain = context.createGain();
+    gain.gain.value = 0;
+    const pan = context.createStereoPanner();
+    source.connect(tone).connect(gain).connect(pan).connect(this.master!);
+    source.start(0, this.rng.next() * source.buffer.duration);
+    this.beds.set(name, { gain, pan, tone });
+  }
+
+  get ready(): boolean {
+    return this.beds.size === 7;
+  }
+
+  setVolume(volume: number): void {
+    this.volume = volume;
+    if (this.master !== null) this.master.gain.setTargetAtTime(volume, this.context!.currentTime, 0.05);
+  }
+
+  async pause(): Promise<void> {
+    await this.context?.suspend();
+  }
+
+  async resume(): Promise<void> {
+    await this.context?.resume();
+  }
+
+  // ONE SHOT SOUNDS
+
+  // Plays a sound at a place in the field. Reach is the distance at which it can no longer be heard.
+  private playAt(name: string, x: number, z: number, level: number, reach: number, rate = 1, echo = 0): void {
+    const away = distance(x, z, this.earX, this.earZ);
+    if (away >= reach) return;
+    const fade = (1 - away / reach) ** 1.7;
+    const behind = Math.abs(angleDelta(this.earHeading, headingOf(x - this.earX, z - this.earZ))) > 1.9 && away > 2;
+    const dull = lerp(14000, 1500, clamp(away / reach, 0, 1)) * (behind ? 0.6 : 1);
+    this.play(name, level * fade, clamp((x - this.earX) / 13, -0.92, 0.92), dull, rate, echo * (0.4 + away / reach));
+  }
+
+  private play(name: string, level: number, pan: number, dull: number, rate: number, echo: number): void {
+    const { context, master } = this;
+    const choices = this.buffers.get(name);
+    if (context === null || master === null || choices === undefined || level < 0.002) return;
+    this.played[name] = (this.played[name] ?? 0) + 1;
+    const source = context.createBufferSource();
+    source.buffer = choices[this.rng.int(choices.length)]!;
+    source.playbackRate.value = rate * this.rng.range(0.95, 1.05);
+    const tone = context.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.value = dull;
+    const gain = context.createGain();
+    gain.gain.value = level;
+    const panner = context.createStereoPanner();
+    panner.pan.value = pan;
+    source.connect(tone).connect(gain).connect(panner).connect(master);
+    if (echo > 0 && this.echo !== null) {
+      const send = context.createGain();
+      send.gain.value = echo;
+      gain.connect(send).connect(this.echo);
+      source.onended = () => send.disconnect();
+    }
+    source.start();
+  }
+
+  private playHere(name: string, level: number, rate = 1): void {
+    this.play(name, level, 0, 16000, rate, 0);
+  }
+
+  react(event: GameEvent): void {
+    const { x, z, amount } = event;
+    const earshot = CONFIG.goat.earshot;
+    switch (event.kind) {
+      case 'step':
+        return this.playHere(groundName(event), 0.12 + amount * 0.5);
+      case 'whistle':
+        return this.play('whistle', 0.5, 0, 16000, 1, 0.5);
+      case 'lightOn':
+        return this.playHere('click', 0.6);
+      case 'lightOff':
+        return this.playHere('clack', 0.6);
+      case 'batteryEmpty':
+        return this.playHere('clack', 0.7, 0.6);
+      case 'bleat':
+        return this.playAt('bleat', x, z, amount, earshot, 1, 0.5);
+      case 'bell':
+        return this.playAt('bell', x, z, amount * 0.55, earshot * 0.8);
+      case 'goatStep':
+        return this.playAt(event.terrain === MUD ? 'mud' : 'hoof', x, z, 0.15 + amount * 0.55, 20);
+      case 'wake':
+        return this.playAt('bleat', x, z, 0.9, earshot, 1.12, 0.3);
+      case 'join':
+        return this.playAt('bleat', x, z, 0.8, earshot, 0.9, 0.3);
+      case 'bolt':
+        return this.playAt('fright', x, z, 1, earshot * 1.4, 1, 0.6);
+      case 'goatHome':
+        return this.playAt('bell', x, z, 1, 60, 1, 0.3);
+      case 'monsterStep':
+        return this.playAt(groundName(event), x, z, 0.25 + amount * 0.85, event.terrain === TALL ? 26 : 17, 0.78);
+      case 'notice':
+        return this.playAt('throat', x, z, 0.75, 55, 0.9, 0.9);
+      case 'scream':
+        return this.playAt('scream', x, z, 0.75 + amount * 0.25, 70, 1, 0.7);
+      case 'giveUp':
+        return this.playAt('throat', x, z, 0.35, 30, 0.7, 0.4);
+      case 'caught':
+        return this.playHere('caught', 1);
+      case 'won':
+        return this.playHere('chime', 0.8);
+      case 'freeze':
+        return;
+    }
+  }
+
+  // CONTINUOUS SOUNDS
+
+  // The field goes quiet when the monster is near. That silence is the earliest warning the player gets.
+  update(sim: Simulation, dt: number): void {
+    const { player, monster } = sim;
+    this.earX = player.x;
+    this.earZ = player.z;
+    this.earHeading = player.facing;
+    if (!this.ready) return;
+    const away = distance(player.x, player.z, monster.x, monster.z);
+    const playing = sim.status === 'playing';
+    const hunting = playing && monster.state === 'chase';
+    this.hush = approach(this.hush, playing ? 1 - smoothstep(13, 30, away) : 0, dt * 0.55);
+    this.dread = approach(this.dread, playing ? monsterDread(sim, away) : 0, dt * 0.8);
+    const insects = (1 - this.hush) ** 2;
+    this.setBed('wind', 0.3 + this.hush * 0.1, 0, 16000);
+    this.setBed('cricketsA', 0.13 * insects, -0.45, 9000);
+    this.setBed('cricketsB', 0.11 * insects, 0.5, 9000);
+    const { lantern } = sim.layout.base;
+    this.setPlaced('fire', lantern.x, lantern.z, 0.4, 26);
+    // A mimic holds its breath, but the insects still know.
+    this.setPlaced('monsterBreath', monster.x, monster.z, playing && monster.state !== 'mimic' ? 0.75 : 0, 13);
+    this.setBed('chase', hunting ? 0.5 * (1 - smoothstep(8, 40, away)) + 0.12 : 0, 0, 9000);
+    this.setBed('ownBreath', playing && player.hidden ? 0.1 + this.dread * 0.35 : 0, 0, 6000);
+    this.beatHeart(dt, playing);
+  }
+
+  private beatHeart(dt: number, playing: boolean): void {
+    this.untilHeartbeat -= dt;
+    if (!playing || this.dread < 0.12 || this.untilHeartbeat > 0) return;
+    this.untilHeartbeat = lerp(1.15, 0.46, this.dread);
+    this.playHere('heart', 0.15 + this.dread * 0.6);
+  }
+
+  private setPlaced(name: string, x: number, z: number, level: number, reach: number): void {
+    const away = distance(x, z, this.earX, this.earZ);
+    const fade = Math.max(0, 1 - away / reach) ** 1.7;
+    this.setBed(name, level * fade, clamp((x - this.earX) / 13, -0.9, 0.9), lerp(9000, 1200, clamp(away / reach, 0, 1)));
+  }
+
+  private setBed(name: string, level: number, pan: number, dull: number): void {
+    const bed = this.beds.get(name)!;
+    const now = this.context!.currentTime;
+    bed.gain.gain.setTargetAtTime(level, now, 0.18);
+    bed.pan.pan.setTargetAtTime(pan, now, 0.1);
+    bed.tone.frequency.setTargetAtTime(dull, now, 0.1);
+  }
+
+  // For checks: how loud the mix is right now, and how loud the insects are.
+  measure(): { level: number; insects: number; chase: number } {
+    const data = new Float32Array(2048);
+    this.analyser?.getFloatTimeDomainData(data);
+    const level = Math.sqrt(data.reduce((sum, value) => sum + value * value, 0) / data.length);
+    const gainOf = (name: string) => this.beds.get(name)?.gain.gain.value ?? 0;
+    return { level, insects: gainOf('cricketsA'), chase: gainOf('chase') };
+  }
+}
+
+function groundName(event: GameEvent): string {
+  if (event.terrain === TALL) return 'tall';
+  return event.terrain === MUD ? 'mud' : 'short';
+}
+
+// How frightening the moment is, from 0 to 1.
+export function monsterDread(sim: Simulation, away: number): number {
+  const near = 1 - smoothstep(4, 24, away);
+  const { state } = sim.monster;
+  if (state === 'chase') return Math.max(0.6, near);
+  if (state === 'search') return near * 0.85;
+  return state === 'investigate' ? near * 0.7 : near * 0.45;
+}

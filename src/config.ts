@@ -1,0 +1,214 @@
+// TUNING
+// Every number that shapes how the game plays lives in this file. Distances are in metres, times in seconds,
+// speeds in metres per second and angles in degrees, unless a name says otherwise.
+
+export const CONFIG = {
+  // TIMING
+  // Game logic runs at a fixed rate. The monster thinks and lines of sight are checked less often than that.
+  time: {
+    step: 1 / 60,
+    thinkEvery: 6,
+    maxStepsPerFrame: 5,
+  },
+
+  player: {
+    radius: 0.35,
+    walkSpeed: 3.0,
+    runSpeed: 5.4,
+    crouchSpeed: 1.6,
+    acceleration: 14,
+    turnSpeed: 540,
+    // How much of the normal speed is left on each terrain.
+    tallGrassFactor: 0.82,
+    mudFactor: 0.58,
+  },
+
+  // How far each footstep can be heard by the monster.
+  noise: {
+    strideWalk: 0.8,
+    strideRun: 1.25,
+    strideCrouch: 0.7,
+    shortGrass: { crouch: 0, walk: 4, run: 15 },
+    tallGrass: { crouch: 2.2, walk: 8, run: 17 },
+    mud: { crouch: 7, walk: 14, run: 21 },
+    whistle: 24,
+    whistleEvery: 1.6,
+  },
+
+  // The flashlight beam, and what the player can see with it on and off.
+  light: {
+    range: 17,
+    halfAngle: 19,
+    // The beam and the eyes are blocked after passing through this much tall grass.
+    grassDepth: 3.2,
+    switchTime: 0.18,
+  },
+  vision: {
+    lightRange: 18.5,
+    lightHalfAngle: 25,
+    darkRange: 9.5,
+    darkHalfAngle: 42,
+    // A small circle around the player is always visible.
+    nearRadius: 2.8,
+    crouchFactor: 0.8,
+    // Animals stand taller than the ground, so they are seen through a little more grass than the ground is.
+    animalGrassDepth: 5,
+  },
+
+  battery: {
+    seconds: 75,
+    rechargeSeconds: 8,
+    dimBelow: 0.4,
+    flickerBelow: 0.18,
+  },
+
+  goat: {
+    radius: 0.4,
+    // Seconds for the light bar to go from empty to full, and from full to empty.
+    fillSeconds: 3,
+    drainSeconds: 6,
+    // The goat counts as lit for this long after the beam leaves it, so a shaky hand does not confuse it.
+    litGrace: 0.35,
+    slowSpeed: 0.6,
+    fullSpeed: 1.6,
+    turnSpeed: 200,
+    // How far off its route an unlit goat wanders, at an empty bar.
+    strayAngle: 115,
+    strayPeriod: 3.2,
+    mudFactor: 0.7,
+    boltSpeed: 5.6,
+    boltSecondsMin: 2,
+    boltSecondsMax: 2.8,
+    boltRadius: 7.5,
+    boltCooldown: 7,
+    // The bar can hold no more than this after a scare.
+    boltBarLeft: 0.45,
+    joinRadius: 4,
+    // An awake goat waits this long beside a frozen one, then ignores it for a while.
+    waitSeconds: 9,
+    ignoreSeconds: 20,
+    whistleRadius: 14,
+    followGap: 2.2,
+    bleatEveryMin: 6,
+    bleatEveryMax: 12,
+    bellEveryMin: 3.5,
+    bellEveryMax: 8,
+    // How far a bleat carries to the player.
+    earshot: 34,
+  },
+
+  monster: {
+    radius: 0.45,
+    wanderSpeed: 1.9,
+    investigateSpeed: 3.6,
+    searchSpeed: 2.3,
+    chaseSpeed: 5.8,
+    grassFactor: 0.88,
+    mudFactor: 0.75,
+    turnSpeed: 420,
+    // The flashlight is noticed within this range. Closer light is noticed sooner.
+    lightRange: 42,
+    lightNoticeNear: 0.8,
+    lightNoticeFar: 7,
+    // How far off its first guess about a light or a sound can be, as a share of the distance.
+    guessError: 0.12,
+    sightWalk: 9,
+    sightRun: 13,
+    sightCrouch: 5,
+    sightLit: 20,
+    sightBehind: 3.5,
+    sightHalfAngle: 100,
+    sightGrassDepth: 2,
+    // A hidden player is found at once when touched. Inside the wider radius the monster slowly notices them,
+    // much sooner when they move. The seconds are for a monster standing right beside them.
+    touchRadius: 0.6,
+    noticeHiddenRadius: 1.8,
+    noticeStillSeconds: 1.5,
+    noticeMovingSeconds: 0.45,
+    catchRadius: 0.9,
+    // The scream before a chase gives the player a moment to react.
+    screamSeconds: 0.75,
+    // It rears up for longer over a hidden player it has just found, which is the last chance to run.
+    foundSeconds: 1.2,
+    loseSightSeconds: 2.6,
+    lookSeconds: 1.4,
+    searchSeconds: 8,
+    searchRadius: 9,
+    searchPointSeconds: 0.9,
+    calmSeconds: 12,
+    calmSenses: 0.35,
+    roamNear: 20,
+    roamFar: 44,
+    // One full rise and drop while chasing.
+    bobSeconds: 1.15,
+    // The monster keeps out of the warm light of the base.
+    baseRadius: 11,
+  },
+
+  // Extra behaviour for the smarter monster of the later nights.
+  smart: {
+    mimicChance: 0.55,
+    mimicSecondsMin: 14,
+    mimicSecondsMax: 26,
+    mimicNear: 13,
+    mimicFar: 24,
+    mimicBreakRadius: 4.5,
+    mimicLitSeconds: 1.7,
+    // It rears up for this long when the disguise breaks, before it runs.
+    mimicBreakSeconds: 1.1,
+    searchSeconds: 14,
+    searchRadius: 9,
+    // How strongly tall grass is preferred when it picks a place to check. The basic monster has no preference.
+    grassPreference: 1,
+    // Chance that it checks tall grass within a few metres of where the player really is, instead of a random place.
+    searchHunch: 0.4,
+    trackRadius: 6,
+    trackMaxAge: 40,
+  },
+
+  base: {
+    radius: 6.5,
+    // An awake goat this close to the lantern stays awake without the flashlight.
+    goatLight: 11,
+    lightRadius: 17,
+  },
+
+  layout: {
+    tallGrassShare: 0.33,
+    mudShare: 0.06,
+    grassPatchScale: 13,
+    mudPatchScale: 10,
+    // Tall grass is never further than this from any open spot, except this close to the base.
+    maxGrassGap: 11,
+    openAroundBase: 20,
+    // The closest a goat may start to the base, as a share of the field size.
+    goatMinHome: 0.46,
+    goatMinApart: 20,
+    monsterMinPlayer: 0.5,
+    monsterMinGoat: 18,
+    rocksPer1000: 4.2,
+    treesPer1000: 5.2,
+    maxAttempts: 60,
+  },
+
+  // How the field grows across the nights.
+  nights: {
+    firstSize: 100,
+    secondSize: 120,
+    growth: 5,
+    maxSize: 135,
+    maxGoats: 3,
+    // On the first night the monster takes this much longer to notice light, and hears this much less.
+    firstNightCalm: 1.5,
+    // For these many seconds at the start of a night, the monster does not wander closer than the gap. Light and
+    // noise still draw it.
+    firstQuietStart: 45,
+    quietStart: 20,
+    quietGap: 27,
+    // The monster gets this much faster each night after the sixth, up to a limit.
+    speedGrowth: 0.02,
+    maxSpeedUp: 0.08,
+  },
+};
+
+export type Config = typeof CONFIG;

@@ -1,0 +1,331 @@
+// THE VIEW
+// Draws one night. It only reads the simulation and never changes it. Positions are blended between the last two
+// steps, so motion stays smooth at any frame rate.
+
+import * as THREE from 'three';
+import { CONFIG } from '../config.ts';
+import { angleDelta, approach, clamp, DEG, lerp, smoothstep } from '../sim/maths.ts';
+import type { Simulation } from '../sim/simulation.ts';
+import { monsterDread } from '../audio/soundscape.ts';
+import { createBeam } from './beam.ts';
+import { CameraRig } from './cameraRig.ts';
+import { Glows } from './glows.ts';
+import { GOAT_HEAD, GoatModel } from './goatModel.ts';
+import { Grass } from './grass.ts';
+import { createGround } from './ground.ts';
+import { Lens } from './lens.ts';
+import { LightBars } from './lightBars.ts';
+import type { SharedUniforms } from './materials.ts';
+import { MonsterModel } from './monsterModel.ts';
+import { createNightUniforms } from './nightShader.ts';
+import { Scenery } from './scenery.ts';
+import { Prints } from './prints.ts';
+import type { Quality } from './quality.ts';
+import { ShepherdModel } from './shepherdModel.ts';
+import { SightMap } from './sightMap.ts';
+import { createTerrainMap, NoiseTiles } from './terrainMap.ts';
+import { TrailMap } from './trailMap.ts';
+
+export class View {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly cameraRig = new CameraRig();
+  readonly shared: SharedUniforms = { night: createNightUniforms(), uFrameSeed: { value: 0 } };
+  reveal = false;
+  // 1 moves the base to the side of the picture, to leave room for the title.
+  framing = 0;
+  private readonly noise = new NoiseTiles();
+  private readonly sight = new SightMap();
+  private readonly shepherd: ShepherdModel;
+  private readonly monster: MonsterModel;
+  private readonly bars = new LightBars();
+  private readonly glows = new Glows();
+  private readonly lens = new Lens();
+  private readonly beam: THREE.Mesh;
+  private prints: Prints | undefined;
+  private readonly spot = new THREE.Vector3();
+  private readonly facing = new THREE.Vector3();
+  private readonly trail = new TrailMap();
+  private readonly grass: Grass;
+  private readonly terrain: THREE.IUniform<THREE.Texture | null> = { value: null };
+  private readonly fieldSize: THREE.IUniform<number> = { value: 1 };
+  private scene = new THREE.Scene();
+  private ground: THREE.Object3D | undefined;
+  private scenery: Scenery | undefined;
+  private goats: GoatModel[] = [];
+  private goatFade: number[] = [];
+  private monsterFade = 0;
+  private mimicBar = 0;
+  private sim: Simulation | null = null;
+  private time = 0;
+  private lightMix = 0;
+  private crouchMix = 0;
+
+  constructor(canvas: HTMLCanvasElement, quality: Quality) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias, powerPreference: 'high-performance', stencil: false });
+    this.renderer.setClearColor(0x020304);
+    // Shaders write finished screen colours themselves.
+    this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+    this.renderer.info.autoReset = false;
+    this.shared.night.uSight.value = this.sight.texture;
+    this.shared.night.uNoise.value = this.noise.texture;
+    this.shepherd = new ShepherdModel(this.shared);
+    this.monster = new MonsterModel(this.shared);
+    this.beam = createBeam(this.shared);
+    const trail = { value: this.trail.texture };
+    this.grass = new Grass(this.terrain, this.fieldSize, trail, this.shared, quality);
+    this.shared.night.uMist.value = quality.mist;
+  }
+
+  // Builds everything for a new night and lets go of the old one.
+  load(sim: Simulation): void {
+    this.disposeScene();
+    this.sim = sim;
+    this.scene = new THREE.Scene();
+    this.terrain.value = createTerrainMap(sim.field, this.noise);
+    this.fieldSize.value = sim.field.size;
+    this.grass.load(sim.field);
+    this.trail.clear(sim.player.x, sim.player.z);
+    this.ground = createGround(sim.field.size, this.terrain.value, this.shared);
+    this.scenery = new Scenery(sim.field, sim.layout.base, this.shared);
+    this.scene.add(this.ground, this.scenery.group, this.grass.group);
+    this.goats = sim.goats.map((goat) => new GoatModel(goat.id, this.shared));
+    this.goatFade = sim.goats.map(() => 0);
+    this.monsterFade = 0;
+    this.prints = new Prints(sim.layout, sim.tracks, this.terrain, this.shared);
+    this.scene.add(...this.lasting(), this.prints.group);
+    this.lens.uniforms.uCaught.value = 0;
+    for (const goat of this.goats) this.scene.add(goat.rig.mesh);
+    const { lantern } = sim.layout.base;
+    this.shared.night.uLamp.value.set(lantern.x + 0.46, 2.2, lantern.z + 0.4, 1);
+    this.cameraRig.jumpTo(sim.player.x, sim.player.z);
+    this.lightMix = 0;
+  }
+
+  // Parts that are used again every night.
+  private lasting(): THREE.Object3D[] {
+    return [this.shepherd.rig.mesh, this.monster.rig.mesh, this.bars.mesh, this.glows.points, this.beam, this.lens.mesh];
+  }
+
+  // Frees everything, including the connection to the graphics card.
+  dispose(): void {
+    this.disposeScene();
+    this.grass.dispose();
+    for (const object of this.lasting()) {
+      if (!(object instanceof THREE.Mesh || object instanceof THREE.Points)) continue;
+      object.geometry.dispose();
+      (object.material as THREE.Material).dispose();
+    }
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
+
+  private disposeScene(): void {
+    const kept = new Set<THREE.Object3D>(this.lasting());
+    this.scene.remove(this.grass.group);
+    this.scene.traverse((object) => {
+      if (!(object instanceof THREE.Mesh) || kept.has(object)) return;
+      object.geometry.dispose();
+      const material = object.material as THREE.ShaderMaterial;
+      (material.uniforms.uTerrain?.value as THREE.Texture | undefined)?.dispose();
+      material.dispose();
+    });
+  }
+
+  resize(width: number, height: number, ratio: number): void {
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(width, height, false);
+    this.cameraRig.resize(width, height);
+    this.glows.resize(height * ratio, this.cameraRig.camera.fov);
+    this.lens.uniforms.uAspect.value = width / height;
+  }
+
+  // Alpha says how far time has moved from the previous step to the current one, from 0 to 1.
+  draw(alpha: number, dt: number): void {
+    const { sim } = this;
+    if (sim === null) return;
+    this.time += dt;
+    const { player } = sim;
+    const x = lerp(player.prevX, player.x, alpha);
+    const z = lerp(player.prevZ, player.z, alpha);
+    const facing = player.prevFacing + angleDelta(player.prevFacing, player.facing) * alpha;
+    this.updateSight(sim, x, z, facing, dt);
+    this.shepherd.pose(player, x, z, facing, this.time, dt);
+    this.glows.begin();
+    this.trail.follow(x, z);
+    if (player.speed > 0.2 || player.crouching) this.trail.push(x, z, player.crouching ? 0.75 : 0.62, 1);
+    this.drawMonster(sim, alpha, dt);
+    this.drawGoats(sim, x, z, alpha, dt);
+    this.trail.settle(dt);
+    this.prints?.update(sim.tracks);
+    this.addLampGlows(sim, x, z, facing);
+    this.glows.end();
+    this.beam.visible = this.lightMix > 0.01;
+    this.cameraRig.update(x, z, facing, lerp(2.2, 4.6, this.lightMix), this.framing * -7, this.time, dt);
+    this.updateLens(sim, x, z, dt);
+    this.scenery?.update(this.cameraRig.focus.x, this.cameraRig.focus.z);
+    this.grass.update(this.cameraRig.camera, this.cameraRig.focus.x, this.cameraRig.focus.z);
+    this.renderer.info.reset();
+    this.renderer.render(this.scene, this.cameraRig.camera);
+  }
+
+  // Leaves one part of the scene out until the returned function is called, to find out what that part costs.
+  hideForMeasuring(part: string): () => void {
+    const [tall, short] = this.grass.group.children;
+    const targets: Record<string, THREE.Object3D | undefined> = {
+      tall,
+      short,
+      ground: this.ground,
+      scenery: this.scenery?.group,
+      beam: this.beam,
+      lens: this.lens.mesh,
+      everything: this.scene,
+    };
+    const target = targets[part];
+    if (target === undefined) return () => {};
+    target.traverse((object) => object.layers.set(5));
+    return () => target.traverse((object) => object.layers.set(0));
+  }
+
+  // WHAT CAN BE SEEN
+
+  private updateSight(sim: Simulation, x: number, z: number, facing: number, dt: number): void {
+    const { player } = sim;
+    const v = CONFIG.vision;
+    const night = this.shared.night;
+    this.lightMix = approach(this.lightMix, player.lightOn ? 1 : 0, dt / CONFIG.light.switchTime);
+    this.crouchMix = approach(this.crouchMix, player.crouching ? 1 : 0, dt * 4);
+    const range = lerp(v.darkRange, v.lightRange, this.lightMix) * lerp(1, v.crouchFactor, this.crouchMix * (1 - this.lightMix));
+    const half = lerp(v.darkHalfAngle, v.lightHalfAngle, this.lightMix) * DEG;
+    night.uTime.value = this.time;
+    night.uEye.value.set(x, z);
+    night.uAim.value.set(Math.sin(facing), Math.cos(facing));
+    night.uCone.value.set(Math.cos(half * 0.72), Math.cos(half), range, v.nearRadius);
+    const beamHalf = CONFIG.light.halfAngle * DEG;
+    night.uBeam.value.set(Math.cos(beamHalf * 0.8), Math.cos(beamHalf * 1.12), CONFIG.light.range, this.beamPower(sim));
+    night.uReveal.value = this.reveal ? 1 : 0;
+    night.uLamp.value.w = 1 + Math.sin(this.time * 9.1) * 0.03 + Math.sin(this.time * 23.7) * 0.025;
+    this.shared.uFrameSeed.value = (this.time * 13.7) % 1;
+    this.sight.update(sim.field, x, z, facing, Math.min(Math.PI, half * 1.25), Math.max(range, CONFIG.light.range));
+  }
+
+  // A tired battery dims the beam first and makes it flicker near the end.
+  private beamPower(sim: Simulation): number {
+    const { battery } = sim.player;
+    if (!sim.rules.battery) return this.lightMix;
+    const b = CONFIG.battery;
+    const dim = lerp(0.42, 1, smoothstep(0, b.dimBelow, battery));
+    const weak = 1 - smoothstep(0, b.flickerBelow, battery);
+    const flicker = Math.sin(this.time * 31) * Math.sin(this.time * 17.3) * Math.sin(this.time * 7.1);
+    return this.lightMix * dim * (1 - weak * smoothstep(0.1, 0.5, flicker) * 0.8);
+  }
+
+  // How well an animal can be seen, from 0 to 1. Something that rises above the grass is not hidden by it.
+  private visibility(sim: Simulation, x: number, z: number, grassDepth: number): number {
+    if (this.reveal) return 1;
+    const eye = this.shared.night.uEye.value;
+    const aim = this.shared.night.uAim.value;
+    const cone = this.shared.night.uCone.value;
+    const dx = x - eye.x;
+    const dz = z - eye.y;
+    const away = Math.hypot(dx, dz);
+    const near = 1 - smoothstep(cone.w * 0.7, cone.w * 1.1, away);
+    const turn = (dx * aim.x + dz * aim.y) / Math.max(away, 0.01);
+    const inCone = smoothstep(cone.y - 0.03, cone.y + 0.03, turn) * (1 - smoothstep(cone.z * 0.92, cone.z * 1.05, away));
+    const seen = Math.max(near, inCone);
+    if (seen <= 0) return 0;
+    return sim.field.clearLine(eye.x, eye.y, x, z, grassDepth) ? seen : 0;
+  }
+
+  // GLOWS AND EDGES
+
+  private addLampGlows(sim: Simulation, x: number, z: number, facing: number): void {
+    const power = this.shared.night.uBeam.value.w;
+    const hand = sim.player.crouching ? 0.75 : 1.2;
+    this.glows.add(x + Math.sin(facing) * 0.62 - Math.cos(facing) * 0.2, hand, z + Math.cos(facing) * 0.62 + Math.sin(facing) * 0.2, 0.75, 1, 0.86, 0.6, power * 0.9);
+    const lamp = this.shared.night.uLamp.value;
+    this.glows.add(lamp.x, lamp.y, lamp.z - 0.3, 3.4, 1, 0.55, 0.2, lamp.w * 0.5);
+  }
+
+  // Eyes shine back at the flashlight, a little further than the beam can wake a goat.
+  private addEyeShine(sim: Simulation, model: GoatModel, fade: number): void {
+    const { player } = sim;
+    if (this.lightMix < 0.5 || fade < 0.1) return;
+    const head = model.rig.bone(GOAT_HEAD).matrixWorld;
+    this.facing.set(0, 0, 1).transformDirection(head);
+    this.spot.setFromMatrixPosition(head);
+    const dx = player.x - this.spot.x;
+    const dz = player.z - this.spot.z;
+    const away = Math.hypot(dx, dz);
+    const inBeam = smoothstep(0.92, 0.97, -(dx * Math.sin(player.facing) + dz * Math.cos(player.facing)) / Math.max(away, 0.01));
+    const towards = smoothstep(-0.1, 0.45, (this.facing.x * dx + this.facing.z * dz) / Math.max(away, 0.01));
+    const power = inBeam * towards * fade * smoothstep(1.5, 4, away) * this.shared.night.uBeam.value.w;
+    for (const side of [-0.085, 0.085]) {
+      this.spot.set(side, 0.05, 0.1).applyMatrix4(head);
+      this.glows.add(this.spot.x, this.spot.y, this.spot.z, 0.42, 0.75, 1, 0.55, power);
+    }
+  }
+
+  private updateLens(sim: Simulation, x: number, z: number, dt: number): void {
+    const { uDread, uHidden, uHome, uCaught, uPulse } = this.lens.uniforms;
+    const away = Math.hypot(sim.monster.x - x, sim.monster.z - z);
+    uDread.value = approach(uDread.value, sim.status === 'playing' ? monsterDread(sim, away) : 0, dt * 0.9);
+    uHidden.value = approach(uHidden.value, sim.player.hidden ? 1 : 0, dt * 2.5);
+    uCaught.value = approach(uCaught.value, sim.status === 'caught' ? 0.93 : 0, dt * (sim.status === 'caught' ? 1.6 : 9));
+    uPulse.value = Math.sin(this.time * 6.5) ** 2;
+    this.shared.night.uDread.value = uDread.value;
+    if (uDread.value > 0.55 && sim.monster.state === 'chase') this.cameraRig.bump(uDread.value * 0.35);
+    // The base is far away on most of the field, so its light is hinted at from the edge of the screen.
+    const { base } = sim.layout;
+    const dx = base.x - this.cameraRig.focus.x;
+    const dz = base.z - this.cameraRig.focus.z;
+    const gap = Math.hypot(dx, dz);
+    uHome.value.set(dx / gap, -dz / gap, smoothstep(13, 22, gap) * lerp(0.3, 0.13, smoothstep(30, 110, gap)));
+  }
+
+  // ANIMALS
+
+  private drawMonster(sim: Simulation, alpha: number, dt: number): void {
+    const { monster } = sim;
+    const x = lerp(monster.prevX, monster.x, alpha);
+    const z = lerp(monster.prevZ, monster.z, alpha);
+    const heading = monster.prevHeading + angleDelta(monster.prevHeading, monster.heading) * alpha;
+    const risen = this.monster.rise > 0.55;
+    const seen = this.visibility(sim, x, z, risen ? 99 : CONFIG.vision.animalGrassDepth * 0.5);
+    this.monsterFade = approach(this.monsterFade, seen, dt * 7);
+    if (monster.state === 'mimic' && monster.lit) this.mimicBar = approach(this.mimicBar, 1, dt * 5);
+    else this.mimicBar = approach(this.mimicBar, 0, dt * 3);
+    this.monster.rig.mesh.visible = this.monsterFade > 0.02;
+    this.monster.rig.uniforms.uFade.value = this.monsterFade;
+    this.monster.pose(monster, x, z, heading, alpha, this.time, dt);
+    this.trail.push(x, z, 0.75, 0.95);
+    if (this.monsterFade > 0.4) this.sight.addShadow(x, z, sim.player.x, sim.player.z, 0.4);
+  }
+
+  private drawGoats(sim: Simulation, eyeX: number, eyeZ: number, alpha: number, dt: number): void {
+    this.bars.begin();
+    for (const herd of sim.herds) {
+      for (const goat of herd.goats) {
+        const model = this.goats[goat.id]!;
+        const x = lerp(goat.prevX, goat.x, alpha);
+        const z = lerp(goat.prevZ, goat.z, alpha);
+        const heading = goat.prevHeading + angleDelta(goat.prevHeading, goat.heading) * alpha;
+        const seen = goat.home ? 1 : this.visibility(sim, x, z, CONFIG.vision.animalGrassDepth);
+        const fade = approach(this.goatFade[goat.id]!, seen, dt * 7);
+        this.goatFade[goat.id] = fade;
+        model.rig.mesh.visible = fade > 0.02;
+        model.rig.uniforms.uFade.value = fade;
+        model.pose(goat, herd, x, z, heading, eyeX, eyeZ, this.time, dt);
+        this.addEyeShine(sim, model, fade);
+        if (goat.speed > 0.2) this.trail.push(x, z, 0.55, 0.8);
+        if (goat.home) continue;
+        if (fade > 0.4) this.sight.addShadow(x, z, eyeX, eyeZ, 0.3);
+        const wanted = herd.awake || goat.lit || herd.bar > 0.02 ? 1 : 0;
+        this.bars.add(x, 1.72, z, herd.bar, clamp(fade * wanted, 0, 1));
+      }
+    }
+    // A mimic shows a bar like any goat would, but the bar stays empty.
+    const { monster } = sim;
+    this.bars.add(lerp(monster.prevX, monster.x, alpha), 1.72, lerp(monster.prevZ, monster.z, alpha), 0, this.mimicBar * this.monsterFade);
+    this.bars.end();
+  }
+}

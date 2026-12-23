@@ -1,0 +1,181 @@
+// THE TERRAIN MAP
+// One texture for the whole field. Red is how tall the grass is, green is mud, blue is moonlight that reaches the
+// ground past trees and rocks, and alpha is a slow variation in colour. The ground and the grass both read it.
+
+import * as THREE from 'three';
+import { MUD, TALL, type Field, type Obstacle } from '../sim/field.ts';
+import { clamp, smoothstep } from '../sim/maths.ts';
+import { Rng } from '../sim/rng.ts';
+
+const DETAIL = 3;
+// Shadows fall away from the moon, in the direction the shader has it.
+const SHADOW_X = 0.75;
+const SHADOW_Z = 0.66;
+
+export function createTerrainMap(field: Field, noise: NoiseTiles): THREE.DataTexture {
+  const side = field.size * DETAIL;
+  const data = new Uint8Array(side * side * 4);
+  const tall = blurredCells(field, TALL);
+  const mud = blurredCells(field, MUD);
+  for (let pz = 0; pz < side; pz++) {
+    for (let px = 0; px < side; px++) {
+      const x = (px + 0.5) / DETAIL;
+      const z = (pz + 0.5) / DETAIL;
+      // A little wobble hides the square cells behind the patches.
+      const wx = x + (noise.at(x * 0.31, z * 0.31, 0) - 0.5) * 1.1;
+      const wz = z + (noise.at(x * 0.31, z * 0.31, 1) - 0.5) * 1.1;
+      const i = (pz * side + px) * 4;
+      data[i] = 255 * smoothstep(0.28, 0.62, sampleCells(tall, field.size, wx, wz));
+      data[i + 1] = 255 * smoothstep(0.25, 0.7, sampleCells(mud, field.size, wx, wz));
+      data[i + 2] = 255;
+      data[i + 3] = 255 * noise.at(x * 0.045, z * 0.045, 2);
+    }
+  }
+  for (const obstacle of field.obstacles) {
+    castMoonShadow(data, side, obstacle);
+    if (obstacle.kind !== 'post') clearGrass(data, side, obstacle);
+  }
+  const texture = new THREE.DataTexture(data, side, side, THREE.RGBAFormat, THREE.UnsignedByteType);
+  texture.minFilter = texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function blurredCells(field: Field, terrain: number): Float32Array {
+  const { size } = field;
+  const out = new Float32Array(size * size);
+  for (let z = 0; z < size; z++) {
+    for (let x = 0; x < size; x++) out[z * size + x] = field.terrain[z * size + x] === terrain ? 1 : 0;
+  }
+  return out;
+}
+
+function sampleCells(cells: Float32Array, size: number, x: number, z: number): number {
+  const cx = clamp(x - 0.5, 0, size - 1.001);
+  const cz = clamp(z - 0.5, 0, size - 1.001);
+  const ix = Math.floor(cx);
+  const iz = Math.floor(cz);
+  const fx = cx - ix;
+  const fz = cz - iz;
+  const i = iz * size + ix;
+  const top = cells[i]! * (1 - fx) + cells[i + 1]! * fx;
+  const bottom = cells[i + size]! * (1 - fx) + cells[i + size + 1]! * fx;
+  return top * (1 - fz) + bottom * fz;
+}
+
+function castMoonShadow(data: Uint8Array, side: number, o: Obstacle): void {
+  const length = shadowLength(o);
+  const width = o.kind === 'tree' ? o.r * 0.9 : o.r;
+  const steps = Math.max(1, Math.ceil(length * 1.5));
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const x = o.x + SHADOW_X * length * t;
+    const z = o.z + SHADOW_Z * length * t;
+    darken(data, side, x, z, width * (1 - t * 0.35) + 0.25, 0.62 * (1 - t * 0.45));
+  }
+  if (o.kind === 'tree') darken(data, side, o.x + SHADOW_X * length, o.z + SHADOW_Z * length, 1.7 * o.scale, 0.3);
+}
+
+// No grass grows through rocks and tree trunks.
+function clearGrass(data: Uint8Array, side: number, o: Obstacle): void {
+  const reach = o.r * 0.95;
+  for (let pz = Math.floor((o.z - reach) * DETAIL); pz <= (o.z + reach) * DETAIL; pz++) {
+    for (let px = Math.floor((o.x - reach) * DETAIL); px <= (o.x + reach) * DETAIL; px++) {
+      if (px < 0 || pz < 0 || px >= side || pz >= side) continue;
+      if (Math.hypot((px + 0.5) / DETAIL - o.x, (pz + 0.5) / DETAIL - o.z) < reach) data[(pz * side + px) * 4] = 0;
+    }
+  }
+}
+
+function shadowLength(o: Obstacle): number {
+  if (o.kind === 'tree') return 4.2 * o.scale;
+  if (o.kind === 'hut') return 2.6;
+  return o.kind === 'rock' ? o.r * 0.9 : 0.8;
+}
+
+function darken(data: Uint8Array, side: number, x: number, z: number, radius: number, amount: number): void {
+  const reach = radius + 0.4;
+  const x0 = Math.max(0, Math.floor((x - reach) * DETAIL));
+  const x1 = Math.min(side - 1, Math.ceil((x + reach) * DETAIL));
+  const z0 = Math.max(0, Math.floor((z - reach) * DETAIL));
+  const z1 = Math.min(side - 1, Math.ceil((z + reach) * DETAIL));
+  for (let pz = z0; pz <= z1; pz++) {
+    for (let px = x0; px <= x1; px++) {
+      const away = Math.hypot((px + 0.5) / DETAIL - x, (pz + 0.5) / DETAIL - z);
+      const light = 255 * (1 - amount * (1 - smoothstep(radius * 0.5, reach, away)));
+      const i = (pz * side + px) * 4 + 2;
+      if (light < data[i]!) data[i] = light;
+    }
+  }
+}
+
+// TILING NOISE
+// Soft random values that repeat without a seam. The same tiles are used on the processor and in shaders.
+export class NoiseTiles {
+  readonly size = 128;
+  readonly values: Uint8Array<ArrayBuffer>;
+  readonly texture: THREE.DataTexture;
+
+  constructor(seed = 7) {
+    const rng = new Rng(seed);
+    const { size } = this;
+    this.values = new Uint8Array(size * size * 4);
+    for (let channel = 0; channel < 4; channel++) this.fillChannel(channel, rng);
+    this.texture = new THREE.DataTexture(this.values, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+    this.texture.wrapS = this.texture.wrapT = THREE.RepeatWrapping;
+    this.texture.magFilter = THREE.LinearFilter;
+    // Smaller copies of the texture keep fine noise from shimmering, and are much faster to read.
+    this.texture.minFilter = THREE.LinearMipmapLinearFilter;
+    this.texture.generateMipmaps = true;
+    this.texture.needsUpdate = true;
+  }
+
+  private fillChannel(channel: number, rng: Rng): void {
+    const { size } = this;
+    const sum = new Float32Array(size * size);
+    const octaves = channel === 3 ? [32, 64] : [6, 12, 24, 48];
+    let weight = 1;
+    for (const cells of octaves) {
+      const grid = Float32Array.from({ length: cells * cells }, () => rng.next());
+      for (let z = 0; z < size; z++) {
+        for (let x = 0; x < size; x++) {
+          sum[z * size + x]! += weight * gridValue(grid, cells, (x / size) * cells, (z / size) * cells);
+        }
+      }
+      weight *= 0.5;
+    }
+    let min = Infinity;
+    let max = -Infinity;
+    for (const value of sum) {
+      min = Math.min(min, value);
+      max = Math.max(max, value);
+    }
+    for (let i = 0; i < sum.length; i++) this.values[i * 4 + channel] = ((sum[i]! - min) / (max - min)) * 255;
+  }
+
+  // Takes a place in tiles, so 1 is one full repeat.
+  at(u: number, v: number, channel: number): number {
+    const mask = this.size - 1;
+    const x = u * this.size;
+    const z = v * this.size;
+    const ix = Math.floor(x);
+    const iz = Math.floor(z);
+    const value = (cx: number, cz: number) => this.values[((cz & mask) * this.size + (cx & mask)) * 4 + channel]! / 255;
+    const top = value(ix, iz) * (1 - (x - ix)) + value(ix + 1, iz) * (x - ix);
+    const bottom = value(ix, iz + 1) * (1 - (x - ix)) + value(ix + 1, iz + 1) * (x - ix);
+    return top * (1 - (z - iz)) + bottom * (z - iz);
+  }
+}
+
+function gridValue(grid: Float32Array, cells: number, x: number, z: number): number {
+  const ix = Math.floor(x);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fz = z - iz;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sz = fz * fz * (3 - 2 * fz);
+  const value = (cx: number, cz: number) => grid[(cz % cells) * cells + (cx % cells)]!;
+  const top = value(ix, iz) * (1 - sx) + value(ix + 1, iz) * sx;
+  const bottom = value(ix, iz + 1) * (1 - sx) + value(ix + 1, iz + 1) * sx;
+  return top * (1 - sz) + bottom * sz;
+}

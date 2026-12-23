@@ -1,0 +1,168 @@
+// NIGHT LIGHTING
+// Every surface in the game is lit by the same short piece of shader code: moonlight, the lantern at the base, and
+// the flashlight. It also darkens whatever the shepherd cannot see. No real lights or shadow maps are used. What
+// blocks the beam comes from the sight map, which stores how far can be seen in each direction.
+
+import * as THREE from 'three';
+import { SIGHT_RAYS } from './sightMap.ts';
+
+export interface NightUniforms {
+  [name: string]: THREE.IUniform;
+  uTime: THREE.IUniform<number>;
+  uEye: THREE.IUniform<THREE.Vector2>;
+  uAim: THREE.IUniform<THREE.Vector2>;
+  uCone: THREE.IUniform<THREE.Vector4>;
+  uBeam: THREE.IUniform<THREE.Vector4>;
+  uSight: THREE.IUniform<THREE.Texture | null>;
+  uNoise: THREE.IUniform<THREE.Texture | null>;
+  uLamp: THREE.IUniform<THREE.Vector4>;
+  uReveal: THREE.IUniform<number>;
+  uMist: THREE.IUniform<number>;
+  uGrain: THREE.IUniform<number>;
+  uDread: THREE.IUniform<number>;
+}
+
+export function createNightUniforms(): NightUniforms {
+  return {
+    uTime: { value: 0 },
+    // Where the shepherd stands and looks, on the ground plane.
+    uEye: { value: new THREE.Vector2() },
+    uAim: { value: new THREE.Vector2(0, 1) },
+    // Cosine of the inner angle, cosine of the outer angle, range, and radius of the circle that is always seen.
+    uCone: { value: new THREE.Vector4(0.9, 0.8, 9, 3) },
+    // Cosine of the inner angle, cosine of the outer angle, range, and brightness.
+    uBeam: { value: new THREE.Vector4(0.97, 0.94, 17, 0) },
+    uSight: { value: null },
+    uNoise: { value: null },
+    // Position of the lantern, and its brightness.
+    uLamp: { value: new THREE.Vector4(0, 2.4, 0, 1) },
+    uReveal: { value: 0 },
+    uMist: { value: 1 },
+    uGrain: { value: 1 },
+    // Rises while the monster hunts, and drains the colour out of the moonlight.
+    uDread: { value: 0 },
+  };
+}
+
+export const NIGHT_GLSL = `
+uniform float uTime;
+uniform vec2 uEye;
+uniform vec2 uAim;
+uniform vec4 uCone;
+uniform vec4 uBeam;
+uniform sampler2D uSight;
+uniform sampler2D uNoise;
+uniform vec4 uLamp;
+uniform float uReveal;
+uniform float uMist;
+uniform float uDread;
+
+const float TURN = 6.2831853;
+const int RAYS = ${SIGHT_RAYS};
+const vec3 MOON_DIR = normalize(vec3(-0.45, 0.8, -0.4));
+const vec3 MOON_COLOR = vec3(0.30, 0.40, 0.58);
+const vec3 SKY_COLOR = vec3(0.10, 0.145, 0.23);
+const vec3 LAMP_COLOR = vec3(1.0, 0.52, 0.2);
+const vec3 BEAM_COLOR = vec3(1.0, 0.83, 0.56);
+
+float luma(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
+
+float reachOf(int ray) {
+  return texelFetch(uSight, ivec2((ray + RAYS * 2) % RAYS, 0), 0).r;
+}
+
+// How open the way is from the shepherd to a point, from 0 to 1, with a soft edge.
+float openTo(vec2 away, float gap) {
+  float at = atan(away.x, away.y) / TURN * float(RAYS);
+  float base = floor(at);
+  float part = at - base;
+  int ray = int(base);
+  float sum = (1.0 - smoothstep(0.0, 0.9, gap - reachOf(ray - 1))) * (1.0 - part);
+  sum += 1.0 - smoothstep(0.0, 0.9, gap - reachOf(ray));
+  sum += 1.0 - smoothstep(0.0, 0.9, gap - reachOf(ray + 1));
+  sum += (1.0 - smoothstep(0.0, 0.9, gap - reachOf(ray + 2))) * part;
+  return sum / 3.0;
+}
+
+struct Sight {
+  float vision;
+  float beam;
+  float gap;
+};
+
+// The bias lets the front of a solid thing be seen although it is what blocks the view.
+Sight sightAt(vec2 place, float bias) {
+  Sight s;
+  s.vision = uReveal;
+  s.beam = 0.0;
+  vec2 away = place - uEye;
+  s.gap = length(away);
+  vec2 way = away / max(s.gap, 0.001);
+  float turn = dot(way, uAim);
+  // Most of the screen is out of sight, and leaving early there saves most of the work.
+  bool inReach = s.gap < max(uCone.z, uBeam.z) && turn > min(uCone.y, uBeam.y);
+  if (!inReach && s.gap > uCone.w) return s;
+  float open = openTo(away, s.gap - bias);
+  float cone = smoothstep(uCone.y, uCone.x, turn) * (1.0 - smoothstep(uCone.z * 0.7, uCone.z, s.gap));
+  float near = 1.0 - smoothstep(uCone.w * 0.55, uCone.w, s.gap);
+  s.vision = max(max(cone, near) * open, uReveal);
+  float spot = smoothstep(uBeam.y, uBeam.x, turn);
+  float core = smoothstep(uBeam.x, 1.0, turn);
+  float fall = (1.0 - smoothstep(uBeam.z * 0.62, uBeam.z, s.gap)) / (1.0 + s.gap * s.gap * 0.012);
+  s.beam = spot * (0.72 + 0.6 * core) * fall * open * smoothstep(0.2, 1.4, s.gap) * uBeam.w;
+  return s;
+}
+
+// Thin mist that drifts over the ground and glows where light passes through it.
+float mistAt(vec3 place) {
+  vec2 drift = vec2(uTime * 0.011, uTime * 0.006);
+  float thick = textureLod(uNoise, place.xz * 0.021 + drift, 0.0).r;
+  thick *= 0.4 + textureLod(uNoise, place.xz * 0.055 - drift * 1.7, 0.0).g;
+  return uMist * smoothstep(0.12, 0.75, thick) * exp(-max(place.y, 0.0) * 1.1);
+}
+
+// Slow cloud shadows that pass over the field.
+float cloudAt(vec2 place) {
+  return 0.62 + 0.55 * textureLod(uNoise, place * 0.008 + uTime * 0.0035, 0.0).g;
+}
+
+// The air holds the cloud shadow and the mist, which change so slowly that corners are enough to work them out.
+vec3 nightShade(vec3 albedo, vec3 normal, vec3 place, float shade, Sight s, vec2 air) {
+  float moon = max(dot(normal, MOON_DIR), 0.0) * shade * air.x;
+  vec3 dark = albedo * (MOON_COLOR * moon + SKY_COLOR * (0.55 + 0.45 * normal.y) * (0.45 + 0.55 * shade));
+  float grey = luma(dark);
+  float unseen = 1.0 - s.vision;
+  dark = mix(dark, vec3(grey) * vec3(0.78, 0.92, 1.25), max(unseen * 0.85, uDread * 0.55));
+  dark *= mix(1.12, 0.2, unseen);
+
+  vec3 toLamp = uLamp.xyz - place;
+  float lampGap = length(toLamp);
+  float lampFall = 0.0;
+  if (lampGap < 19.0) {
+    lampFall = pow(1.0 - lampGap / 19.0, 2.2) * (0.35 + 0.65 * max(dot(normal, toLamp / lampGap), 0.0));
+  }
+  vec3 lamp = LAMP_COLOR * lampFall * uLamp.w * mix(1.0, 0.62, unseen);
+
+  vec3 beam = vec3(0.0);
+  if (s.beam > 0.0) {
+    vec3 toHand = normalize(vec3(uEye.x, 1.25, uEye.y) - place);
+    beam = BEAM_COLOR * s.beam * (0.42 + 0.58 * max(dot(normal, toHand), 0.0));
+  }
+
+  vec3 color = dark + albedo * (lamp * 1.9 + beam * 2.6);
+  vec3 glow = SKY_COLOR * mix(0.4, 0.075, unseen) + LAMP_COLOR * lampFall * 0.16 + BEAM_COLOR * s.beam * 0.32;
+  return mix(color, glow, air.y * 0.4);
+}
+`;
+
+// Turns light into screen colour. The faint grain also hides the banding that dark gradients would show.
+export const FINISH_GLSL = `
+uniform float uFrameSeed;
+uniform float uGrain;
+vec4 finish(vec3 color) {
+  vec3 toned = 1.0 - exp(-color * 1.45);
+  toned = pow(toned, vec3(1.0 / 2.2));
+  float grain = fract(sin(dot(gl_FragCoord.xy + uFrameSeed * 61.7, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  return vec4(toned + grain * (0.01 + 0.018 * uGrain), 1.0);
+}
+`;

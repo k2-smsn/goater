@@ -1,0 +1,95 @@
+// HINTS
+// Short lines that teach the game while it is played. Each one appears once, when it first becomes useful.
+
+import { distance } from '../sim/maths.ts';
+import type { Simulation } from '../sim/simulation.ts';
+
+export interface Hint {
+  id: string;
+  text: string;
+  touchText?: string;
+  // Urgent hints replace a calm one that is still on the screen.
+  urgent?: boolean;
+  when: (sim: Simulation) => boolean;
+}
+
+const nearestGoat = (sim: Simulation) =>
+  Math.min(...sim.goats.filter((goat) => !goat.home).map((goat) => distance(goat.x, goat.z, sim.player.x, sim.player.z)));
+
+// The order matters. When several hints are useful at once, the first one is shown.
+export const HINTS: readonly Hint[] = [
+  {
+    id: 'hide',
+    text: 'It is coming. Go dark and crouch in the tall grass with Space or C.',
+    touchText: 'It is coming. Go dark and crouch in the tall grass.',
+    urgent: true,
+    when: (sim) => sim.monster.state === 'investigate' || sim.monster.state === 'chase',
+  },
+  {
+    id: 'still',
+    text: 'It cannot see you here. Stay still until it leaves.',
+    urgent: true,
+    when: (sim) => sim.player.hidden && sim.monster.state !== 'wander',
+  },
+  {
+    id: 'move',
+    text: 'Walk with W A S D and look with the mouse. A goat is standing still somewhere out there. Listen for it.',
+    touchText: 'Walk with your left thumb and look with your right. A goat is standing still out there. Listen for it.',
+    when: (sim) => sim.time > 1.5,
+  },
+  {
+    id: 'light',
+    text: 'Click or press F for the flashlight.',
+    touchText: 'Tap the lamp for the flashlight.',
+    when: (sim) => sim.time > 12 && !sim.player.lightOn && sim.monster.state === 'wander',
+  },
+  {
+    id: 'wake',
+    text: 'Keep the light on the goat until its bar is full.',
+    when: (sim) => sim.herds.some((herd) => herd.state === 'waking') || nearestGoat(sim) < 9,
+  },
+  {
+    id: 'guide',
+    text: 'It knows the way home. Keep it lit, and stay close.',
+    when: (sim) => sim.herds.some((herd) => herd.state === 'walking'),
+  },
+  {
+    id: 'again',
+    text: 'Without light it loses its way and freezes. Find it and light it again.',
+    when: (sim) => sim.monster.state === 'wander' && sim.herds.some((herd) => herd.state === 'lost' && herd.bar < 0.4),
+  },
+  {
+    id: 'run',
+    text: 'Hold Shift to run. Running is loud, and so is mud.',
+    touchText: 'Push the left stick further to run. Running is loud, and so is mud.',
+    when: (sim) => sim.time > 32 && sim.monster.state === 'wander',
+  },
+  {
+    id: 'whistle',
+    text: 'Hold E to whistle. A lit goat then follows you, so you can lead it to the other one.',
+    touchText: 'Hold the whistle. A lit goat then follows you, so you can lead it to the other one.',
+    when: (sim) => sim.rules.goats > 1 && sim.herds.some((herd) => herd.state === 'walking') && sim.herds.length > 1,
+  },
+  {
+    id: 'battery',
+    text: 'The flashlight is running low. It charges in the light of the hut.',
+    when: (sim) => sim.rules.battery && sim.player.battery < 0.35,
+  },
+];
+
+export function nextHint(sim: Simulation, shown: readonly string[]): Hint | null {
+  if (sim.status !== 'playing') return null;
+  return HINTS.find((hint) => !shown.includes(hint.id) && hint.when(sim)) ?? null;
+}
+
+// One line at the start of each night says what is new.
+export function nightIntro(night: number, goats: number): string {
+  const lines = [
+    'One goat did not come home.',
+    'The field is bigger tonight.',
+    'Two goats are out. Once they meet, they stay together.',
+    'Not everything with horns is a goat.',
+    'The flashlight will not last. It charges at the hut.',
+  ];
+  return lines[night - 1] ?? `${goats} goats are out, and it knows this field by now.`;
+}
