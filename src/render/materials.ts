@@ -23,8 +23,11 @@ export interface SharedUniforms {
 
 // Plants bend in the wind, and their leaves can be seen from both sides. A crown stands between the camera and the field,
 // so it also opens up wherever it would hide something the shepherd can see. A roof is made of rusty sheets with waves in
-// them, and opens up as a whole.
-export type SceneryKind = 'solid' | 'plant' | 'crown' | 'roof';
+// them, and opens up as a whole. A room stands under such a roof, so its inside is darker.
+export type SceneryKind = 'solid' | 'plant' | 'crown' | 'roof' | 'room';
+
+// The share of the moonlight that is left in the middle of a room.
+const IN_ROOM = '0.25';
 
 // Scenery drawn many times: rocks, trees, fence posts, walls and plants.
 export function createSceneryMaterial(shared: SharedUniforms, bias: number, kind: SceneryKind = 'solid'): THREE.ShaderMaterial {
@@ -33,10 +36,11 @@ export function createSceneryMaterial(shared: SharedUniforms, bias: number, kind
   if (plant) defines.PLANT = 1;
   if (kind === 'crown') defines.CROWN = 1;
   if (kind === 'roof') defines.ROOF = 1;
+  if (kind === 'room') defines.ROOM = 1;
   return new THREE.ShaderMaterial({
     side: plant ? THREE.DoubleSide : THREE.FrontSide,
     defines,
-    uniforms: { ...shared.night, uFrameSeed: shared.uFrameSeed, uBias: { value: bias }, uOpen: { value: 0 } },
+    uniforms: { ...shared.night, uFrameSeed: shared.uFrameSeed, uBias: { value: bias }, uOpen: { value: 0 }, uRoom: { value: new THREE.Vector4() } },
     vertexShader: `
       ${NIGHT_GLSL}
       attribute vec3 color;
@@ -71,6 +75,8 @@ export function createSceneryMaterial(shared: SharedUniforms, bias: number, kind
       ${DOTS_GLSL}
       uniform float uBias;
       uniform float uOpen;
+      // The middle of the room, and half its width and depth.
+      uniform vec4 uRoom;
       varying vec3 vColor;
       varying vec3 vPlace;
       varying vec3 vNormal;
@@ -111,7 +117,13 @@ export function createSceneryMaterial(shared: SharedUniforms, bias: number, kind
         #ifdef PLANT
           if (!gl_FrontFacing) normal = -normal;
         #endif
-        gl_FragColor = finish(nightShade(color, normal, place, 1.0, seen, vAir));
+        float open = 1.0;
+        #ifdef ROOM
+          // The low walls let some light in, so it gets darker towards the middle.
+          vec2 fromWall = uRoom.zw - abs(vPlace.xz - uRoom.xy);
+          open = mix(1.0, ${IN_ROOM}, smoothstep(-0.05, 1.3, min(fromWall.x, fromWall.y)));
+        #endif
+        gl_FragColor = finish(nightShade(color, normal, place, open, seen, vAir));
       }`,
   });
 }

@@ -11,7 +11,7 @@ const MAX_SHADOWS = 12;
 // High enough above the ground to lie on top of prints and boards.
 const ABOVE = 0.03;
 // How much of the light is taken right under a body, and in the shadow of the moon.
-const UNDER = 0.75;
+const UNDER = 0.62;
 const MOON = 0.4;
 // The moon stands so high that a shadow is this much shorter than the body.
 const MOON_LENGTH = 0.75;

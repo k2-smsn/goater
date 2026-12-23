@@ -41,7 +41,10 @@ export class Scenery {
     this.roofFade = sheets.uniforms.uOpen as THREE.IUniform<number>;
     // The barn covers a large part of the picture. When it is drawn first, nothing behind it has to be worked out.
     this.roof = new THREE.Mesh(barnRoof(base), sheets);
-    const frame = new THREE.Mesh(barnFrame(base), material);
+    const inside = createSceneryMaterial(shared, 1.1, 'room');
+    const { pen } = base;
+    (inside.uniforms.uRoom!.value as THREE.Vector4).set(pen.x, pen.z, pen.halfWidth, pen.halfDepth);
+    const frame = new THREE.Mesh(barnFrame(base), inside);
     this.roof.renderOrder = -2;
     frame.renderOrder = -1;
     this.group.add(this.roof, frame, ...this.scatters.map((scatter) => scatter.mesh));
