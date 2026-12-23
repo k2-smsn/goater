@@ -10,8 +10,8 @@ import { Rng } from '../sim/rng.ts';
 
 const DETAIL = 3;
 // Shadows fall away from the moon, in the direction the shader has it.
-const SHADOW_X = 0.75;
-const SHADOW_Z = 0.66;
+export const SHADOW_X = 0.75;
+export const SHADOW_Z = 0.66;
 
 // SHADE THAT NEVER MOVES
 // How much of the light each kind of shade takes, from 0 to 1. Shade from different things adds up.

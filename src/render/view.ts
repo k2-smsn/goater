@@ -12,6 +12,7 @@ import { monsterDread } from '../audio/soundscape.ts';
 import { gustAt } from '../wind.ts';
 import { gapToBarn, isUnderRoof, lampPlace } from './barn.ts';
 import { Beam } from './beam.ts';
+import { BodyShadows } from './bodyShadows.ts';
 import { CameraRig } from './cameraRig.ts';
 import { Glows } from './glows.ts';
 import { GOAT_HEAD, GoatModel } from './goatModel.ts';
@@ -35,6 +36,10 @@ import { TrailMap } from './trailMap.ts';
 const LAMP_AHEAD = 0.3;
 // Goats that are home can be seen from this close, in metres to the middle of the barn.
 const ROOF_OPENS_WITHIN = 10;
+// How large the dark ground under each body is, and how tall the body is, in metres.
+const SHEPHERD_SHADOW = { halfWidth: 0.55, halfLength: 0.55, height: 1.75 };
+const GOAT_SHADOW = { halfWidth: 0.5, halfLength: 0.9, height: 1.2 };
+const MONSTER_SHADOW = { halfWidth: 0.65, halfLength: 0.95, height: 1 };
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -48,6 +53,7 @@ export class View {
   private readonly shepherd: ShepherdModel;
   private readonly monster: MonsterModel;
   private readonly bars = new LightBars();
+  private readonly shadows = new BodyShadows();
   private readonly glows = new Glows();
   private readonly lens = new Lens();
   private readonly beam: Beam;
@@ -116,7 +122,7 @@ export class View {
 
   // Parts that are used again every night.
   private lasting(): THREE.Object3D[] {
-    return [this.shepherd.rig.mesh, this.monster.rig.mesh, this.bars.mesh, this.glows.points, this.beam.mesh, this.lens.mesh];
+    return [this.shepherd.rig.mesh, this.monster.rig.mesh, this.shadows.mesh, this.bars.mesh, this.glows.points, this.beam.mesh, this.lens.mesh];
   }
 
   // Frees everything, including the connection to the graphics card.
@@ -165,10 +171,13 @@ export class View {
     this.shepherd.pose(player, x, z, facing, this.time, dt);
     this.updateSight(sim, x, z, facing, dt);
     this.glows.begin();
+    this.shadows.begin();
+    this.shadows.add(sim.layout.base, x, z, facing, this.shepherd.rig.lift, SHEPHERD_SHADOW, 1, this.moonAt(this.shepherd.rig));
     this.trail.follow(x, z);
     if (player.speed > 0.2 || player.crouching) this.trail.push(x, z, player.crouching ? 0.75 : 0.62, 1);
     this.drawMonster(sim, alpha, dt);
     this.drawGoats(sim, x, z, alpha, dt);
+    this.shadows.end();
     this.openRoof(sim, x, z, dt);
     this.sight.finish();
     this.trail.settle(dt);
@@ -334,6 +343,12 @@ export class View {
     this.scenery.roofOpen = approach(this.scenery.roofOpen, open ? 1 : 0, dt * 2.5);
   }
 
+  // How clear a shadow of the moon is at a body, from 0 to 1. There is none under the roof, and next to the flashlight it
+  // is hardly noticed.
+  private moonAt(rig: Rig): number {
+    return (1 - smoothstep(0, FLOOR, rig.lift)) * (1 - 0.7 * this.lightMix);
+  }
+
   // ANIMALS
 
   private drawMonster(sim: Simulation, alpha: number, dt: number): void {
@@ -350,6 +365,7 @@ export class View {
     this.monster.rig.mesh.visible = this.monsterFade > 0.02;
     this.monster.rig.uniforms.uFade.value = this.monsterFade;
     this.monster.pose(monster, x, z, heading, alpha, this.time, dt);
+    this.shadows.add(sim.layout.base, x, z, heading, 0, MONSTER_SHADOW, this.monsterFade, this.moonAt(this.monster.rig));
     this.trail.push(x, z, 0.75, 0.95);
     if (this.monsterFade > 0.4) this.sight.addShadow(x, z, sim.player.x, sim.player.z, 0.4);
   }
@@ -369,6 +385,7 @@ export class View {
         model.rig.uniforms.uFade.value = fade;
         this.standOnFloor(sim, model.rig, x, z, dt);
         model.pose(goat, herd, x, z, heading, eyeX, eyeZ, this.time, dt);
+        this.shadows.add(sim.layout.base, x, z, heading, model.rig.lift, GOAT_SHADOW, fade, this.moonAt(model.rig));
         this.addEyeShine(sim, model, fade);
         if (goat.speed > 0.2) this.trail.push(x, z, 0.55, 0.8);
         if (goat.home) continue;
