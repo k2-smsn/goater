@@ -33,8 +33,8 @@ export const HINTS: readonly Hint[] = [
   },
   {
     id: 'move',
-    text: 'Walk with W A S D and look with the mouse. A goat is standing still somewhere out there. Listen for it.',
-    touchText: 'Walk with your left thumb and look with your right. A goat is standing still out there. Listen for it.',
+    text: 'Walk with W A S D and look with the mouse. A goat is standing still somewhere out there. Hoofprints in the mud lead to it.',
+    touchText: 'Walk with your left thumb and look with your right. A goat is standing still out there. Hoofprints in the mud lead to it.',
     when: (sim) => sim.time > 1.5,
   },
   {
