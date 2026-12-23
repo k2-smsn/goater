@@ -197,7 +197,7 @@ export class Soundscape {
     const away = distance(x, z, this.earX, this.earZ);
     const turn = angleDelta(this.earHeading, headingOf(x - this.earX, z - this.earZ));
     const pan = clamp((x - this.earX) / 13, -0.92, 0.92);
-    if (name !== 'bell' && away < CALLS[name].reach) this.sinceCall = 0;
+    if (away < CALLS[name].reach) this.sinceCall = 0;
     this.play(name, callLevel(name, amount, away, turn), pan, callTone(name, away, turn), rate, echo);
   }
 
@@ -245,8 +245,6 @@ export class Soundscape {
         return this.playHere('clack', 0.7, 0.6);
       case 'bleat':
         return this.call('bleat', x, z, amount, 0.4);
-      case 'bell':
-        return this.call('bell', x, z, 0.7 + amount * 0.5, 0);
       case 'goatStep':
         return this.playAt(event.terrain === MUD ? 'mud' : 'hoof', x, z, 0.15 + amount * 0.55, 20);
       case 'wake':
@@ -255,8 +253,6 @@ export class Soundscape {
         return this.call('bleat', x, z, 0.9, 0.2, 0.9);
       case 'bolt':
         return this.call('fright', x, z, 1, 0.4);
-      case 'goatHome':
-        return this.playAt('bell', x, z, 1.4, 60, 1, 0.3);
       case 'monsterStep':
         return this.playAt(groundName(event), x, z, 0.25 + amount * 0.85, event.terrain === TALL ? 26 : 17, 0.78);
       case 'notice':
@@ -270,6 +266,7 @@ export class Soundscape {
       case 'won':
         return this.playHere('chime', 0.8);
       case 'freeze':
+      case 'goatHome':
         return;
     }
   }

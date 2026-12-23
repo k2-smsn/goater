@@ -39,10 +39,8 @@ describe('a call', () => {
     expect(callLevel('bleat', 0.7, 40, ahead)).toBeGreaterThan(callLevel('bleat', 0.7, 40, behind) * 1.5);
   });
 
-  it('is a bleat from far away, and a bell too when close', () => {
+  it('is heard from far away between gusts', () => {
     expect(callLevel('bleat', 0.7, 50, ahead)).toBeGreaterThan(windLevel(0, 0) * 2);
-    expect(callLevel('bell', 0.25, 50, ahead)).toBe(0);
-    expect(callLevel('bell', 0.25, 10, ahead)).toBeGreaterThan(windLevel(0, 0) * 1.5);
   });
 
   it('comes more often when nobody finds the goat, and calms down in the light', () => {

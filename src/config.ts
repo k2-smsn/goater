@@ -98,11 +98,8 @@ export const CONFIG = {
     restlessAfter: 45,
     restlessFull: 120,
     restlessRate: 2.5,
-    bellEveryMin: 3.5,
-    bellEveryMax: 8,
-    // How far a bleat and a bell carry to the player. The bleat gives a direction and the bell the exact place.
+    // How far a bleat carries to the player. It gives a direction.
     earshot: 75,
-    bellEarshot: 24,
   },
 
   monster: {

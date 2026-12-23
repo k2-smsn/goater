@@ -24,7 +24,6 @@ export type EventKind =
   | 'lightOff'
   | 'batteryEmpty'
   | 'bleat'
-  | 'bell'
   | 'goatStep'
   | 'wake'
   | 'freeze'

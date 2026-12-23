@@ -8,7 +8,6 @@ All files are in `src/audio/recordings`. They were cut from the preview files on
 |---|---|---|---|---|
 | `goat-bleat-1`, `goat-bleat-2` | [Single Goat Bleating 2x](https://freesound.org/people/Kinoton/sounds/581240/) | Kinoton | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 2026-12-23 |
 | `goat-fright-1`, `goat-fright-2` | [Happy Goat](https://freesound.org/people/poodaddy69/sounds/495688/) | poodaddy69 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 2026-12-23 |
-| `goat-bell-1`, `goat-bell-2`, `goat-bell-3` | [Bell0002.WAV](https://freesound.org/people/fmiramar_/sounds/397344/) | fmiramar_ | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 2026-12-23 |
 | `wind-in-grass` | [Wind blowing in the grass in the Land of Fire (Argentina)](https://freesound.org/people/felix.blume/sounds/187243/) | felix.blume | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 2026-12-23 |
 | `cricket-1a`, `cricket-1b` | [VOC_190218-1344-1_PH_Cricket.wav](https://freesound.org/people/kevp888/sounds/465509/) | kevp888 (Kevin Luce) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | 2026-12-23 |
 | `cricket-2a`, `cricket-2b` | [VOC_190218-1344-2_PH_Cricket.wav](https://freesound.org/people/kevp888/sounds/465510/) | kevp888 (Kevin Luce) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | 2026-12-23 |

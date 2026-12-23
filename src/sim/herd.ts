@@ -24,7 +24,6 @@ export interface Goat {
   lit: boolean;
   home: boolean;
   bleatIn: number;
-  bellIn: number;
 }
 
 const way = { x: 0, z: 0 };
@@ -273,14 +272,9 @@ export class Herd {
   private makeSounds(sim: Simulation, goat: Goat, dt: number): void {
     if (goat.home) return;
     goat.bleatIn -= dt * this.callRate(sim);
-    goat.bellIn -= dt * (1 + goat.speed * 2.5);
     if (goat.bleatIn <= 0) {
       goat.bleatIn = sim.rng.range(CONFIG.goat.bleatEveryMin, CONFIG.goat.bleatEveryMax);
       sim.emit('bleat', goat.x, goat.z, this.awake ? 0.85 : 0.7);
-    }
-    if (goat.bellIn <= 0) {
-      goat.bellIn = sim.rng.range(CONFIG.goat.bellEveryMin, CONFIG.goat.bellEveryMax);
-      sim.emit('bell', goat.x, goat.z, clamp(0.25 + goat.speed * 0.25, 0, 1));
     }
   }
 
@@ -307,7 +301,6 @@ export function createGoat(id: number, x: number, z: number, sim: Simulation): G
     lit: false,
     home: false,
     bleatIn: sim.rng.range(CONFIG.goat.firstBleatMin, CONFIG.goat.firstBleatMax),
-    bellIn: sim.rng.range(1, CONFIG.goat.bellEveryMax),
   };
 }
 

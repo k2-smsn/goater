@@ -39,7 +39,6 @@ interface Call {
 export const CALLS = {
   bleat: { level: 2, near: 14, reach: CONFIG.goat.earshot },
   fright: { level: 2.2, near: 14, reach: CONFIG.goat.earshot },
-  bell: { level: 1.1, near: 7, reach: CONFIG.goat.bellEarshot },
 } satisfies Record<string, Call>;
 
 export type CallName = keyof typeof CALLS;

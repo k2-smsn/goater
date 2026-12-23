@@ -62,7 +62,7 @@ describe('a goat', () => {
     expect(kinds(events)).toContain('freeze');
   });
 
-  it('bolts from a close monster, but not out of earshot of its bell, and ends up lost', () => {
+  it('bolts from a close monster, but not far, and ends up lost', () => {
     const sim = scene({ player: { x: 90, z: 20 }, goats: [{ x: 50, z: 60 }] });
     parkMonster(sim);
     wake(sim);
@@ -76,7 +76,7 @@ describe('a goat', () => {
       sawLost ||= sim.herds[0]!.state === 'lost';
     }
     expect(sawLost).toBe(true);
-    expect(distance(sim.goats[0]!.x, sim.goats[0]!.z, 50, 60)).toBeLessThan(CONFIG.goat.bellEarshot);
+    expect(distance(sim.goats[0]!.x, sim.goats[0]!.z, 50, 60)).toBeLessThan(24);
   });
 
   it('does not bolt while frozen', () => {
