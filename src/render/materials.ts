@@ -147,7 +147,13 @@ export function createSceneryMaterial(shared: SharedUniforms, bias: number, kind
           vec2 fromWall = uRoom.zw - abs(vPlace.xz - uRoom.xy);
           open = mix(1.0, ${IN_ROOM}, smoothstep(-0.05, 1.3, min(fromWall.x, fromWall.y)));
         #endif
-        gl_FragColor = finish(nightShade(color, normal, place, open, seen, vAir));
+        vec3 lit = nightShade(color, normal, place, open, seen, vAir);
+        #ifdef CROWN
+          // Light from behind shines through a leaf and turns it yellow.
+          float through = max(-dot(normal, normalize(uHand - vPlace)), 0.0);
+          lit += color * vec3(1.5, 1.45, 0.5) * BEAM_COLOR * seen.beam * through * 0.9;
+        #endif
+        gl_FragColor = finish(lit);
       }`,
   });
 }

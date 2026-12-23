@@ -16,6 +16,7 @@ import { BodyShadows } from './bodyShadows.ts';
 import { Breath } from './breath.ts';
 import { CameraRig } from './cameraRig.ts';
 import { Glows } from './glows.ts';
+import { Motes } from './motes.ts';
 import { GOAT_HEAD, GoatModel } from './goatModel.ts';
 import { Grass } from './grass.ts';
 import { createGround } from './ground.ts';
@@ -60,6 +61,7 @@ export class View {
   private readonly shadows = new BodyShadows();
   private readonly glows = new Glows();
   private readonly breath = new Breath();
+  private readonly motes: Motes;
   private readonly lens = new Lens();
   private readonly beam: Beam;
   private prints: Prints | undefined;
@@ -98,6 +100,7 @@ export class View {
     this.shepherd = new ShepherdModel(this.shared);
     this.monster = new MonsterModel(this.shared);
     this.beam = new Beam(this.shared);
+    this.motes = new Motes(this.shared);
     const trail = { value: this.trail.texture };
     this.grass = new Grass(this.terrain, this.fieldSize, this.wear, trail, this.shared, quality);
     this.shared.night.uMist.value = quality.mist;
@@ -138,7 +141,7 @@ export class View {
 
   // Parts that are used again every night.
   private lasting(): THREE.Object3D[] {
-    return [this.shepherd.rig.mesh, this.monster.rig.mesh, this.shadows.mesh, this.bars.mesh, this.glows.points, this.beam.mesh, this.lens.mesh];
+    return [this.shepherd.rig.mesh, this.monster.rig.mesh, this.shadows.mesh, this.bars.mesh, this.glows.points, this.motes.points, this.beam.mesh, this.lens.mesh];
   }
 
   // Frees everything, including the connection to the graphics card.
@@ -171,6 +174,7 @@ export class View {
     this.renderer.setSize(width, height, false);
     this.cameraRig.resize(width, height);
     this.glows.resize(height * ratio, this.cameraRig.camera.fov);
+    this.motes.resize(height * ratio, this.cameraRig.camera.fov);
     this.lens.uniforms.uAspect.value = width / height;
   }
 

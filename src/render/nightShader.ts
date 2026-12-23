@@ -95,9 +95,9 @@ uniform float uDread;
 
 const float TURN = 6.2831853;
 const vec3 MOON_DIR = normalize(vec3(-0.45, 0.8, -0.4));
-const vec3 MOON_COLOR = vec3(0.30, 0.40, 0.58);
-const vec3 SKY_COLOR = vec3(0.10, 0.145, 0.23);
-const vec3 LAMP_COLOR = vec3(1.0, 0.52, 0.2);
+const vec3 MOON_COLOR = vec3(0.27, 0.405, 0.63);
+const vec3 SKY_COLOR = vec3(0.088, 0.145, 0.262);
+const vec3 LAMP_COLOR = vec3(1.0, 0.5, 0.17);
 const vec3 BEAM_COLOR = vec3(1.0, 0.83, 0.56);
 
 float luma(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
