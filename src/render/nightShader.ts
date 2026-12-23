@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { CONFIG } from '../config.ts';
-import { DEG, smoothstep } from '../sim/maths.ts';
+import { smoothstep } from '../sim/maths.ts';
 import { FAN_LENGTH, RAYS, SHADOW_SCALE } from './sightFan.ts';
 
 // HOW DARK THE NIGHT IS
@@ -16,17 +16,6 @@ const UNSEEN = 0.07;
 const AT_FEET = 0.476;
 // The lantern lights the ground by itself. With all of the moonlight as well, the feet would stand in a bright circle.
 const AT_FEET_BY_LANTERN = 0.3;
-
-// THE STEPS OF THE BEAM
-// The light has a hot centre, a softer ring as wide as the light that wakes a goat, and a faint spill around it. The
-// angles are in degrees from the middle of the beam, and the rest is brightness.
-const CORE_FULL = 4;
-const CORE_ENDS = 12;
-const CORE = 1.05;
-const RING = 0.45;
-const SPILL_ENDS = 30;
-const SPILL = 0.1;
-const cosine = (degrees: number) => Math.cos(degrees * DEG).toFixed(5);
 
 // How much brighter than the unseen parts the ground at the feet is, from 0 to 1.
 export function feetLight(gapToLantern: number): number {
@@ -148,7 +137,7 @@ Sight sightAt(vec3 place, float bias) {
   vec2 way = away / max(s.gap, 0.001);
   float turn = dot(way, uAim);
   // Most of the screen is out of sight, and leaving early there saves most of the work.
-  bool inReach = s.gap < max(uCone.z, uBeam.z) && turn > min(uCone.y, ${cosine(SPILL_ENDS)});
+  bool inReach = s.gap < max(uCone.z, uBeam.z) && turn > min(uCone.y, uBeam.y);
   if (!inReach && s.gap > uCone.w) return s;
   vec2 open = openTo(away, s.gap - bias, place.y);
   float cone = smoothstep(uCone.y, uCone.x, turn) * (1.0 - smoothstep(uCone.z * 0.7, uCone.z, s.gap));
@@ -163,10 +152,9 @@ Sight sightAt(vec3 place, float bias) {
   float around = near * mix(1.0, uFeet * (1.0 - s.gap / uCone.w), uGlare);
   s.bright = max(max(cone * ring, around) * reached, uReveal);
   float spot = smoothstep(uBeam.y, uBeam.x, lit);
-  float core = smoothstep(${cosine(CORE_ENDS)}, ${cosine(CORE_FULL)}, lit);
-  float spill = smoothstep(${cosine(SPILL_ENDS)}, uBeam.x, min(lit, turn));
+  float core = smoothstep(uBeam.x, 1.0, lit);
   float fall = (1.0 - smoothstep(uBeam.z * 0.62, uBeam.z, s.gap)) / (1.0 + s.gap * s.gap * 0.012);
-  s.beam = max(spot * (${RING.toFixed(3)} + ${CORE.toFixed(3)} * core), spill * ${SPILL.toFixed(3)}) * fall * open.x * uBeam.w;
+  s.beam = spot * (0.72 + 0.6 * core) * fall * open.x * uBeam.w;
   return s;
 }
 
