@@ -12,7 +12,7 @@ export interface SaveData {
   quality: QualityName;
   volume: number;
   captions: boolean;
-  // Hints that have been shown already.
+  // Hints that have been shown since the first night was last started from the title.
   hints: string[];
 }
 

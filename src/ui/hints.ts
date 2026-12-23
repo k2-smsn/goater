@@ -1,5 +1,6 @@
 // HINTS
-// Short lines that teach the game while it is played. Each one appears once, when it first becomes useful.
+// Short lines that teach the game while it is played. Each one appears once, when it first becomes useful, and again
+// when the first night is started from the title.
 
 import { distance } from '../sim/maths.ts';
 import type { Simulation } from '../sim/simulation.ts';

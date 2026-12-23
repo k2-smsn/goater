@@ -164,7 +164,10 @@ export class Game {
     this.begin();
   }
 
+  // The first night teaches the game, so its hints come back whenever it is started from the title. Trying again after
+  // being caught does not repeat them.
   private begin(): void {
+    if (this.mode === 'title' && this.sim.rules.night === 1) this.change({ hints: [] });
     this.menus.close();
     this.setMode('playing');
     this.hud.clear();
