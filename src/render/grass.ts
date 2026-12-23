@@ -195,6 +195,7 @@ function createGrassMaterial(kind: Kind, uniforms: Record<string, THREE.IUniform
       uniform sampler2D uTrail;
       uniform float uSize;
       uniform vec2 uFocus;
+      uniform float uGust;
       varying vec3 vColor;
 
       void main() {
@@ -225,12 +226,13 @@ function createGrassMaterial(kind: Kind, uniforms: Record<string, THREE.IUniform
         Sight s = sightAt(root, 0.25);
         float t = position.y;
 
-        // Gusts roll over the field. Grass that is not being watched moves much less.
+        // Waves roll over the field and grow with the wind that is heard. Grass that is not being watched moves
+        // much less.
         vec2 gustAt = root * 0.017 - vec2(uTime * 0.045, uTime * 0.03);
-        float gust = textureLod(uNoise, gustAt, 0.0).r;
+        float wave = textureLod(uNoise, gustAt, 0.0).r;
         float flutter = sin(uTime * (1.7 + random) + random * 40.0 + root.x * 0.6);
         float calm = mix(0.25, 1.0, s.vision);
-        vec2 lean = vec2(0.8, 0.5) * ((gust - 0.35) * 0.75 + flutter * 0.07) * calm;
+        vec2 lean = vec2(0.8, 0.5) * ((wave - 0.35) * mix(0.45, 1.2, uGust) + uGust * 0.16 + flutter * mix(0.045, 0.11, uGust)) * calm;
         float yaw = random * TURN;
         lean += vec2(sin(yaw * 3.0), cos(yaw * 3.0)) * 0.24;
 

@@ -7,7 +7,7 @@ import { angleDelta, approach, clamp, distance, headingOf, lerp, smoothstep } fr
 import { Rng } from '../sim/rng.ts';
 import type { Simulation } from '../sim/simulation.ts';
 import type { GameEvent } from '../sim/types.ts';
-import { callLevel, callTone, type CallName, toStandard } from './loudness.ts';
+import { CALLS, callLevel, callTone, type CallName, toStandard, windLevel } from './loudness.ts';
 import { RECORDINGS } from './recordings.ts';
 import * as synth from './synth.ts';
 
@@ -33,7 +33,6 @@ const RECIPES: Record<string, Recipe[]> = {
   throat: [synth.throatClicks],
   caught: [synth.caught],
   chime: [synth.homeChime],
-  wind: [synth.windLoop],
   cricketsA: [() => synth.cricketLoop(51, 7)],
   cricketsB: [() => synth.cricketLoop(52, 8.7)],
   fire: [synth.fireLoop],
@@ -42,6 +41,11 @@ const RECIPES: Record<string, Recipe[]> = {
   ownBreath: [() => synth.breathLoop(62, 1300, 2100, 3.1, 0.12)],
   echo: [synth.echoTail],
 };
+
+// The wind recording is this much longer than its loop. The rest is blended into the start, so no seam is heard.
+const WIND_OVERLAP = 2.5;
+// How long the wind and the insects stay quieter after a goat calls, in seconds.
+const DIP_SECONDS = 1.6;
 
 export class Soundscape {
   private context: AudioContext | null = null;
@@ -54,6 +58,7 @@ export class Soundscape {
   private hush = 0;
   private dread = 0;
   private untilHeartbeat = 0;
+  private sinceCall = 99;
   private earX = 0;
   private earZ = 0;
   private earHeading = 0;
@@ -77,6 +82,7 @@ export class Soundscape {
     this.echo = context.createConvolver();
     this.echo.connect(this.master);
     await Promise.all([this.loadRecordings(context), this.makeBuffers(context)]);
+    this.closeWindLoop(context);
     this.echo.buffer = this.buffers.get('echo')![0]!;
     for (const name of ['wind', 'cricketsA', 'cricketsB', 'fire', 'chase', 'monsterBreath', 'ownBreath']) this.addBed(name);
   }
@@ -100,6 +106,15 @@ export class Soundscape {
     await Promise.all(kinds);
   }
 
+  private closeWindLoop(context: AudioContext): void {
+    const recorded = this.buffers.get('wind')?.[0];
+    if (recorded === undefined) return;
+    const data = toStandard(synth.loop(recorded.getChannelData(0), recorded.duration - WIND_OVERLAP, 1));
+    const buffer = context.createBuffer(1, data.length, recorded.sampleRate);
+    buffer.copyToChannel(data, 0);
+    this.buffers.set('wind', [buffer]);
+  }
+
   // Working out all sounds at once would freeze the page for a moment, so there is a pause after each kind.
   private async makeBuffers(context: AudioContext): Promise<void> {
     for (const [name, recipes] of Object.entries(RECIPES)) {
@@ -117,7 +132,8 @@ export class Soundscape {
   private addBed(name: string): void {
     const context = this.context!;
     const source = context.createBufferSource();
-    source.buffer = this.buffers.get(name)![0]!;
+    // Without its recording, a bed plays a moment of silence.
+    source.buffer = this.buffers.get(name)?.[0] ?? context.createBuffer(1, synth.RATE, synth.RATE);
     source.loop = true;
     const tone = context.createBiquadFilter();
     tone.type = 'lowpass';
@@ -164,6 +180,7 @@ export class Soundscape {
     const away = distance(x, z, this.earX, this.earZ);
     const turn = angleDelta(this.earHeading, headingOf(x - this.earX, z - this.earZ));
     const pan = clamp((x - this.earX) / 13, -0.92, 0.92);
+    if (name !== 'bell' && away < CALLS[name].reach) this.sinceCall = 0;
     this.play(name, callLevel(name, amount, away, turn), pan, callTone(name, away, turn), rate, echo);
   }
 
@@ -243,7 +260,8 @@ export class Soundscape {
   // CONTINUOUS SOUNDS
 
   // The field goes quiet when the monster is near. That silence is the earliest warning the player gets.
-  update(sim: Simulation, dt: number): void {
+  // The gust is how strong the wind blows, from 0 to 1.
+  update(sim: Simulation, dt: number, gust: number): void {
     const { player, monster } = sim;
     this.earX = player.x;
     this.earZ = player.z;
@@ -255,7 +273,10 @@ export class Soundscape {
     this.hush = approach(this.hush, playing ? 1 - smoothstep(13, 30, away) : 0, dt * 0.55);
     this.dread = approach(this.dread, playing ? monsterDread(sim, away) : 0, dt * 0.8);
     const insects = (1 - this.hush) ** 2;
-    this.setBed('wind', 0.3 + this.hush * 0.1, 0, 16000);
+    this.sinceCall += dt;
+    const dip = 1 - smoothstep(DIP_SECONDS * 0.5, DIP_SECONDS, this.sinceCall);
+    // A stronger wind is also brighter, because it reaches the tips of the grass.
+    this.setBed('wind', windLevel(gust, dip), 0, lerp(900, 7000, gust));
     this.setBed('cricketsA', 0.13 * insects, -0.45, 9000);
     this.setBed('cricketsB', 0.11 * insects, 0.5, 9000);
     const { lantern } = sim.layout.base;
@@ -289,12 +310,12 @@ export class Soundscape {
   }
 
   // For checks: how loud the mix is right now, and how loud the insects are.
-  measure(): { level: number; insects: number; chase: number } {
+  measure(): { level: number; insects: number; chase: number; wind: number } {
     const data = new Float32Array(2048);
     this.analyser?.getFloatTimeDomainData(data);
     const level = Math.sqrt(data.reduce((sum, value) => sum + value * value, 0) / data.length);
     const gainOf = (name: string) => this.beds.get(name)?.gain.gain.value ?? 0;
-    return { level, insects: gainOf('cricketsA'), chase: gainOf('chase') };
+    return { level, insects: gainOf('cricketsA'), chase: gainOf('chase'), wind: gainOf('wind') };
   }
 }
 

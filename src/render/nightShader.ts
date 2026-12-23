@@ -9,6 +9,7 @@ import { SIGHT_RAYS } from './sightMap.ts';
 export interface NightUniforms {
   [name: string]: THREE.IUniform;
   uTime: THREE.IUniform<number>;
+  uGust: THREE.IUniform<number>;
   uEye: THREE.IUniform<THREE.Vector2>;
   uAim: THREE.IUniform<THREE.Vector2>;
   uCone: THREE.IUniform<THREE.Vector4>;
@@ -25,6 +26,8 @@ export interface NightUniforms {
 export function createNightUniforms(): NightUniforms {
   return {
     uTime: { value: 0 },
+    // How strong the wind blows, from 0 to 1.
+    uGust: { value: 0 },
     // Where the shepherd stands and looks, on the ground plane.
     uEye: { value: new THREE.Vector2() },
     uAim: { value: new THREE.Vector2(0, 1) },

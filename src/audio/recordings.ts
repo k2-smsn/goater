@@ -1,5 +1,5 @@
 // RECORDED SOUNDS
-// The goat and its bell are real recordings. Where each one comes from and its licence are listed in `CREDITS.md`.
+// The goat, its bell and the wind are real recordings. Where each one comes from and its licence are listed in `CREDITS.md`.
 // Every address is written out in full, because the build only finds files that way.
 
 export const RECORDINGS: Record<string, string[]> = {
@@ -17,4 +17,5 @@ export const RECORDINGS: Record<string, string[]> = {
     new URL('./recordings/goat-bell-2.mp3', import.meta.url).href,
     new URL('./recordings/goat-bell-3.mp3', import.meta.url).href,
   ],
+  wind: [new URL('./recordings/wind-in-grass.mp3', import.meta.url).href],
 };

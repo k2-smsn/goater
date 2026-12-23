@@ -221,7 +221,7 @@ export class Game {
     this.debug.update(this.sim, this.view, this.stats, dt);
     this.stats.add(gap, performance.now() - started);
     if (!this.options.fixedResolution && this.resolution.update(this.stats, dt)) this.resize();
-    if (this.mode !== 'paused') this.sound.update(this.sim, dt);
+    if (this.mode !== 'paused') this.sound.update(this.sim, dt, this.view.gust);
   }
 
   private play(dt: number): void {

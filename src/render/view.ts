@@ -7,6 +7,7 @@ import { CONFIG } from '../config.ts';
 import { angleDelta, approach, clamp, DEG, lerp, smoothstep } from '../sim/maths.ts';
 import type { Simulation } from '../sim/simulation.ts';
 import { monsterDread } from '../audio/soundscape.ts';
+import { gustAt } from '../wind.ts';
 import { createBeam } from './beam.ts';
 import { CameraRig } from './cameraRig.ts';
 import { Glows } from './glows.ts';
@@ -168,6 +169,11 @@ export class View {
     this.renderer.render(this.scene, this.cameraRig.camera);
   }
 
+  // How strong the wind blows right now, from 0 to 1.
+  get gust(): number {
+    return this.shared.night.uGust.value;
+  }
+
   // Leaves one part of the scene out until the returned function is called, to find out what that part costs.
   hideForMeasuring(part: string): () => void {
     const [tall, short] = this.grass.group.children;
@@ -197,6 +203,7 @@ export class View {
     const range = lerp(v.darkRange, v.lightRange, this.lightMix) * lerp(1, v.crouchFactor, this.crouchMix * (1 - this.lightMix));
     const half = lerp(v.darkHalfAngle, v.lightHalfAngle, this.lightMix) * DEG;
     night.uTime.value = this.time;
+    night.uGust.value = gustAt(this.time);
     night.uEye.value.set(x, z);
     night.uAim.value.set(Math.sin(facing), Math.cos(facing));
     night.uCone.value.set(Math.cos(half * 0.72), Math.cos(half), range, v.nearRadius);

@@ -93,7 +93,7 @@ function finish(out: Float32Array<ArrayBuffer>, peak: number, looped = false): F
 }
 
 // Blends the end of a longer sound into its beginning, so it can repeat without a seam.
-function loop(source: Float32Array, seconds: number, peak: number): Float32Array<ArrayBuffer> {
+export function loop(source: Float32Array, seconds: number, peak: number): Float32Array<ArrayBuffer> {
   const out = samples(seconds);
   const overlap = source.length - out.length;
   for (let i = 0; i < out.length; i++) {
@@ -301,21 +301,6 @@ export function caught(): Float32Array<ArrayBuffer> {
 }
 
 // SURROUNDINGS
-
-export function windLoop(): Float32Array<ArrayBuffer> {
-  const seconds = 9;
-  const source = samples(seconds + 1.5);
-  const rng = new Rng(21);
-  const low = new Filter('band', 260, 0.6);
-  const leaves = new Filter('band', 1500, 0.7);
-  for (let i = 0; i < source.length; i++) {
-    const t = i / RATE;
-    const gust = 0.6 + 0.25 * Math.sin((TURN * t * 2) / seconds) + 0.15 * Math.sin((TURN * t * 5) / seconds + 1);
-    const noise = rng.next() - 0.5;
-    source[i] = low.run(noise) * gust * 2 + leaves.run(noise) * gust ** 3 * 0.35;
-  }
-  return loop(source, seconds, 0.6);
-}
 
 // A few crickets, each with its own pitch and its own rhythm.
 export function cricketLoop(seed: number, seconds: number): Float32Array<ArrayBuffer> {
