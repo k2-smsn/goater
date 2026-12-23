@@ -59,6 +59,10 @@ export function layoutSuite(firstSeed: number, count: number): void {
       }
     });
 
+    it('have hoofprints that lead to a goat', () => {
+      for (const layout of layouts) expect(layout.hoofprints.length, name(layout)).toBeGreaterThan(0);
+    });
+
     it('are the same for the same seed and differ between seeds', () => {
       const first = layouts[0]!;
       const again = createLayout(first.seed, first.rules.night);

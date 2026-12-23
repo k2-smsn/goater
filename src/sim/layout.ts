@@ -63,7 +63,7 @@ function buildLayout(seed: number, rules: NightRules, attempt: number): Layout |
   const goats = placeGoats(field, open, base, rules, rng);
   if (goats === null) return null;
   for (const goat of goats) stamp(field, goat.x, goat.z, 1.6, SHORT);
-  const hoofprints = goats.flatMap((goat) => leaveTrail(field, open, goat, rng));
+  const hoofprints = goats.flatMap((goat) => leaveTrail(field, open, base, goat, rng));
   fillGrassGaps(field, base, rng);
   const player = { x: base.x, z: base.z + 3 };
   const monster = placeMonster(field, open, player, goats, rng);
@@ -279,12 +279,13 @@ function placeMonster(field: Field, home: HomeMap, player: Spot, goats: Spot[], 
 }
 
 // HOOFPRINTS
-// Follows the way home from a goat, puts two muddy places on it and marks prints there that point to the goat.
-function leaveTrail(field: Field, home: HomeMap, goat: Spot, rng: Rng): Print[] {
+// Follows the way home from a goat, puts two muddy places on it and marks prints there that point to the goat. The
+// ground right around the base stays clean.
+function leaveTrail(field: Field, home: HomeMap, base: Base, goat: Spot, rng: Rng): Print[] {
   const path = tracePath(home, goat);
   for (const share of [rng.range(0.18, 0.32), rng.range(0.5, 0.68)]) {
     const spot = path[Math.floor(path.length * share)];
-    if (spot === undefined || spot.z < 27) continue;
+    if (spot === undefined || distance(spot.x, spot.z, base.x, base.z) < 16) continue;
     stamp(field, spot.x, spot.z, rng.range(1.7, 2.7), MUD);
     stamp(field, spot.x + rng.range(-1.5, 1.5), spot.z + rng.range(-1.5, 1.5), rng.range(1.2, 2), MUD);
   }
