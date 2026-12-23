@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config.ts';
-import { barnFrame, barnRoof, gapToBarn, isUnderRoof, lampPlace } from '../src/render/barn.ts';
+import { barnFrame, barnRoof, isUnderRoof, lampPlace } from '../src/render/barn.ts';
 import { FLOOR, floorAt } from '../src/sim/boards.ts';
 import { createLayout, gateLeaf } from '../src/sim/layout.ts';
 import { distance, lerp } from '../src/sim/maths.ts';
@@ -91,9 +91,4 @@ it('stands on the ground', () => {
 it('hangs the lantern in the middle of the light that charges the flashlight', () => {
   const [x, , z] = lampPlace(base);
   expect(distance(x, z, base.x, base.z)).toBeLessThan(CONFIG.base.radius / 3);
-});
-
-it('measures the gap to the walls', () => {
-  expect(gapToBarn(base, pen.x, pen.z)).toBe(0);
-  expect(gapToBarn(base, pen.x, front + 4)).toBeCloseTo(4);
 });

@@ -37,13 +37,6 @@ export function isUnderRoof(base: Base, x: number, z: number): boolean {
   return inWay || floorAt(base, x, z) > 0;
 }
 
-// How far a place is from the walls of the barn. It is zero inside.
-export function gapToBarn({ pen }: Base, x: number, z: number): number {
-  const dx = Math.max(0, Math.abs(x - pen.x) - pen.halfWidth);
-  const dz = Math.max(0, Math.abs(z - pen.z) - pen.halfDepth);
-  return Math.hypot(dx, dz);
-}
-
 // Where the flame of the lantern is.
 export function lampPlace({ lantern }: Base): Vec {
   return [lantern.x, LAMP, lantern.z];

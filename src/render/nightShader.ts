@@ -106,18 +106,17 @@ vec2 openTo(vec2 away, float gap, float height) {
   return vec2(way.r * mix(1.0, ${CONFIG.light.leftInShadow.toFixed(2)}, shadow), way.g);
 }
 
-// How far the flashlight points down for every metre ahead, so its light only reaches the ground a few steps ahead.
-const float BEAM_TILT = 0.24;
-
-// How well a place lies inside the cone of the flashlight, as the cosine of its angle to the middle of the cone. Close
-// by, the cone starts at the flashlight. Far away it is the beam that wakes a goat, which is measured from the shepherd.
+// How well a place lies inside the cone of the flashlight, as the cosine of its angle to the middle of the cone. The cone
+// starts where the lens is seen on the screen, not at the ground below it. So every place is first moved along the line
+// of sight up to the height of the lens. The ground, the grass and the light in the air then share one outline with two
+// straight edges. Places above the lens stay where they are. Towards the end the cone becomes the beam that wakes a goat,
+// which is measured from the shepherd.
 float beamTurn(vec3 place, float gap) {
-  vec2 ray = place.xz - mix(uHand.xz, uEye, smoothstep(1.5, 7.0, gap));
+  float up = (cameraPosition.y - uHand.y) / (cameraPosition.y - min(place.y, uHand.y));
+  vec2 seen = cameraPosition.xz + (place.xz - cameraPosition.xz) * up;
+  vec2 ray = mix(seen - uHand.xz, place.xz - uEye, clamp(gap / uBeam.z, 0.0, 1.0));
   float along = dot(ray, uAim);
-  if (along <= 0.0) return -1.0;
-  float side = ray.x * uAim.y - ray.y * uAim.x;
-  float down = max(0.0, uHand.y - place.y - along * BEAM_TILT);
-  return along / length(vec3(along, side, down));
+  return along <= 0.0 ? -1.0 : along / length(ray);
 }
 
 // Vision is how well a place can be seen, and bright is how much of the moonlight on it the eyes still notice.
@@ -138,22 +137,23 @@ Sight sightAt(vec3 place, float bias) {
   s.gap = length(away);
   vec2 way = away / max(s.gap, 0.001);
   float turn = dot(way, uAim);
-  // Most of the screen is out of sight, and leaving early there saves most of the work.
-  bool inReach = s.gap < max(uCone.z, uBeam.z) && turn > min(uCone.y, uBeam.y);
+  // Most of the screen is out of sight, and leaving early there saves most of the work. Close by, the cone that is drawn
+  // reaches further to the side than the one that is measured from the shepherd.
+  bool inReach = s.gap < max(uCone.z, uBeam.z) && turn > min(uCone.y, uBeam.y) - uGlare * 1.35 / max(s.gap, 1.0);
   if (!inReach && s.gap > uCone.w) return s;
   vec2 open = openTo(away, s.gap - bias, place.y);
   float cone = smoothstep(uCone.y, uCone.x, turn) * (1.0 - smoothstep(uCone.z * 0.7, uCone.z, s.gap));
   float near = 1.0 - smoothstep(uCone.w * 0.55, uCone.w, s.gap);
-  // The flashlight also shows what the eyes alone could not make out behind the grass.
-  float reached = max(open.y, open.x * smoothstep(uBeam.y, uBeam.x, turn) * uBeam.w);
-  s.vision = max(max(cone, near) * reached, uReveal);
   float lit = beamTurn(place, s.gap);
-  // While the flashlight is on, only a soft ring around its beam stays bright. The ground at the feet is dim, or it
-  // would look like a second light.
-  float ring = mix(1.0, smoothstep(uCone.y, uCone.x, lit), uGlare);
-  float around = near * mix(1.0, uFeet * (1.0 - s.gap / uCone.w), uGlare);
-  s.bright = max(max(cone * ring, around) * reached, uReveal);
   float spot = smoothstep(uBeam.y, uBeam.x, lit);
+  // While the flashlight is on, the eyes follow the cone that is drawn, so there is no second outline beside it.
+  cone = mix(cone, smoothstep(uCone.y, uCone.x, lit) * (1.0 - smoothstep(uCone.z * 0.7, uCone.z, s.gap)), uGlare);
+  // The flashlight also shows what the eyes alone could not make out behind the grass.
+  float reached = max(open.y, open.x * spot * uBeam.w);
+  s.vision = max(max(cone, near) * reached, uReveal);
+  // The ground at the feet is dim while the flashlight is on, or it would look like a second light.
+  float around = near * mix(1.0, uFeet * (1.0 - s.gap / uCone.w), uGlare);
+  s.bright = max(max(cone, around) * reached, uReveal);
   float core = smoothstep(uBeam.x, 1.0, lit);
   float fall = (1.0 - smoothstep(uBeam.z * 0.62, uBeam.z, s.gap)) / (1.0 + s.gap * s.gap * 0.012);
   s.beam = spot * (0.72 + 0.6 * core) * fall * open.x * uBeam.w;

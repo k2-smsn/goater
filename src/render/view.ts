@@ -10,7 +10,7 @@ import { FLOOR, floorAt } from '../sim/boards.ts';
 import type { Goat } from '../sim/herd.ts';
 import { monsterDread } from '../audio/soundscape.ts';
 import { gustAt } from '../wind.ts';
-import { gapToBarn, isUnderRoof, lampPlace } from './barn.ts';
+import { isUnderRoof, lampPlace } from './barn.ts';
 import { Beam } from './beam.ts';
 import { BodyShadows } from './bodyShadows.ts';
 import { CameraRig } from './cameraRig.ts';
@@ -185,7 +185,7 @@ export class View {
     this.addLampGlows();
     this.glows.end();
     this.beam.mesh.visible = this.lightMix > 0.01;
-    this.beam.standOn(this.shepherd.rig.lift, FLOOR * (1 - smoothstep(CONFIG.light.range, CONFIG.light.range + 3, gapToBarn(sim.layout.base, x, z))));
+    this.beam.standOn(this.shepherd.rig.lift);
     this.cameraRig.update(x, z, facing, this.lightMix, this.framing, this.time, dt);
     this.updateLens(sim, x, z, dt);
     this.scenery?.update(this.cameraRig.focus.x, this.cameraRig.focus.z, this.cameraRig.shows);
@@ -240,7 +240,9 @@ export class View {
     night.uReveal.value = this.reveal ? 1 : 0;
     night.uLamp.value.w = 1 + Math.sin(this.time * 9.1) * 0.03 + Math.sin(this.time * 23.7) * 0.025;
     this.shared.uFrameSeed.value = (this.time * 13.7) % 1;
-    this.sight.update(sim.field, x, z, facing, Math.min(Math.PI, half * 1.25), Math.max(range, CONFIG.light.range));
+    // Close to the shepherd, the cone of the flashlight is drawn a good deal to the side of where it is measured. So with
+    // the light on, the sight map has to know as many directions as with the light off.
+    this.sight.update(sim.field, x, z, facing, v.darkHalfAngle * DEG * 1.25, Math.max(range, CONFIG.light.range));
   }
 
   // A tired battery dims the beam first and makes it flicker near the end.
