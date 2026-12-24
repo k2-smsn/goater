@@ -460,14 +460,16 @@ export class Monster {
     const terrain = sim.field.terrainAt(this.x, this.z);
     const ground = terrain === TALL ? m.grassFactor : terrain === MUD ? m.mudFactor : 1;
     const arriving = this.state === 'chase' ? 1 : smoothstep(0.2, 1.2, away);
-    return this.stateSpeed() * ground * arriving * sim.rules.monsterSpeed;
+    return this.stateSpeed(terrain !== TALL) * ground * arriving * sim.rules.monsterSpeed;
   }
 
-  private stateSpeed(): number {
+  private stateSpeed(inOpen: boolean): number {
     const m = CONFIG.monster;
     if (this.state === 'chase') return m.chaseSpeed;
-    if (this.state === 'investigate' || (this.state === 'wander' && this.leaving)) return m.investigateSpeed;
-    return this.state === 'search' ? m.searchSpeed : m.wanderSpeed;
+    if (this.state === 'investigate') return m.investigateSpeed;
+    if (this.state === 'search') return m.searchSpeed;
+    if (inOpen) return m.openWanderSpeed;
+    return this.leaving ? m.investigateSpeed : m.wanderSpeed;
   }
 
   // Looks a short way ahead and turns aside when something solid is in the way.

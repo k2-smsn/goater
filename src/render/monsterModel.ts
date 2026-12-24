@@ -349,9 +349,9 @@ function setEnd(s: Shape, end: number, x: number, y: number, z: number, pitch: n
 const WRIST = 0.055;
 const ANKLE = 0.052;
 // Metres for one full round of all limbs while it crawls and while it hunts, and the share of that round in which a hand or
-// foot stays on the ground.
-const ROUND = [1.4, 2.7] as const;
-const GROUNDED = [0.62, 0.36] as const;
+// foot stays on the ground. The last numbers are for a fast crawl.
+const ROUND = [1.4, 2.7, 1.9] as const;
+const GROUNDED = [0.62, 0.36, 0.5] as const;
 // When each hand and foot takes its turn. Crawling, a hand moves with the foot of the other side. Hunting, it gallops.
 const TURN_CRAWL = [0, 0.5, 0.5, 1] as const;
 const TURN_HUNT = [0, 0.13, 0.5, 0.62] as const;
@@ -384,6 +384,8 @@ export class MonsterModel {
   private lastWalked = 0;
   private lastHeading = 0;
   private going = 0;
+  // How much of a fast crawl it uses, from 0 to 1.
+  private haste = 0;
   private hunt = 0;
   private sniff = 0;
   // How far it has got up to run, from 0 for on its hands to 1.
@@ -425,7 +427,7 @@ export class MonsterModel {
     this.follow(monster, heading, dt, attack !== null);
     const bob = footing === 'grass' ? bobHeight(lerp(monster.prevBobPhase, monster.bobPhase, alpha)) : 1;
     const rear = this.rearing(monster, dt);
-    const wanted = attack !== null || rear > 0.4 ? 1.25 : chasing ? bob : monster.state === 'search' ? 0.12 : 0.34;
+    const wanted = attack !== null || rear > 0.4 ? 1.25 : chasing ? bob : monster.state === 'search' ? 0.12 : lerp(0.34, 0, this.haste);
     this.rise = lerp(this.rise, wanted, 1 - Math.exp(-dt * (chasing ? 16 : 4)));
     this.upright = lerp(this.upright, chasing && footing !== 'mud' ? smoothstep(0.15, 0.6, bob) : 0, 1 - Math.exp(-dt * (chasing ? 13 : 5)));
     this.glare = approach(this.glare, chasing || attack !== null ? 1 : 0, dt * (chasing ? 3.5 : 0.8));
@@ -457,7 +459,8 @@ export class MonsterModel {
     this.sniff = approach(this.sniff, monster.state === 'search' ? 1 : 0, dt * 2.5);
     this.attacking = approach(this.attacking, attacks ? 1 : 0, dt * 6);
     this.going = approach(this.going, clamp(monster.speed / 1.3, 0, 1), dt * 5);
-    this.phase += clamp(monster.walked - this.lastWalked, 0, 1) / lerp(ROUND[0], ROUND[1], this.hunt);
+    this.haste = approach(this.haste, chasing ? 0 : smoothstep(2.4, 4.2, monster.speed), dt * 4);
+    this.phase += clamp(monster.walked - this.lastWalked, 0, 1) / this.stride(ROUND);
     this.lastWalked = monster.walked;
     // It leans into its turns.
     const turning = dt > 0 ? clamp(angleDelta(this.lastHeading, heading) / dt, -5, 5) : 0;
@@ -467,6 +470,11 @@ export class MonsterModel {
     const wind = clamp(monster.speed / 6, 0, 1) * 0.85 * this.going;
     this.hairBack = lerp(this.hairBack, wind, 1 - Math.exp(-dt * 5));
     this.hairSide = lerp(this.hairSide, clamp(turning * 0.12, -0.5, 0.5), 1 - Math.exp(-dt * 5));
+  }
+
+  // Mixes the numbers of a crawl, a hunt and a fast crawl.
+  private stride([crawl, hunt, fast]: readonly [number, number, number]): number {
+    return lerp(lerp(crawl, fast, this.haste), hunt, this.hunt);
   }
 
   // How far it has stood up for a roar, from 0 to 1. The jaw opens a moment after that, and it bends down again at the end.
@@ -486,11 +494,11 @@ export class MonsterModel {
 
   // On hands and feet, from a slow crawl to a gallop. The back sags between the hips and the shoulders.
   private crawl(monster: Monster, time: number): void {
-    const { now: s, hunt, sniff, going } = this;
+    const { now: s, hunt, sniff, going, haste } = this;
     const up = Math.min(1, this.rise);
     const turn = this.phase * Math.PI * 2;
     const curious = monster.state === 'investigate' ? 1 : 0;
-    setBody(s, 0.45 + up * 0.05 + curious * 0.05 + hunt * 0.03, -0.3, 0.34 - up * 0.08, -0.36, -0.24 - up * 0.06 + sniff * 0.16, -0.1 + sniff * 0.5 - curious * 0.15, 0.26 + sniff * 0.2);
+    setBody(s, 0.45 + up * 0.05 + curious * 0.05 + hunt * 0.03 - haste * 0.07, -0.3, 0.34 - up * 0.08, -0.36, -0.24 - up * 0.06 + sniff * 0.16, -0.1 + sniff * 0.5 - curious * 0.15, 0.26 + sniff * 0.2);
     s[HIP_Y]! += Math.cos(turn * 2) * 0.012 * going * (1 - hunt) + Math.sin(turn) * 0.045 * hunt * going;
     s[PITCH_HIPS]! += Math.sin(turn + 0.6) * 0.2 * hunt * going;
     s[PITCH_CHEST]! -= Math.sin(turn + 0.1) * 0.26 * hunt * going;
@@ -504,8 +512,8 @@ export class MonsterModel {
     s[TILT] = (0.24 + Math.sin(time * 0.6) * 0.2) * (1 - hunt) * smoothstep(-0.96, -0.8, Math.sin(time * 1.13)) + sniff * Math.sin(time * 1.1) * 0.15;
     s[OPEN] = 0.05 + hunt * 0.25 + this.roaring * 0.75;
     s[BREATH] = Math.sin(time * lerp(2.1, 8, hunt)) * 0.5;
-    const round = lerp(ROUND[0], ROUND[1], hunt);
-    const grounded = lerp(GROUNDED[0], GROUNDED[1], hunt);
+    const round = this.stride(ROUND);
+    const grounded = this.stride(GROUNDED);
     const half = ((round * grounded) / SCALE) * 0.5 * going;
     for (let i = 0; i < 4; i++) {
       const { z, lift } = pace(this.phase + lerp(TURN_CRAWL[i]!, TURN_HUNT[i]!, hunt), grounded, half);

@@ -42,8 +42,26 @@ describe('the monster', () => {
     expect(sim.monster.walked).toBeGreaterThan(5);
   });
 
+  it('roams much faster in the open than in tall grass', () => {
+    const roamed = (patches: Patch[]) => {
+      const sim = scene({ player: { x: 50, z: 14 }, monster: { x: 50, z: 70 }, patches });
+      Object.assign(sim.monster, { targetX: 50, targetZ: 90 });
+      run(sim, 3);
+      expect(sim.monster.state).toBe('wander');
+      return sim.monster.walked;
+    };
+    const inGrass = roamed([{ x: 50, z: 75, radius: 20, terrain: TALL }]);
+    expect(inGrass).toBeGreaterThan(4);
+    expect(roamed([])).toBeGreaterThan(inGrass * 2);
+  });
+
+  it('is slower than a running shepherd while it roams', () => {
+    expect(CONFIG.monster.openWanderSpeed).toBeLessThan(CONFIG.player.runSpeed);
+  });
+
   it('comes to look when it notices the flashlight', () => {
-    const sim = scene({ player: { x: 50, z: 50 }, monster: { x: 50, z: 82 } });
+    const grass: Patch = { x: 50, z: 82, radius: 12, terrain: TALL };
+    const sim = scene({ player: { x: 50, z: 50 }, monster: { x: 50, z: 82 }, patches: [grass] });
     const events = run(sim, 8, { toggleLight: true, aim: Math.PI });
     expect(kinds(events)).toContain('notice');
     expect(monsterAway(sim)).toBeLessThan(26);
