@@ -5,26 +5,16 @@
 import { Soundscape } from './audio/soundscape.ts';
 import { CONFIG } from './config.ts';
 import { Controls } from './input.ts';
-import { AdaptiveResolution, pixelRatio, QUALITY, type Quality } from './render/quality.ts';
+import type { GameOptions } from './options.ts';
+import { AdaptiveResolution, pixelRatio, QUALITY } from './render/quality.ts';
 import { View } from './render/view.ts';
-import { readSave, writeSave, type SaveData } from './save.ts';
+import { browserStorage, readSave, writeSave, type SaveData } from './save.ts';
 import { randomSeed } from './sim/rng.ts';
 import { Simulation } from './sim/simulation.ts';
 import { DebugOverlay, FrameStats } from './ui/debug.ts';
 import { Hud } from './ui/hud.ts';
 import { Menus } from './ui/menus.ts';
 import { TouchControls } from './ui/touch.ts';
-
-export interface GameOptions {
-  debug: boolean;
-  skipTitle: boolean;
-  seed: number | null;
-  night: number | null;
-  speed: number;
-  // Keeps the resolution fixed, so measurements can be compared.
-  fixedResolution: boolean;
-  quality: Partial<Quality> | null;
-}
 
 type Mode = 'title' | 'playing' | 'paused' | 'over';
 
@@ -47,6 +37,7 @@ export class Game {
   private readonly hud: Hud;
   private readonly debug: DebugOverlay;
   private readonly touch = window.matchMedia('(pointer: coarse)').matches;
+  private readonly storage = browserStorage();
   private resolution = new AdaptiveResolution();
   private save: SaveData;
   private behind = 0;
@@ -57,7 +48,7 @@ export class Game {
   constructor(stage: HTMLElement, ui: HTMLElement, options: GameOptions) {
     this.options = options;
     this.stage = stage;
-    this.save = readSave(window.localStorage, this.touch);
+    this.save = readSave(this.storage, this.touch);
     this.touchControls = new TouchControls(ui);
     this.controls = new Controls(stage, this.touchControls);
     this.hud = new Hud(ui);
@@ -98,7 +89,9 @@ export class Game {
     // Leaving the window pauses the game, except while a check is driving it.
     window.addEventListener('blur', () => !this.options.debug && this.pause());
     document.addEventListener('visibilitychange', () => document.hidden && !this.options.debug && this.pause());
-    for (const kind of ['pointerdown', 'keydown']) window.addEventListener(kind, () => void this.sound.start(), { once: true });
+    // A tap only counts once the finger leaves the screen, and a browser may also stop the sound again later. So every press
+    // starts it, and not only the first one.
+    for (const kind of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(kind, () => this.sound.start());
     window.addEventListener('keydown', (event) => !event.repeat && this.skipEnd());
     window.addEventListener('pointerdown', () => this.skipEnd());
     this.controls.onCommand = (code) => this.command(code);
@@ -129,7 +122,7 @@ export class Game {
       resume: () => this.resume(),
       leave: () => {
         this.sim = this.createNight();
-        void this.sound.resume();
+        this.sound.resume();
         this.showTitle();
       },
       change: (part: Partial<SaveData>) => this.change(part),
@@ -139,7 +132,7 @@ export class Game {
   private change(part: Partial<SaveData>): void {
     const rebuild = part.quality !== undefined && part.quality !== this.save.quality;
     this.save = { ...this.save, ...part };
-    writeSave(window.localStorage, this.save);
+    writeSave(this.storage, this.save);
     this.applySettings();
     if (!rebuild) return;
     // Edge smoothing can only be chosen when a picture is first set up, so a new quality gets a new one.
@@ -188,13 +181,13 @@ export class Game {
   private pause(): void {
     if (this.mode !== 'playing' || this.sim.status !== 'playing') return;
     this.setMode('paused');
-    void this.sound.pause();
+    this.sound.pause();
     this.menus.pause();
   }
 
   private resume(): void {
     this.menus.close();
-    void this.sound.resume();
+    this.sound.resume();
     this.setMode('playing');
   }
 

@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { defaultSave, readSave, writeSave } from '../src/save.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { browserStorage, defaultSave, readSave, writeSave } from '../src/save.ts';
 
 function storage(initial: string | null = null) {
   let value = initial;
   return { getItem: () => value, setItem: (_: string, next: string) => void (value = next) };
 }
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('saving', () => {
   it('starts at night 1 without a save', () => {
@@ -32,6 +34,19 @@ describe('saving', () => {
       },
     };
     expect(() => writeSave(refusing, defaultSave(false))).not.toThrow();
+  });
+
+  it('does without a save when the browser forbids looking at the storage', () => {
+    const blocked = {
+      get localStorage(): Storage {
+        throw new Error('SecurityError');
+      },
+    };
+    vi.stubGlobal('window', blocked);
+    const box = browserStorage();
+    expect(box).toBeNull();
+    expect(readSave(box, false)).toEqual(defaultSave(false));
+    expect(() => writeSave(box, defaultSave(false))).not.toThrow();
   });
 
   it('starts phones on low quality', () => {

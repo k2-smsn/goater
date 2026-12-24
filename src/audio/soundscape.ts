@@ -61,6 +61,8 @@ const GECKO_EVERY_MAX = 150;
 
 export class Soundscape {
   private context: AudioContext | null = null;
+  private started = false;
+  private paused = false;
   private master: GainNode | null = null;
   private echo: ConvolverNode | null = null;
   private readonly buffers = new Map<string, AudioBuffer[]>();
@@ -83,9 +85,23 @@ export class Soundscape {
   readonly played: Record<string, number> = {};
   analyser: AnalyserNode | null = null;
 
-  // Browsers only allow sound after a click or a key press, so this is called from one.
-  async start(): Promise<void> {
-    if (this.context !== null) return;
+  // Browsers only allow sound after a click, a tap or a key press, so this is called from every one of them. The first one
+  // sets everything up. The game goes on without sound when that fails.
+  start(): void {
+    if (!this.started) {
+      this.started = true;
+      this.setUp().catch((problem: unknown) => console.warn('The sound could not be started.', problem));
+    }
+    this.wake();
+  }
+
+  // A browser can refuse this until the next press, which is no reason to complain.
+  private wake(): void {
+    if (this.context === null || this.paused || this.context.state === 'running') return;
+    this.context.resume().catch(() => {});
+  }
+
+  private async setUp(): Promise<void> {
     // The echo needs its samples at the rate of the context, so the context takes the rate of the sounds.
     const context = new AudioContext({ sampleRate: synth.RATE });
     this.context = context;
@@ -182,12 +198,14 @@ export class Soundscape {
     if (this.master !== null) this.master.gain.setTargetAtTime(volume, this.context!.currentTime, 0.05);
   }
 
-  async pause(): Promise<void> {
-    await this.context?.suspend();
+  pause(): void {
+    this.paused = true;
+    this.context?.suspend().catch(() => {});
   }
 
-  async resume(): Promise<void> {
-    await this.context?.resume();
+  resume(): void {
+    this.paused = false;
+    this.wake();
   }
 
   // ONE SHOT SOUNDS

@@ -22,18 +22,27 @@ export function defaultSave(touch: boolean): SaveData {
   return { night: 1, best: {}, quality: touch ? 'low' : 'medium', volume: 0.8, captions: false, hints: [] };
 }
 
-export function readSave(storage: Pick<Storage, 'getItem'>, touch: boolean): SaveData {
+// The storage of the browser, or null when its settings forbid even looking at it.
+export function browserStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function readSave(storage: Pick<Storage, 'getItem'> | null, touch: boolean): SaveData {
   const fallback = defaultSave(touch);
   try {
-    return cleanSave(JSON.parse(storage.getItem(KEY) ?? '{}'), fallback);
+    return cleanSave(JSON.parse(storage?.getItem(KEY) ?? '{}'), fallback);
   } catch {
     return fallback;
   }
 }
 
-export function writeSave(storage: Pick<Storage, 'setItem'>, save: SaveData): void {
+export function writeSave(storage: Pick<Storage, 'setItem'> | null, save: SaveData): void {
   try {
-    storage.setItem(KEY, JSON.stringify(save));
+    storage?.setItem(KEY, JSON.stringify(save));
   } catch {
     // Private windows can refuse storage. The game still works, but forgets its progress.
   }
@@ -44,7 +53,7 @@ function cleanSave(raw: unknown, fallback: SaveData): SaveData {
   const data = raw as Record<string, unknown>;
   const { night, volume, captions, quality, hints, best } = data;
   return {
-    night: typeof night === 'number' && Number.isInteger(night) && night >= 1 ? night : fallback.night,
+    night: typeof night === 'number' && Number.isSafeInteger(night) && night >= 1 ? night : fallback.night,
     best: cleanTimes(best),
     quality: isQualityName(quality) ? quality : fallback.quality,
     volume: typeof volume === 'number' && volume >= 0 && volume <= 1 ? volume : fallback.volume,

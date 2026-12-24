@@ -3,6 +3,7 @@
 
 import type { QualityName } from '../render/quality.ts';
 import type { SaveData } from '../save.ts';
+import { button, make } from './elements.ts';
 
 export interface MenuActions {
   start: () => void;
@@ -13,22 +14,6 @@ export interface MenuActions {
 }
 
 export type EndInfo = { won: boolean; night: number; seconds: number; best: boolean };
-
-type Child = HTMLElement | string;
-
-function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', ...children: Child[]): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className !== '') element.className = className;
-  element.append(...children);
-  return element;
-}
-
-function button(label: string, onClick: () => void): HTMLButtonElement {
-  const element = make('button', '', label);
-  element.type = 'button';
-  element.addEventListener('click', onClick);
-  return element;
-}
 
 // The name of the game. The horns belong to its second letter, and a screen reader only hears the word.
 function heading(): HTMLElement {
@@ -71,7 +56,7 @@ export class Menus {
     return true;
   }
 
-  private show(kind: string, back: (() => void) | null, ...children: Child[]): void {
+  private show(kind: string, back: (() => void) | null, ...children: (HTMLElement | string)[]): void {
     this.root.className = `menu ${kind}`;
     this.back = back;
     this.root.replaceChildren(make('div', 'panel', ...children));
