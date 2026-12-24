@@ -1,14 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Soundscape } from '../src/audio/soundscape.ts';
-
-// Stands in for every part of the browser's sound system that is not looked at here.
-function anything(): any {
-  return new Proxy(() => {}, {
-    get: (_, key) => (key === 'then' ? undefined : key === Symbol.toPrimitive ? () => 1 : anything()),
-    set: () => true,
-    apply: () => anything(),
-  });
-}
+import { anything } from './fakeSound.ts';
 
 let state = 'suspended';
 const calls = { made: 0, resume: 0 };

@@ -1,7 +1,7 @@
 // THE SOUND BANK
 // Loads the recordings and works out the other sounds, so all of them are ready to be played.
 
-import { toStandard } from './loudness.ts';
+import { toStandard, withoutSilence } from './loudness.ts';
 import { RECORDINGS } from './recordings.ts';
 import * as synth from './synth.ts';
 
@@ -26,6 +26,8 @@ const RECIPES = {
 
 export type SoundName = keyof typeof RECIPES | keyof typeof RECORDINGS;
 
+// These have to be heard at the very moment when a foot moves.
+const STEPS: readonly string[] = ['mud', 'mudLift', 'wood'];
 // The wind recording is this much longer than its loop. The rest is blended into the start, so no seam is heard.
 const WIND_OVERLAP = 2.5;
 
@@ -44,14 +46,15 @@ export class SoundBank {
 
   // A recording that cannot be loaded stays silent and does not take the other sounds with it.
   private async loadRecordings(context: AudioContext): Promise<void> {
-    const load = async (address: string): Promise<AudioBuffer> => {
+    const load = async (address: string, name: string): Promise<AudioBuffer> => {
       const file = await fetch(address);
       const recorded = await context.decodeAudioData(await file.arrayBuffer());
-      return bufferOf(context, toStandard(recorded.getChannelData(0)), recorded.sampleRate);
+      const data = recorded.getChannelData(0);
+      return bufferOf(context, toStandard(STEPS.includes(name) ? withoutSilence(data) : data), recorded.sampleRate);
     };
     const kinds = Object.entries(RECORDINGS).map(async ([name, addresses]) => {
       try {
-        this.buffers.set(name as SoundName, await Promise.all(addresses.map(load)));
+        this.buffers.set(name as SoundName, await Promise.all(addresses.map((address) => load(address, name))));
       } catch (problem) {
         console.warn(`The recording of the ${name} could not be loaded.`, problem);
       }

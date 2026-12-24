@@ -8,6 +8,9 @@ import type { Gait, Input } from './types.ts';
 
 // How much of a step is already done when somebody starts to walk, so the first foot lifts at once.
 const FIRST_PACE = 0.2;
+// How much of a step is done when a foot begins to come loose from the ground. In a run it is the foot that has just landed, and
+// otherwise the one behind.
+const LIFTS_AT: Record<Gait, number> = { crouch: FIRST_PACE, walk: FIRST_PACE, run: 0.5 };
 
 export class Player {
   x: number;
@@ -113,8 +116,10 @@ export class Player {
       return;
     }
     this.paces += moved / this.paceLength;
-    if (Math.floor(this.paces) === Math.floor(this.prevPaces)) return;
-    sim.emit('step', this.x, this.z, clamp(stepNoise(this.gait, terrain) / CONFIG.noise.mud.run, 0.08, 1));
+    const effort = clamp(stepNoise(this.gait, terrain) / CONFIG.noise.mud.run, 0.08, 1);
+    const lifts = Math.floor(this.paces) + LIFTS_AT[this.gait];
+    if (this.prevPaces <= lifts && this.paces > lifts) sim.emit('lift', this.x, this.z, effort);
+    if (Math.floor(this.paces) > Math.floor(this.prevPaces)) sim.emit('step', this.x, this.z, effort);
   }
 
   private whistle(sim: Simulation, input: Input, dt: number): void {

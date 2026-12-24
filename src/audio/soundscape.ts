@@ -26,10 +26,10 @@ const DIP_SECONDS = 1.6;
 // The steps in mud are those of a person. Goats are lighter and the monster is heavier, so they sound higher and lower.
 const GOAT_STEP_RATE = 1.25;
 const MONSTER_STEP_RATE = 0.78;
-// The steps in mud are low and padded. The ear hears low sounds as quieter, so they are played at a higher level. The
-// shepherd's own steps get less of that, because soft mud makes little noise.
-const MUD_LEVEL = 1.25;
-const OWN_MUD_LEVEL = 0.83;
+// How loud steps in mud are, next to those in grass. The shepherd's own are softer, because soft mud makes little noise and
+// they are heard all the time.
+const MUD_LEVEL = 0.85;
+const OWN_MUD_LEVEL = 0.55;
 // Hooves on the boards of the barn are short and hard. They are clearly heard, but stay softer than the shepherd's steps.
 const HOOF_ON_WOOD_RATE = 1.45;
 const HOOF_ON_WOOD_LEVEL = 0.35;
@@ -59,6 +59,8 @@ export class Soundscape {
   private insects: GainNode | null = null;
   private chorus: Chorus | null = null;
   private untilGecko = 10;
+  // Which version of a sound was played last.
+  private readonly lastVersion = new Map<SoundName, number>();
   private earX = 0;
   private earZ = 0;
   private earHeading = 0;
@@ -176,7 +178,7 @@ export class Soundscape {
     if (context === null || master === null || choices.length === 0 || level < 0.002) return;
     this.played[name] = (this.played[name] ?? 0) + 1;
     const source = context.createBufferSource();
-    source.buffer = choices[this.rng.int(choices.length)]!;
+    source.buffer = choices[this.pickVersion(name, choices.length)]!;
     source.playbackRate.value = varied ? rate * this.rng.range(0.95, 1.05) : rate;
     const tone = context.createBiquadFilter();
     tone.type = 'lowpass';
@@ -195,6 +197,14 @@ export class Soundscape {
     source.start();
   }
 
+  // A sound with more than two versions never plays the same one twice in a row, because the ear notices that at once.
+  private pickVersion(name: SoundName, count: number): number {
+    const last = this.lastVersion.get(name);
+    const version = last === undefined || count < 3 ? this.rng.int(count) : (last + 1 + this.rng.int(count - 1)) % count;
+    this.lastVersion.set(name, version);
+    return version;
+  }
+
   private playHere(name: SoundName, level: number, rate = 1): void {
     this.play(name, level, 0, 16000, rate, 0);
   }
@@ -206,6 +216,10 @@ export class Soundscape {
       case 'step':
         if (onBoards) return this.playHere('wood', 0.12 + amount * 0.5);
         return this.playHere(groundName(event), (0.12 + amount * 0.5) * (event.terrain === MUD ? OWN_MUD_LEVEL : 1));
+      case 'lift':
+        // Only mud holds on to a boot.
+        if (event.terrain === MUD && !onBoards) this.playHere('mudLift', (0.1 + amount * 0.2) * OWN_MUD_LEVEL);
+        return;
       case 'whistle':
         return this.play('whistle', 0.5, 0, 16000, 1, 0.5);
       case 'lightOn':

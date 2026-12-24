@@ -26,6 +26,12 @@ export function toStandard(data: Float32Array<ArrayBuffer>): Float32Array<ArrayB
   return data.map((value) => value * change);
 }
 
+// An MP3 file always begins with a moment of silence. Without it, a step is heard when the foot is seen to land.
+export function withoutSilence(data: Float32Array<ArrayBuffer>): Float32Array<ArrayBuffer> {
+  const loudest = data.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+  return data.slice(Math.max(0, data.findIndex((value) => Math.abs(value) > loudest * 0.02)));
+}
+
 // CALLS
 // A call loses half of its loudness over the near distance, and less and less after that. So a bleat still gives a
 // direction when the goat is too far away to be seen. Near its reach it fades to nothing.

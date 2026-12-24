@@ -19,6 +19,7 @@ export function idleInput(): Input {
 
 export type EventKind =
   | 'step'
+  | 'lift'
   | 'whistle'
   | 'lightOn'
   | 'lightOff'

@@ -32,8 +32,8 @@ export const RECORDINGS = {
   // What is heard while the picture shows the mauling: the monster, a fall, blows, cloth and a short cry. The blows land at
   // the times in `mauling.ts`.
   mauling: [new URL('./recordings/mauling.mp3', import.meta.url).href],
-  // Steps on moist ground with air inside, one in each file. They are put together from an air mattress and a wet
-  // sponge, not recorded in mud.
+  // Boots that sink into moist ground, one step in each file. They are steps on a wet field, with the soft weight of a foot on an
+  // air mattress and a little air from a wet sponge.
   mud: [
     new URL('./recordings/step-mud-1.mp3', import.meta.url).href,
     new URL('./recordings/step-mud-2.mp3', import.meta.url).href,
@@ -41,6 +41,17 @@ export const RECORDINGS = {
     new URL('./recordings/step-mud-4.mp3', import.meta.url).href,
     new URL('./recordings/step-mud-5.mp3', import.meta.url).href,
     new URL('./recordings/step-mud-6.mp3', import.meta.url).href,
+    new URL('./recordings/step-mud-7.mp3', import.meta.url).href,
+    new URL('./recordings/step-mud-8.mp3', import.meta.url).href,
+  ],
+  // Boots that come loose from the same ground.
+  mudLift: [
+    new URL('./recordings/lift-mud-1.mp3', import.meta.url).href,
+    new URL('./recordings/lift-mud-2.mp3', import.meta.url).href,
+    new URL('./recordings/lift-mud-3.mp3', import.meta.url).href,
+    new URL('./recordings/lift-mud-4.mp3', import.meta.url).href,
+    new URL('./recordings/lift-mud-5.mp3', import.meta.url).href,
+    new URL('./recordings/lift-mud-6.mp3', import.meta.url).href,
   ],
   // Steps on a hollow plank, one in each file.
   wood: [

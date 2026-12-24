@@ -53,14 +53,19 @@ describe('the steps of the player', () => {
     parkMonster(sim);
     const noises: number[] = [];
     sim.makeNoise = (x) => void noises.push(x);
-    const heard = kinds(run(sim, 5, { moveX: 1, ...input })).filter((kind) => kind === 'step').length;
-    return { player: sim.player, noises, heard };
+    const feet = kinds(run(sim, 5, { moveX: 1, ...input })).filter((kind) => kind === 'step' || kind === 'lift');
+    return { player: sim.player, noises, feet, heard: feet.filter((kind) => kind === 'step').length };
   };
 
   it.each([['walk', {}], ['run', { run: true }], ['crouch', { crouch: true }]] as const)('are heard whenever a foot lands in a %s', (_, input) => {
     const { player, heard } = crosses(input);
     expect(heard).toBeGreaterThan(4);
     expect(heard).toBe(Math.floor(player.paces));
+  });
+
+  it.each([['walk', {}], ['run', { run: true }], ['crouch', { crouch: true }]] as const)('begin with a foot that comes loose, and then feet land and come loose in turns in a %s', (_, input) => {
+    const { feet } = crosses(input);
+    expect(feet).toEqual(feet.map((_, i) => (i % 2 === 0 ? 'lift' : 'step')));
   });
 
   it.each([['strideWalk', {}], ['strideRun', { run: true }], ['strideCrouch', { crouch: true }]] as const)('reach the ears of the monster every %s', (stride, input) => {
