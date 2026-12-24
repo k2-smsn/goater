@@ -51,6 +51,12 @@ const UPRIGHT_SHADOW = { halfWidth: 0.46, halfLength: 0.55, height: 1.8 };
 // A goat that is not one is this much darker than a real goat.
 const DISGUISE_TINT = 0.045;
 const PRETENDS = { state: 'frozen' } as const;
+// How bright the eyes of the monster are, and how wide they glow in metres. The first number is for the flashlight on, and
+// the second for the flashlight off.
+const EYE_POWER = [1.1, 3.2] as const;
+const EYE_SIZE = [0.2, 0.28] as const;
+// Without the flashlight, a faint red haze lies around both eyes together.
+const EYE_HAZE = 0.75;
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -466,13 +472,17 @@ export class View {
     disguise.pose({ speed, walked, lit, home: false }, PRETENDS, x, z, heading, player.x, player.z, this.time, dt);
   }
 
-  // Two dull red points behind its hair, only where the monster itself is seen.
+  // Two red points behind its hair, only where the monster itself is seen. They are brightest without the flashlight.
   private addGlare(): void {
-    const power = this.monster.glare * this.monster.rig.uniforms.uFade.value;
-    if (power < 0.02) return;
+    const shown = this.monster.glare * this.monster.rig.uniforms.uFade.value;
+    if (shown < 0.02) return;
+    const power = shown * lerp(EYE_POWER[1], EYE_POWER[0], this.lightMix) * (0.92 + 0.08 * Math.sin(this.time * 13));
+    const size = lerp(EYE_SIZE[1], EYE_SIZE[0], this.lightMix);
+    const middle = this.monster.eye(0, this.spot);
+    this.glows.add(middle.x, middle.y, middle.z, 1.3, 1, 0.05, 0.02, shown * (1 - this.lightMix) * EYE_HAZE, 0);
     for (const side of [1, -1]) {
       const { x, y, z } = this.monster.eye(side, this.spot);
-      this.glows.add(x, y, z, 0.19, 0.95, 0.08, 0.03, power * (0.75 + 0.1 * Math.sin(this.time * 13)), 1);
+      this.glows.add(x, y, z, size, 0.95, 0.09, 0.03, power, 1);
     }
   }
 
