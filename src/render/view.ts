@@ -25,14 +25,22 @@ import { Beam } from './light/beam.ts';
 import type { SharedUniforms } from './light/materials.ts';
 import { Motes } from './light/motes.ts';
 import { createNightUniforms } from './light/nightShader.ts';
+import type { Moment, Stance } from './moment.ts';
 import type { Quality } from './quality.ts';
-import { type Moment, Surroundings } from './surroundings.ts';
+import type { Rgb } from './shapes.ts';
+import { Surroundings } from './surroundings.ts';
 
 // The light of the lantern comes from this far before it.
 const LAMP_AHEAD = 0.3;
 
 // Goats that are home can be seen from this close, in metres to the middle of the barn.
 const ROOF_OPENS_WITHIN = 10;
+
+const HAND_GLOW: Rgb = [1, 0.86, 0.6];
+const LAMP_GLOW: Rgb = [1, 0.55, 0.2];
+
+// The breath of a shepherd who is as exhausted as they can be.
+const PANTS = { speed: 0.9, strength: 0.09, rate: 9 };
 
 // How large the dark ground under the shepherd is, and how tall they are, in metres.
 const SHEPHERD_SHADOW = { halfWidth: 0.38, halfLength: 0.36, height: 1.75 };
@@ -164,6 +172,7 @@ export class View {
     const x = lerp(player.prevX, player.x, alpha);
     const z = lerp(player.prevZ, player.z, alpha);
     const facing = player.prevFacing + angleDelta(player.prevFacing, player.facing) * alpha;
+    const stance = { x, z, heading: facing };
 
     if (sim.status === 'caught') {
       this.mauling ??= new Mauling({ x, z }, sim.monster, (atX, atZ) =>
@@ -184,8 +193,8 @@ export class View {
     this.poseShepherd(moment, facing, lerp(player.prevPaces, player.paces, alpha));
     eyesight.update(moment, this.shepherd, facing, cameraRig.still);
     around.begin(x, z);
-    this.shadeShepherd(moment, facing);
-    this.partGrass(player, x, z, facing, dt);
+    this.shadeShepherd(moment, stance);
+    this.partGrass(player, stance, dt);
     this.monster.draw(moment);
     if (this.monster.startles > 0) this.shepherd.flinch(this.monster.startles);
     this.goats.draw(moment);
@@ -195,7 +204,7 @@ export class View {
     eyesight.finish();
 
     this.beam.mesh.visible = eyesight.light > 0.01;
-    cameraRig.update(x, z, facing, eyesight.light, this.framing, this.time, dt);
+    cameraRig.update(stance, { light: eyesight.light, title: this.framing }, moment);
     this.updateLens(moment);
     this.scenery.update(cameraRig.focus.x, cameraRig.focus.z, cameraRig.shows);
     around.grass.update(cameraRig.camera, cameraRig.focus.x, cameraRig.focus.z);
@@ -248,17 +257,10 @@ export class View {
     // On the ground the halo has to be small, or the ground cuts through it.
     const size = this.mauling === null ? 0.75 : lerp(0.75, 0.22, this.mauling.torch.free);
 
-    glows.add(uHand.value.x, uHand.value.y, uHand.value.z, size, 1, 0.86, 0.6, uBeam.value.w * 0.9);
-    glows.add(
-      uLamp.value.x,
-      uLamp.value.y,
-      uLamp.value.z - LAMP_AHEAD,
-      2.4,
-      1,
-      0.55,
-      0.2,
-      uLamp.value.w * 0.5,
-    );
+    const { x, y, z, w } = uLamp.value;
+
+    glows.add(uHand.value, size, HAND_GLOW, uBeam.value.w * 0.9);
+    glows.add({ x, y, z: z - LAMP_AHEAD }, 2.4, LAMP_GLOW, w * 0.5);
   }
 
   private updateLens(moment: Moment): void {
@@ -300,14 +302,8 @@ export class View {
     }
 
     if (shepherd.puffs > 0.1) {
-      this.around.breath.blow(
-        shepherd.mouth(this.mouth),
-        facing,
-        0.9,
-        0.09 * shepherd.puffs,
-        9,
-        dt,
-      );
+      const cloud = { ...PANTS, strength: PANTS.strength * shepherd.puffs };
+      this.around.breath.blow(shepherd.mouth(this.mouth), facing, cloud, dt);
     }
   }
 
@@ -321,24 +317,21 @@ export class View {
     this.cameraRig.close = mauling.close;
   }
 
-  private shadeShepherd({ sim, onlooker, mauling }: Moment, facing: number): void {
+  private shadeShepherd({ sim, mauling }: Moment, stance: Stance): void {
     const { rig } = this.shepherd;
-    const lies = mauling !== null && mauling.fallen > 0.6;
-    const heading = lies ? rig.root.rotation.y : facing;
+    const { base } = sim.layout;
 
-    this.around.shade(
-      sim.layout.base,
-      onlooker.shepherd.x,
-      onlooker.shepherd.z,
-      heading,
-      rig.lift,
-      lies ? LYING_SHADOW : SHEPHERD_SHADOW,
-    );
+    if (mauling !== null && mauling.fallen > 0.6) {
+      const lies = { ...stance, heading: rig.root.rotation.y };
+      this.around.shade(base, lies, rig.lift, LYING_SHADOW);
+    } else {
+      this.around.shade(base, stance, rig.lift, SHEPHERD_SHADOW);
+    }
   }
 
   // Somebody who walks upright leaves a path. In a crouch they only part the blades a little, and
   // the grass closes over them when they keep still.
-  private partGrass(player: Player, x: number, z: number, facing: number, dt: number): void {
+  private partGrass(player: Player, { x, z, heading }: Stance, dt: number): void {
     const { trail, grass } = this.around;
     if (player.speed > 0.2) {
       trail.push(x, z, player.crouching ? 0.55 : 0.62, player.crouching ? 0.4 : 1);
@@ -353,8 +346,8 @@ export class View {
     );
 
     grass.closeOver(
-      x + Math.sin(facing) * 0.2,
-      z + Math.cos(facing) * 0.2,
+      x + Math.sin(heading) * 0.2,
+      z + Math.cos(heading) * 0.2,
       smoothstep(0, 1, this.covered),
     );
   }

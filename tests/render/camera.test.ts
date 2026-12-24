@@ -5,6 +5,9 @@ import { CONFIG } from '../../src/config.ts';
 import { CameraRig } from '../../src/render/cameraRig.ts';
 import { EDGE } from '../../src/sim/field.ts';
 
+// One very long step, which lets the picture settle.
+const LATER = { time: 0, dt: 60 };
+
 const SHAPES: [string, number, number][] = [
   ['a wide desktop screen', 1920, 1080],
   ['a very wide screen', 2560, 1080],
@@ -25,9 +28,7 @@ function furthest(width: number, height: number, light: number, reach: number): 
   for (let i = 0; i < 72; i++) {
     const heading = (i / 72) * Math.PI * 2;
     rig.jumpTo(50, 50);
-
-    // One very long step lets the picture settle.
-    rig.update(50, 50, heading, light, 0, 0, 60);
+    rig.update({ x: 50, z: 50, heading }, { light, title: 0 }, LATER);
 
     const at = rig.screenPoint(50 + Math.sin(heading) * reach, 50 + Math.cos(heading) * reach);
     worst = Math.max(worst, Math.abs(at.x), Math.abs(at.y));
@@ -51,7 +52,7 @@ function settled(
   rig.resize(width, height);
   rig.keepInside(SIZE);
   rig.jumpTo(x, z);
-  rig.update(x, z, heading, light, 0, 0, 60);
+  rig.update({ x, z, heading }, { light, title: 0 }, LATER);
 
   return rig;
 }
@@ -128,7 +129,7 @@ describe('the camera', () => {
     const rig = new CameraRig();
     rig.resize(1920, 1080);
     rig.jumpTo(50, 50);
-    rig.update(50, 50, 0, 1, 0, 0, 60);
+    rig.update({ x: 50, z: 50, heading: 0 }, { light: 1, title: 0 }, LATER);
 
     const point = { x: 0, z: 0 };
     rig.groundPoint(0.4, -0.3, point);

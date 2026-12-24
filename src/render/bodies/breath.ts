@@ -3,9 +3,11 @@
 // see.
 
 import type { Glows } from '../light/glows.ts';
+import type { Rgb } from '../shapes.ts';
 
 const MOST = 40;
 const SECONDS = 1.1;
+const BREATH_COLOR: Rgb = [0.62, 0.72, 0.8];
 
 interface Puff {
   x: number;
@@ -19,6 +21,14 @@ interface Puff {
   age: number;
 }
 
+// How fast the clouds leave the mouth in metres per second, how well they can be seen, from 0 to 1,
+// and how many there are in a second.
+interface Blow {
+  speed: number;
+  strength: number;
+  rate: number;
+}
+
 export class Breath {
   private readonly puffs: Puff[] = [];
   private waiting = 0;
@@ -27,14 +37,11 @@ export class Breath {
     this.puffs.length = 0;
   }
 
-  // Breathes out for this moment, in the direction of a heading. The rate is how many clouds that
-  // makes in a second.
+  // Breathes out for this moment, in the direction of a heading.
   blow(
     place: { x: number; y: number; z: number },
     heading: number,
-    speed: number,
-    strength: number,
-    rate: number,
+    { speed, strength, rate }: Blow,
     dt: number,
   ): void {
     this.waiting += dt * rate;
@@ -71,7 +78,7 @@ export class Breath {
       const t = puff.age / SECONDS;
       const power = Math.min(1, t * 6) * Math.max(0, 1 - t) ** 1.5 * puff.strength;
 
-      glows.add(puff.x, puff.y, puff.z, 0.35 + t * 0.9, 0.62, 0.72, 0.8, power, 0);
+      glows.add(puff, 0.35 + t * 0.9, BREATH_COLOR, power, 0);
     }
 
     while (this.puffs.length > 0 && this.puffs[0]!.age > SECONDS) this.puffs.shift();

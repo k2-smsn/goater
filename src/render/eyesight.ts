@@ -10,7 +10,7 @@ import { Flicker } from './light/flicker.ts';
 import type { SharedUniforms } from './light/materials.ts';
 import { DRAWN_WIDER, feetLight } from './light/nightShader.ts';
 import { SightMap } from './light/sightMap.ts';
-import type { Moment } from './surroundings.ts';
+import type { Moment } from './moment.ts';
 
 export class Eyesight {
   // Shows the whole field, for checks.
@@ -91,14 +91,14 @@ export class Eyesight {
     // Close to the shepherd, the cone of the flashlight is drawn a good deal to the side of where
     // it is measured. So with the light on, the sight map has to know as many directions as with
     // the light off.
-    this.map.update(
-      sim.field,
-      eyeX,
-      eyeZ,
-      aim,
-      v.darkHalfAngle * DEG * 1.25,
-      Math.max(range, CONFIG.light.range),
-    );
+    this.map.update(sim.field, {
+      x: eyeX,
+      z: eyeZ,
+      heading: aim,
+      halfAngle: v.darkHalfAngle * DEG * 1.25,
+      far: Math.max(range, CONFIG.light.range),
+      near: v.nearRadius + 0.5,
+    });
   }
 
   // How well an animal can be seen, from 0 to 1. Something that rises above the grass is not hidden

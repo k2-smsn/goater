@@ -3,9 +3,8 @@
 // know how much of the flashlight gets there, and whether the eyes do.
 
 import * as THREE from 'three';
-import { CONFIG } from '../../config.ts';
 import type { Field } from '../../sim/field.ts';
-import { RAYS, ROWS, SightFan } from './sightFan.ts';
+import { RAYS, ROWS, SightFan, type View } from './sightFan.ts';
 
 export class SightMap {
   readonly texture: THREE.DataTexture;
@@ -25,15 +24,8 @@ export class SightMap {
     this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter;
   }
 
-  update(
-    field: Field,
-    x: number,
-    z: number,
-    heading: number,
-    halfAngle: number,
-    range: number,
-  ): void {
-    this.fan.trace(field, x, z, heading, halfAngle, range, CONFIG.vision.nearRadius + 0.5);
+  update(field: Field, view: View): void {
+    this.fan.trace(field, view);
   }
 
   addShadow(x: number, z: number, eyeX: number, eyeZ: number, radius: number): void {

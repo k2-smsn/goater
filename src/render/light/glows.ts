@@ -6,6 +6,7 @@
 // apart.
 
 import * as THREE from 'three';
+import type { Rgb } from '../shapes.ts';
 
 const MAX_GLOWS = 64;
 
@@ -76,21 +77,18 @@ export class Glows {
     this.used = 0;
   }
 
+  // The size is in metres. Core says how bright the middle is, from 0 to 1.
   add(
-    x: number,
-    y: number,
-    z: number,
+    place: { x: number; y: number; z: number },
     size: number,
-    r: number,
-    g: number,
-    b: number,
+    color: Rgb,
     power: number,
     core = 0.9,
   ): void {
     if (power < 0.01 || this.used >= MAX_GLOWS) return;
 
-    this.places.setXYZ(this.used, x, y, z);
-    this.looks.setXYZW(this.used, r, g, b, power);
+    this.places.setXYZ(this.used, place.x, place.y, place.z);
+    this.looks.setXYZW(this.used, ...color, power);
     this.sizes.setXY(this.used, size, core);
     this.used++;
   }

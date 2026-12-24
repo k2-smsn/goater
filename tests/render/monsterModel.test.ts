@@ -36,7 +36,8 @@ function walking(changes: Partial<Monster>, footing: Footing = 'open') {
     monster.walked += monster.speed * FRAME;
     monster.z -= monster.speed * FRAME;
     monster.growl = Math.max(0, monster.growl - FRAME);
-    model.pose(monster, monster.x, monster.z, Math.PI, 1, time, FRAME, { x: 50, z: 20 }, footing);
+    const stance = { x: monster.x, z: monster.z, heading: Math.PI };
+    model.pose(monster, stance, { x: 50, z: 20 }, { alpha: 1, time, dt: FRAME }, footing);
   };
 
   const run = (seconds: number) => {

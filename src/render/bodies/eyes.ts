@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../../config.ts';
 import type { Field } from '../../sim/field.ts';
 import { approach, distance, lerp, smoothstep } from '../../sim/maths.ts';
+import type { Spot } from '../../sim/types.ts';
 import type { Glows } from '../light/glows.ts';
 import { mixed, type Rgb } from '../shapes.ts';
 
@@ -80,9 +81,15 @@ export function blendFaces(from: Face, to: Face, share: number): Face {
 // lantern.
 export interface Onlooker {
   field: Field;
-  shepherd: { x: number; z: number };
+  shepherd: Spot;
   camera: THREE.Vector3;
-  base: { x: number; z: number };
+  base: Spot;
+}
+
+// How far the eyes have turned red, and how well the flashlight reaches them. Both go from 0 to 1.
+export interface Looks {
+  red: number;
+  lit: number;
 }
 
 export class DarkEyes {
@@ -90,18 +97,10 @@ export class DarkEyes {
   // eyes would blink behind every trunk.
   private open = 0;
 
-  // Body is where the animal stands. Red says how far the eyes have turned red, and lit how well
-  // the flashlight reaches them. Both go from 0 to 1. The glows have to lie on top of the picture,
-  // because what hides the eyes is worked out here.
-  draw(
-    glows: Glows,
-    face: Face,
-    body: { x: number; z: number },
-    from: Onlooker,
-    red: number,
-    lit: number,
-    dt: number,
-  ): void {
+  // Body is where the animal stands. The glows have to lie on top of the picture, because what
+  // hides the eyes is worked out here.
+  draw(glows: Glows, face: Face, body: Spot, from: Onlooker, looks: Looks, dt: number): void {
+    const { red, lit } = looks;
     const { field, shepherd, camera, base } = from;
     const light = field.lightBetween(shepherd.x, shepherd.z, body.x, body.z);
 
@@ -129,7 +128,7 @@ export class DarkEyes {
 
     for (const side of [1, -1] as const) {
       const power = lerp(calm * turnedTo(face, side, camera), hunting, red) * through;
-      addEye(glows, face, side, red, lit, power);
+      addEye(glows, face, side, looks, power);
     }
   }
 }
@@ -138,32 +137,25 @@ export class DarkEyes {
 // be in front of them.
 export function drawCloseEyes(glows: Glows, face: Face, red: number, lit: number): void {
   const power = lerp(HUNTING.power, HUNTING_LIT.power, lit) * red;
-  for (const side of [1, -1] as const) addEye(glows, face, side, 1, 1, power);
+  for (const side of [1, -1] as const) addEye(glows, face, side, { red: 1, lit: 1 }, power);
 }
 
 function addEye(
   glows: Glows,
   { middle, aside }: Face,
   side: 1 | -1,
-  red: number,
-  lit: number,
+  { red, lit }: Looks,
   power: number,
 ): void {
   const apart = side * lerp(CALM.apart, HUNTING_LIT.apart, red * lit);
   const size = lerp(CALM.size, lerp(HUNTING.size, HUNTING_LIT.size, lit), red);
-  const [r, g, b] = mixed(EYE_SHINE, RED, red);
+  const place = {
+    x: middle.x + aside.x * apart,
+    y: middle.y + aside.y * apart,
+    z: middle.z + aside.z * apart,
+  };
 
-  glows.add(
-    middle.x + aside.x * apart,
-    middle.y + aside.y * apart,
-    middle.z + aside.z * apart,
-    size,
-    r,
-    g,
-    b,
-    power,
-    1,
-  );
+  glows.add(place, size, mixed(EYE_SHINE, RED, red), power, 1);
 }
 
 // How well one eye can be seen in the picture, from 0 to 1. Where the shepherd does not look, the
@@ -189,7 +181,7 @@ function isCovered(
   field: Field,
   eyes: THREE.Vector3,
   camera: THREE.Vector3,
-  shepherd: { x: number; z: number },
+  shepherd: Spot,
 ): boolean {
   const length = Math.hypot(camera.x - eyes.x, camera.z - eyes.z);
   if (length < 0.01) return false;

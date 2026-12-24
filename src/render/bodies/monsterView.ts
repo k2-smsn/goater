@@ -10,7 +10,8 @@ import type { CameraRig } from '../cameraRig.ts';
 import type { Eyesight } from '../eyesight.ts';
 import { BAR_HEIGHT } from '../light/lightBars.ts';
 import type { SharedUniforms } from '../light/materials.ts';
-import type { Moment, Surroundings } from '../surroundings.ts';
+import type { Moment, Stance } from '../moment.ts';
+import type { Surroundings } from '../surroundings.ts';
 import { blendFaces, createFace, DarkEyes, drawCloseEyes } from './eyes.ts';
 import { GoatModel } from './goatModel.ts';
 import { GOAT_SHADOW } from './goatsView.ts';
@@ -26,13 +27,6 @@ const UPRIGHT = 0.55;
 const DISGUISE_TINT = 0.045;
 const DISGUISE_HAZE = 0.4;
 const PRETENDS = { state: 'frozen' } as const;
-
-// Where the monster is drawn.
-interface Place {
-  x: number;
-  z: number;
-  heading: number;
-}
 
 export class MonsterView {
   readonly group = new THREE.Group();
@@ -88,16 +82,16 @@ export class MonsterView {
 
   draw(moment: Moment): void {
     const { model, eyesight, around } = this;
-    const { sim, alpha, dt, time, mauling } = moment;
+    const { sim, alpha, dt, mauling } = moment;
     const { monster, field } = sim;
 
-    const place = mauling?.monster ?? {
+    const stance: Stance = mauling?.monster ?? {
       x: lerp(monster.prevX, monster.x, alpha),
       z: lerp(monster.prevZ, monster.z, alpha),
       heading: monster.prevHeading + angleDelta(monster.prevHeading, monster.heading) * alpha,
     };
 
-    const { x, z, heading } = place;
+    const { x, z } = stance;
     const risen = model.rise > UPRIGHT;
     const flat = !risen && monster.state !== 'mimic';
 
@@ -110,34 +104,25 @@ export class MonsterView {
     const terrain = field.terrainAt(x, z);
     const footing = terrain === TALL ? 'grass' : terrain === MUD ? 'mud' : 'open';
 
-    model.pose(
-      monster,
-      x,
-      z,
-      heading,
-      alpha,
-      time,
-      dt,
-      sim.player,
-      footing,
-      mauling && { lift: mauling.monster.y, blows: mauling },
-    );
+    const attack = mauling && { lift: mauling.monster.y, blows: mauling };
+    model.pose(monster, stance, sim.player, moment, footing, attack);
+    this.pretend(moment, stance);
 
-    this.pretend(moment, place);
     const shadow =
       this.pretence > 0.5 ? GOAT_SHADOW : model.rise > UPRIGHT ? UPRIGHT_SHADOW : CRAWLING_SHADOW;
 
-    around.shade(sim.layout.base, x, z, heading, 0, shadow, this.fade);
-    this.addEyes(moment, place);
+    around.shade(sim.layout.base, stance, 0, shadow, this.fade);
+    this.addEyes(moment, stance);
     around.trail.push(x, z, 0.75, 0.95);
     around.grass.openFor(x, z, this.fade);
-    this.showGrowl(moment, place);
+    this.showGrowl(moment, stance);
     eyesight.castShadow(x, z, 0.4, this.fade);
   }
 
   // While it pretends, the picture shows a real goat instead. When the disguise breaks, the goat
   // turns into the monster.
-  private pretend({ sim, dt, time }: Moment, { x, z, heading }: Place): void {
+  private pretend(moment: Moment, stance: Stance): void {
+    const { sim, dt } = moment;
     const { monster, player } = sim;
     const pretends = monster.state === 'mimic';
 
@@ -147,28 +132,19 @@ export class MonsterView {
 
     if (this.pretence > 0) {
       const { speed, walked, lit } = monster;
-      this.disguise.pose(
-        { speed, walked, lit, home: false },
-        PRETENDS,
-        x,
-        z,
-        heading,
-        player.x,
-        player.z,
-        time,
-        dt,
-      );
+      const goat = { speed, walked, lit, home: false };
+      this.disguise.pose(goat, PRETENDS, stance, player, moment);
     }
 
     // It gets a bar like any goat would, but the bar stays empty.
     const lit = pretends && monster.lit;
 
     this.bar = approach(this.bar, lit ? 1 : 0, dt * (lit ? 5 : 3));
-    this.around.bars.add(x, BAR_HEIGHT, z, 0, this.bar * this.fade);
+    this.around.bars.add(stance.x, BAR_HEIGHT, stance.z, 0, this.bar * this.fade);
   }
 
   // While it pretends, its eyes are where those of the goat are.
-  private addEyes({ sim, dt, onlooker, mauling }: Moment, { x, z }: Place): void {
+  private addEyes({ sim, dt, onlooker, mauling }: Moment, { x, z }: Stance): void {
     const { model, around, eyesight } = this;
     const face = model.face(this.face);
 
@@ -181,20 +157,13 @@ export class MonsterView {
       blendFaces(face, this.disguise.face(this.goatFace), smoothstep(0.1, 0.7, this.pretence));
     }
 
-    this.eyes.draw(
-      around.eyeGlows,
-      face,
-      { x, z },
-      onlooker,
-      model.glare,
-      eyesight.beamAt(sim.field, x, z),
-      dt,
-    );
+    const looks = { red: model.glare, lit: eyesight.beamAt(sim.field, x, z) };
+    this.eyes.draw(around.eyeGlows, face, { x, z }, onlooker, looks, dt);
   }
 
   // The growl that begins a chase shows in the air, bends the grass around the monster, and shakes
   // the picture when it is close.
-  private showGrowl({ sim, dt, time }: Moment, { x, z, heading }: Place): void {
+  private showGrowl({ sim, dt, time }: Moment, { x, z, heading }: Stance): void {
     const { growling } = this.model;
     const { trail, breath } = this.around;
     const away = Math.hypot(x - sim.player.x, z - sim.player.z);
@@ -213,7 +182,8 @@ export class MonsterView {
     );
 
     if (this.fade > 0.5) {
-      breath.blow(this.model.mouth(this.mouth), heading, 3.2, 0.16 * growling, 22, dt);
+      const cloud = { speed: 3.2, strength: 0.16 * growling, rate: 22 };
+      breath.blow(this.model.mouth(this.mouth), heading, cloud, dt);
     }
   }
 }

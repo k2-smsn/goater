@@ -9,9 +9,11 @@ import type { Player } from '../../sim/player.ts';
 import type { Eyesight } from '../eyesight.ts';
 import { BAR_HEIGHT } from '../light/lightBars.ts';
 import type { SharedUniforms } from '../light/materials.ts';
-import type { Moment, Surroundings } from '../surroundings.ts';
+import type { Moment } from '../moment.ts';
+import type { Surroundings } from '../surroundings.ts';
 import { createFace, DarkEyes, EYE_SHINE } from './eyes.ts';
-import { GOAT_HEAD, GoatModel, goatShape } from './goatModel.ts';
+import { GOAT_HEAD, goatShape } from './goatBody.ts';
+import { GoatModel } from './goatModel.ts';
 
 export const GOAT_SHADOW = { halfWidth: 0.5, halfLength: 0.9, height: 1.2 };
 
@@ -74,13 +76,14 @@ export class GoatsView {
 
   private drawGoat(moment: Moment, herd: Herd, goat: Goat): void {
     const { eyesight, around } = this;
-    const { sim, alpha, dt, time, onlooker, mauling } = moment;
+    const { sim, alpha, dt, onlooker, mauling } = moment;
     const { base } = sim.layout;
     const shown = this.shown[goat.id]!;
     const { model } = shown;
     const x = lerp(goat.prevX, goat.x, alpha);
     const z = lerp(goat.prevZ, goat.z, alpha);
     const heading = goat.prevHeading + angleDelta(goat.prevHeading, goat.heading) * alpha;
+    const stance = { x, z, heading };
     const seen = goat.home
       ? 1
       : eyesight.visibility(sim.field, x, z, CONFIG.vision.animalGrassDepth);
@@ -89,23 +92,16 @@ export class GoatsView {
     shown.fade = fade;
     model.rig.show(fade);
     model.rig.standOn(floorAt(base, x, z), dt);
-    model.pose(goat, herd, x, z, heading, onlooker.shepherd.x, onlooker.shepherd.z, time, dt);
-    around.shade(base, x, z, heading, model.rig.lift, GOAT_SHADOW, fade);
+    model.pose(goat, herd, stance, onlooker.shepherd, moment);
+    around.shade(base, stance, model.rig.lift, GOAT_SHADOW, fade);
     this.addEyeShine(sim.player, model, fade);
     if (goat.speed > 0.2) around.trail.push(x, z, 0.55, 0.8);
     if (goat.home) return;
 
     around.grass.openFor(x, z, fade);
     if (mauling === null) {
-      shown.eyes.draw(
-        around.eyeGlows,
-        model.face(this.face),
-        { x, z },
-        onlooker,
-        0,
-        eyesight.beamAt(sim.field, x, z),
-        dt,
-      );
+      const looks = { red: 0, lit: eyesight.beamAt(sim.field, x, z) };
+      shown.eyes.draw(around.eyeGlows, model.face(this.face), stance, onlooker, looks, dt);
     }
 
     eyesight.castShadow(x, z, 0.3, fade);
@@ -143,7 +139,7 @@ export class GoatsView {
 
     for (const side of [-0.085, 0.085]) {
       this.spot.set(side, 0.05, 0.1).applyMatrix4(head);
-      this.around.glows.add(this.spot.x, this.spot.y, this.spot.z, 0.42, ...EYE_SHINE, power);
+      this.around.glows.add(this.spot, 0.42, EYE_SHINE, power);
     }
   }
 }

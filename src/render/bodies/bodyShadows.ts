@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { Base } from '../../sim/layout/base.ts';
 import { floorAt } from '../../sim/layout/boards.ts';
 import { SHADOW_X, SHADOW_Z } from '../land/terrainMap.ts';
+import type { Stance } from '../moment.ts';
 
 const MAX_SHADOWS = 12;
 
@@ -24,6 +25,16 @@ export interface Shape {
   halfWidth: number;
   halfLength: number;
   height: number;
+}
+
+// One dark oval on the ground: its middle, the direction it is long in, and half its size.
+interface Oval {
+  x: number;
+  z: number;
+  wayX: number;
+  wayZ: number;
+  halfWidth: number;
+  halfLength: number;
 }
 
 export class BodyShadows {
@@ -91,9 +102,7 @@ export class BodyShadows {
   // moonlight there is.
   add(
     base: Base,
-    x: number,
-    z: number,
-    heading: number,
+    { x, z, heading }: Stance,
     lift: number,
     shape: Shape,
     visible: number,
@@ -101,65 +110,43 @@ export class BodyShadows {
   ): void {
     if (visible < 0.02) return;
 
-    this.lay(
-      base,
-      x,
-      z,
-      Math.sin(heading),
-      Math.cos(heading),
-      shape.halfWidth,
-      shape.halfLength,
-      lift,
-      UNDER * visible,
-    );
+    const { halfWidth, halfLength, height } = shape;
+    const under = { x, z, wayX: Math.sin(heading), wayZ: Math.cos(heading), halfWidth, halfLength };
+    this.lay(base, under, lift, UNDER * visible);
 
     if (moon < 0.02) return;
 
-    const reach = shape.height * MOON_LENGTH;
+    const reach = height * MOON_LENGTH;
     const middle = reach * 0.55;
+    const beside = {
+      x: x + SHADOW_X * middle,
+      z: z + SHADOW_Z * middle,
+      wayX: SHADOW_X,
+      wayZ: SHADOW_Z,
+      halfWidth,
+      halfLength: reach * 0.75,
+    };
 
-    this.lay(
-      base,
-      x + SHADOW_X * middle,
-      z + SHADOW_Z * middle,
-      SHADOW_X,
-      SHADOW_Z,
-      shape.halfWidth,
-      reach * 0.75,
-      lift,
-      MOON * visible * moon,
-    );
+    this.lay(base, beside, lift, MOON * visible * moon);
   }
 
   // Lays an oval on the ground. On the ramp it is tilted, and at the edge of the floor it does not
   // hang down.
-  private lay(
-    base: Base,
-    x: number,
-    z: number,
-    wayX: number,
-    wayZ: number,
-    halfWidth: number,
-    halfLength: number,
-    lift: number,
-    dark: number,
-  ): void {
+  private lay(base: Base, oval: Oval, lift: number, dark: number): void {
     if (this.used >= MAX_SHADOWS) return;
+
+    const { x, z, wayX, wayZ, halfWidth, halfLength } = oval;
     for (let i = 0; i < 4; i++) {
       const across = (i % 2 === 0 ? -1 : 1) * halfWidth;
       const along = (i < 2 ? -1 : 1) * halfLength;
       const cx = x + wayX * along + wayZ * across;
       const cz = z + wayZ * along - wayX * across;
       const floor = floorAt(base, cx, cz);
+      const height = Math.abs(floor - lift) < 0.6 ? floor : lift;
+      const corner = this.used * 4 + i;
 
-      this.corners.setXYZ(
-        this.used * 4 + i,
-        cx,
-        (Math.abs(floor - lift) < 0.6 ? floor : lift) + ABOVE,
-        cz,
-      );
-
-      this.darkness.setX(this.used * 4 + i, dark);
+      this.corners.setXYZ(corner, cx, height + ABOVE, cz);
+      this.darkness.setX(corner, dark);
     }
 
     this.used++;

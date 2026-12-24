@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { monsterDread } from '../sim/dread.ts';
 import { approach, lerp, smoothstep } from '../sim/maths.ts';
 import type { MonsterState } from '../sim/monster.ts';
-import type { Moment } from './surroundings.ts';
+import type { Moment } from './moment.ts';
 
 // How strong the red warning is, from 0 to 1. It only shows while the monster is on its way to the
 // shepherd. A mimic or a monster that has lost the trail must not be given away.

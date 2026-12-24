@@ -6,6 +6,8 @@
 import { CONFIG } from '../../config.ts';
 import { type Field, lightAfterGrass, type Obstacle, SIGHT_STEP, TALL } from '../../sim/field.ts';
 import { smoothstep } from '../../sim/maths.ts';
+import type { Spot } from '../../sim/types.ts';
+import type { Stance } from '../moment.ts';
 
 export const RAYS = 512;
 export const ROWS = 40;
@@ -19,6 +21,14 @@ const TURN = Math.PI * 2;
 // Things block over this many metres instead of at once, which gives shadows a soft end.
 const SOFT = 0.9;
 
+// Where the eyes are, and the arc that is looked at: its middle, half its angle in radians, and how
+// far it reaches. All other directions are only traced up to the near distance.
+export interface View extends Stance {
+  halfAngle: number;
+  far: number;
+  near: number;
+}
+
 export class SightFan {
   // Four values for each place: the light that is left, how open it is to the eyes, how high the
   // shadow of a low rock reaches, and one that is not used.
@@ -31,17 +41,9 @@ export class SightFan {
   private readonly eyes = new Float32Array(RAYS * ROWS);
   private readonly shadow = new Float32Array(RAYS * ROWS);
 
-  // Traces every direction around a point. Directions outside the wanted arc are only traced up to
-  // the near distance.
-  trace(
-    field: Field,
-    x: number,
-    z: number,
-    heading: number,
-    halfAngle: number,
-    far: number,
-    near: number,
-  ): void {
+  // Traces every direction around the eyes.
+  trace(field: Field, view: View): void {
+    const { x, z, heading, halfAngle, far, near } = view;
     const cosLimit = Math.cos(halfAngle);
     const hx = Math.sin(heading);
     const hz = Math.cos(heading);
@@ -56,7 +58,7 @@ export class SightFan {
       const limit = ux * hx + uz * hz > cosLimit ? far : near;
 
       this.rowsOf[ray] = Math.min(ROWS, Math.ceil(limit / SIGHT_STEP) + 1);
-      this.traceGrass(field, x, z, ux, uz, ray);
+      this.traceGrass(field, view, ray, ux, uz);
     }
 
     for (const o of field.sightBlockers) {
@@ -65,14 +67,7 @@ export class SightFan {
     }
   }
 
-  private traceGrass(
-    field: Field,
-    x: number,
-    z: number,
-    ux: number,
-    uz: number,
-    ray: number,
-  ): void {
+  private traceGrass(field: Field, { x, z }: Spot, ray: number, ux: number, uz: number): void {
     const kept = lightAfterGrass(SIGHT_STEP);
     let depth = 0;
     let light = 1;

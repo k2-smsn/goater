@@ -115,10 +115,9 @@ describe('the monster over the shepherd', () => {
         mauling.update(FRAME);
         const { x, y, z, heading } = mauling.monster;
 
-        model.pose(monster, x, z, heading, 1, mauling.time, FRAME, BODY, 'open', {
-          lift: y,
-          blows: mauling,
-        });
+        const moment = { alpha: 1, time: mauling.time, dt: FRAME };
+        const attack = { lift: y, blows: mauling };
+        model.pose(monster, { x, z, heading }, BODY, moment, 'open', attack);
       }
     };
 

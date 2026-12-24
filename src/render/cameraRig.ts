@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.ts';
 import { EDGE } from '../sim/field.ts';
 import { clamp, DEG, lerp } from '../sim/maths.ts';
+import type { Clock, Stance } from './moment.ts';
 
 // How steeply the camera looks down in degrees, where 90 is straight down, and how many metres it
 // is away from the middle of the picture.
@@ -55,6 +56,13 @@ const FAR_MOST = 8;
 // still fits when it is aimed to the side.
 const LOWEST = 0.65;
 const LIGHT_WIDTH = CONFIG.light.range - LEAN_LIT + 0.5;
+
+// How far the flashlight is switched on, and how far the picture makes room for the title. Both go
+// from 0 to 1.
+interface Framing {
+  light: number;
+  title: number;
+}
 
 export class CameraRig {
   readonly camera = new THREE.PerspectiveCamera(FOV, 1, 4, 140);
@@ -141,17 +149,7 @@ export class CameraRig {
     if (!this.still) this.shake = Math.max(this.shake, amount);
   }
 
-  // Light says how far the flashlight is switched on, and title how far the picture makes room for
-  // the title. Both go from 0 to 1.
-  update(
-    x: number,
-    z: number,
-    heading: number,
-    light: number,
-    title: number,
-    time: number,
-    dt: number,
-  ): void {
+  update({ x, z, heading }: Stance, { light, title }: Framing, { time, dt }: Clock): void {
     const close = this.still ? 0 : this.close;
     const ease = 1 - Math.exp(-dt * lerp(3.2, 7, close));
     const lean = lerp(LEAN_DARK, LEAN_LIT, light);

@@ -8,10 +8,12 @@ import {
   EYE_SHINE,
   type Face,
 } from '../../src/render/bodies/eyes.ts';
-import { GoatModel, goatShape } from '../../src/render/bodies/goatModel.ts';
+import { goatShape } from '../../src/render/bodies/goatBody.ts';
+import { GoatModel } from '../../src/render/bodies/goatModel.ts';
 import { MonsterModel } from '../../src/render/bodies/monsterModel.ts';
 import type { Glows } from '../../src/render/light/glows.ts';
 import { createNightUniforms } from '../../src/render/light/nightShader.ts';
+import type { Rgb } from '../../src/render/shapes.ts';
 import { TALL } from '../../src/sim/field.ts';
 import type { MonsterState } from '../../src/sim/monster.ts';
 import { type SceneOptions, scene } from '../scene.ts';
@@ -26,7 +28,7 @@ interface Dot {
   y: number;
   z: number;
   size: number;
-  color: number[];
+  color: Rgb;
   power: number;
 }
 
@@ -50,29 +52,14 @@ function dotsOf(
   let dots: Dot[] = [];
 
   const glows = {
-    add: (
-      x: number,
-      y: number,
-      z: number,
-      size: number,
-      r: number,
-      g: number,
-      b: number,
-      power: number,
-    ) => power >= 0.01 && dots.push({ x, y, z, size, color: [r, g, b], power }),
+    add: ({ x, y, z }: THREE.Vector3Like, size: number, color: Rgb, power: number) =>
+      power >= 0.01 && dots.push({ x, y, z, size, color, power }),
   };
 
   for (let i = 0; i < 30; i++) {
     dots = [];
-    eyes.draw(
-      glows as unknown as Glows,
-      face,
-      at,
-      { field, shepherd, camera, base: layout.base },
-      red,
-      lit,
-      FRAME,
-    );
+    const from = { field, shepherd, camera, base: layout.base };
+    eyes.draw(glows as unknown as Glows, face, at, from, { red, lit }, FRAME);
   }
 
   return dots.sort((a, b) => b.power - a.power);
@@ -80,17 +67,9 @@ function dotsOf(
 
 function goatFace(x: number, z: number, heading: number): Face {
   const model = new GoatModel(0, goatShape(0), shared());
-  model.pose(
-    { speed: 0, walked: 0, lit: false, home: false },
-    { state: 'frozen' },
-    x,
-    z,
-    heading,
-    SHEPHERD.x,
-    SHEPHERD.z,
-    0,
-    FRAME,
-  );
+  const still = { speed: 0, walked: 0, lit: false, home: false };
+  const clock = { time: 0, dt: FRAME };
+  model.pose(still, { state: 'frozen' }, { x, z, heading }, SHEPHERD, clock);
 
   return model.face(createFace());
 }
@@ -100,7 +79,8 @@ function monsterIn(state: MonsterState, x: number, z: number, heading: number) {
   Object.assign(monster, { state, x, z, prevX: x, prevZ: z, heading, prevHeading: heading });
 
   const model = new MonsterModel(shared());
-  for (let i = 0; i < 60; i++) model.pose(monster, x, z, heading, 1, 0, FRAME, SHEPHERD);
+  const moment = { alpha: 1, time: 0, dt: FRAME };
+  for (let i = 0; i < 60; i++) model.pose(monster, { x, z, heading }, SHEPHERD, moment);
 
   return { face: model.face(createFace()), red: model.glare };
 }

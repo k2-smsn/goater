@@ -12,7 +12,7 @@ function lookSouth(options: SceneOptions, change: (fan: SightFan) => void = () =
   const { field } = scene(options);
   const fan = new SightFan();
 
-  fan.trace(field, 50, 50, HEADING_SOUTH, 0.5, FAR, 3);
+  fan.trace(field, { x: 50, z: 50, heading: HEADING_SOUTH, halfAngle: 0.5, far: FAR, near: 3 });
   change(fan);
   fan.finish();
 
