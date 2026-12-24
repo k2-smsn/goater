@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Goat, Herd } from '../sim/herd.ts';
 import { approach, clamp, lerp, smoothstep } from '../sim/maths.ts';
 import { Rng } from '../sim/rng.ts';
+import { readFace, type Face } from './eyes.ts';
 import type { SharedUniforms } from './materials.ts';
 import { Rig, type BoneSpec } from './rig.ts';
 import { ball, limb, merge, skin, type Rgb, type Ring, type Vec } from './shapes.ts';
@@ -320,6 +321,11 @@ export class GoatModel {
     }
     const chews = goat.home || Math.sin(t * 0.37) > -0.2 ? calm * (1 - moment(t, 5.5, 1.4)) : 0;
     rig.turn(JAW, 0.03 + (0.5 + 0.5 * Math.sin(t * 8.5)) * 0.14 * chews + this.alarm * 0.3, Math.cos(t * 8.5) * 0.09 * chews, 0);
+  }
+
+  // Where its eyes are and which way it looks.
+  face(face: Face): Face {
+    return readFace(this.rig.bone(GOAT_HEAD).matrixWorld, 0.05, 0.1, face);
   }
 
   dispose(): void {

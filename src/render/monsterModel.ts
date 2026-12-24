@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { angleDelta, approach, clamp, headingOf, lerp, smoothstep } from '../sim/maths.ts';
 import { bobHeight, type Monster } from '../sim/monster.ts';
 import { Rng } from '../sim/rng.ts';
+import { readFace, type Face } from './eyes.ts';
 import type { SharedUniforms } from './materials.ts';
 import type { Mauling } from './mauling.ts';
 import { Rig, type BoneSpec } from './rig.ts';
@@ -359,7 +360,7 @@ export class MonsterModel {
   rise = 0;
   // How loud it roars right now in the picture, from 0 to 1.
   roaring = 0;
-  // How bright its eyes glow, from 0 to 1. They only do while it is after the shepherd.
+  // How far its eyes have turned red, from 0 to 1. They only do while it is after the shepherd.
   glare = 0;
   private readonly now: Shape = new Float32Array(NUMBERS);
   private readonly other: Shape = new Float32Array(NUMBERS);
@@ -631,9 +632,9 @@ export class MonsterModel {
     return place.set(0, -0.02, 0.14).applyMatrix4(this.rig.bone(HEAD).matrixWorld);
   }
 
-  // Where one of its eyes glows through the hair. The side is 1 or -1.
-  eye(side: number, place: THREE.Vector3): THREE.Vector3 {
-    return place.set(side * 0.04, 0.068, 0.14).applyMatrix4(this.rig.bone(HEAD).matrixWorld);
+  // Where its eyes glow through the hair and which way it looks.
+  face(face: Face): Face {
+    return readFace(this.rig.bone(HEAD).matrixWorld, 0.068, 0.14, face);
   }
 }
 

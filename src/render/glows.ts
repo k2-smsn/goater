@@ -1,8 +1,8 @@
 // GLOWS
-// Small points of light: the eyes of a goat in the beam, the eyes of the monster in a chase, the lens of the flashlight and
-// the halo of the lantern. Clouds of breath are drawn here as well, without a bright middle.
-// The eyes of the monster never shine back at the flashlight, which is one of the signs that tell it apart from a goat. They
-// only glow while it is after the shepherd.
+// Small points of light: the eyes of goats and of the monster, the lens of the flashlight and the halo of the lantern.
+// Clouds of breath are drawn here as well, without a bright middle.
+// In the dark, the eyes of a goat and of a calm monster glow the same, and `eyes.ts` says how. Only the eyes of a goat shine
+// back at the flashlight, which is one of the signs that tell the two apart.
 
 import * as THREE from 'three';
 
@@ -18,7 +18,8 @@ export class Glows {
   private readonly pixels = { value: 1 };
   private used = 0;
 
-  constructor() {
+  // Points on top are drawn over everything, also over the dark edge of the picture.
+  constructor(onTop = false) {
     this.geometry.setAttribute('position', this.places);
     this.geometry.setAttribute('look', this.looks);
     this.geometry.setAttribute('size', this.sizes);
@@ -26,6 +27,7 @@ export class Glows {
       uniforms: { uPixels: this.pixels },
       transparent: true,
       depthWrite: false,
+      depthTest: !onTop,
       blending: THREE.AdditiveBlending,
       vertexShader: `
         attribute vec4 look;
@@ -52,7 +54,7 @@ export class Glows {
     });
     this.points = new THREE.Points(this.geometry, material);
     this.points.frustumCulled = false;
-    this.points.renderOrder = 40;
+    this.points.renderOrder = onTop ? 101 : 40;
   }
 
   // The height of the picture decides how many pixels a metre covers.

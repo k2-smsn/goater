@@ -125,13 +125,13 @@ describe('the body of the monster', () => {
     expect(place(HEAD).y).toBeLessThan(1.6);
   });
 
-  it.each(['wander', 'search', 'investigate', 'mimic'] as const)('has no glow in its eyes in %s', (state) => {
+  it.each(['wander', 'search', 'investigate', 'mimic'] as const)('keeps its eyes calm in %s', (state) => {
     const { model, run } = walking({ state, speed: 1 });
     run(1);
     expect(model.glare).toBe(0);
   });
 
-  it('lights up its eyes with the roar, and lets them fade when it gives up', () => {
+  it('turns its eyes red with the roar, and calm again when it gives up', () => {
     const { model, monster, run } = walking({ state: 'chase', roar: 1.3 });
     run(0.4);
     expect(model.glare).toBe(1);

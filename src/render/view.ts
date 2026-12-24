@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.ts';
 import { angleDelta, approach, clamp, DEG, lerp, smoothstep } from '../sim/maths.ts';
-import { MUD, TALL } from '../sim/field.ts';
+import { MUD, TALL, type Field } from '../sim/field.ts';
 import type { Simulation } from '../sim/simulation.ts';
 import { FLOOR, floorAt } from '../sim/boards.ts';
 import type { Goat } from '../sim/herd.ts';
@@ -17,6 +17,7 @@ import { Beam } from './beam.ts';
 import { BodyShadows } from './bodyShadows.ts';
 import { Breath } from './breath.ts';
 import { CameraRig } from './cameraRig.ts';
+import { blendFaces, createFace, DarkEyes, drawCloseEyes, EYE_SHINE, type Onlooker } from './eyes.ts';
 import { Glows } from './glows.ts';
 import { Motes } from './motes.ts';
 import { GOAT_HEAD, GoatModel } from './goatModel.ts';
@@ -50,12 +51,6 @@ const UPRIGHT_SHADOW = { halfWidth: 0.46, halfLength: 0.55, height: 1.8 };
 // A goat that is not one is this much darker than a real goat.
 const DISGUISE_TINT = 0.045;
 const PRETENDS = { state: 'frozen' } as const;
-// How bright the eyes of the monster are, and how wide they glow in metres. The first number is for the flashlight on, and
-// the second for the flashlight off.
-const EYE_POWER = [1.1, 3.2] as const;
-const EYE_SIZE = [0.2, 0.28] as const;
-// Without the flashlight, a faint red haze lies around both eyes together.
-const EYE_HAZE = 0.75;
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -74,6 +69,8 @@ export class View {
   private readonly bars = new LightBars();
   private readonly shadows = new BodyShadows();
   private readonly glows = new Glows();
+  // The eyes in the dark, which neither the grass nor the dark edge of the picture may swallow.
+  private readonly eyeGlows = new Glows(true);
   private readonly breath = new Breath();
   private readonly motes: Motes;
   private readonly lens = new Lens();
@@ -91,6 +88,10 @@ export class View {
   private scenery: Scenery | undefined;
   private goats: GoatModel[] = [];
   private goatFade: number[] = [];
+  private goatEyes: DarkEyes[] = [];
+  private monsterEyes = new DarkEyes();
+  private readonly face = createFace();
+  private readonly otherFace = createFace();
   private monsterFade = 0;
   private mimicBar = 0;
   private sim: Simulation | null = null;
@@ -139,6 +140,8 @@ export class View {
     this.scene.add(this.ground, this.scenery.group, this.grass.group);
     this.goats = sim.goats.map((goat) => new GoatModel(goat.id, this.shared));
     this.goatFade = sim.goats.map(() => 0);
+    this.goatEyes = sim.goats.map(() => new DarkEyes());
+    this.monsterEyes = new DarkEyes();
     this.monsterFade = 0;
     this.pretence = 0;
     this.breath.clear();
@@ -159,7 +162,7 @@ export class View {
 
   // Parts that are used again every night.
   private lasting(): THREE.Object3D[] {
-    return [this.shepherd.rig.mesh, this.monster.rig.mesh, this.disguise.rig.mesh, this.shadows.mesh, this.bars.mesh, this.glows.points, this.motes.points, this.beam.mesh, this.lens.mesh];
+    return [this.shepherd.rig.mesh, this.monster.rig.mesh, this.disguise.rig.mesh, this.shadows.mesh, this.bars.mesh, this.glows.points, this.eyeGlows.points, this.motes.points, this.beam.mesh, this.lens.mesh];
   }
 
   // Frees everything, including the connection to the graphics card.
@@ -192,6 +195,7 @@ export class View {
     this.renderer.setSize(width, height, false);
     this.cameraRig.resize(width, height);
     this.glows.resize(height * ratio, this.cameraRig.camera.fov);
+    this.eyeGlows.resize(height * ratio, this.cameraRig.camera.fov);
     this.motes.resize(height * ratio, this.cameraRig.camera.fov);
     this.lens.uniforms.uAspect.value = width / height;
   }
@@ -211,6 +215,7 @@ export class View {
     if (this.shepherd.puffs > 0.1) this.breath.blow(this.shepherd.mouth(this.spot), facing, 0.9, 0.09 * this.shepherd.puffs, 9, dt);
     this.updateSight(sim, x, z, facing, dt);
     this.glows.begin();
+    this.eyeGlows.begin();
     this.shadows.begin();
     const lies = this.mauling !== null && this.mauling.fallen > 0.6;
     const heading = lies ? this.shepherd.rig.root.rotation.y : facing;
@@ -220,8 +225,9 @@ export class View {
     this.covered = approach(this.covered, player.hidden ? (player.speed > 0.2 ? 0.35 : 1) : 0, dt * 1.6);
     this.grass.closeOver(x + Math.sin(facing) * 0.2, z + Math.cos(facing) * 0.2, smoothstep(0, 1, this.covered));
     this.grass.closeAll();
-    this.drawMonster(sim, alpha, dt);
-    this.drawGoats(sim, x, z, alpha, dt);
+    const onlooker: Onlooker = { field: sim.field, shepherd: { x, z }, camera: this.cameraRig.camera.position, base: sim.layout.base };
+    this.drawMonster(sim, onlooker, alpha, dt);
+    this.drawGoats(sim, onlooker, alpha, dt);
     this.shadows.end();
     this.openRoof(sim, x, z, dt);
     this.sight.finish();
@@ -229,6 +235,7 @@ export class View {
     this.addLampGlows();
     this.breath.draw(this.glows, dt);
     this.glows.end();
+    this.eyeGlows.end();
     this.beam.mesh.visible = this.lightMix > 0.01;
     this.cameraRig.update(x, z, facing, this.lightMix, this.framing, this.time, dt);
     this.updateLens(sim, x, z, dt);
@@ -375,7 +382,7 @@ export class View {
     const power = inBeam * towards * fade * smoothstep(1.5, 4, away) * this.shared.night.uBeam.value.w;
     for (const side of [-0.085, 0.085]) {
       this.spot.set(side, 0.05, 0.1).applyMatrix4(head);
-      this.glows.add(this.spot.x, this.spot.y, this.spot.z, 0.42, 0.75, 1, 0.55, power);
+      this.glows.add(this.spot.x, this.spot.y, this.spot.z, 0.42, ...EYE_SHINE, power);
     }
   }
 
@@ -431,7 +438,7 @@ export class View {
     return fade > 0.4 && this.lightMix > 0;
   }
 
-  private drawMonster(sim: Simulation, alpha: number, dt: number): void {
+  private drawMonster(sim: Simulation, onlooker: Onlooker, alpha: number, dt: number): void {
     const { monster } = sim;
     const { mauling } = this;
     const x = mauling?.monster.x ?? lerp(monster.prevX, monster.x, alpha);
@@ -449,7 +456,7 @@ export class View {
     this.pretend(sim, x, z, heading, dt);
     const shadow = this.pretence > 0.5 ? GOAT_SHADOW : this.monster.rise > 0.55 ? UPRIGHT_SHADOW : CRAWLING_SHADOW;
     this.shadows.add(sim.layout.base, x, z, heading, 0, shadow, this.monsterFade, this.moonAt(this.monster.rig));
-    this.addGlare();
+    this.addMonsterEyes(onlooker, x, z, dt);
     this.trail.push(x, z, 0.75, 0.95);
     this.grass.openFor(x, z, this.monsterFade);
     this.showRoar(sim, x, z, heading, dt);
@@ -469,18 +476,27 @@ export class View {
     disguise.pose({ speed, walked, lit, home: false }, PRETENDS, x, z, heading, player.x, player.z, this.time, dt);
   }
 
-  // Two red points behind its hair, only where the monster itself is seen. They are brightest without the flashlight.
-  private addGlare(): void {
-    const shown = this.monster.glare * this.monster.rig.uniforms.uFade.value;
-    if (shown < 0.02) return;
-    const power = shown * lerp(EYE_POWER[1], EYE_POWER[0], this.lightMix) * (0.92 + 0.08 * Math.sin(this.time * 13));
-    const size = lerp(EYE_SIZE[1], EYE_SIZE[0], this.lightMix);
-    const middle = this.monster.eye(0, this.spot);
-    this.glows.add(middle.x, middle.y, middle.z, 1.3, 1, 0.05, 0.02, shown * (1 - this.lightMix) * EYE_HAZE, 0);
-    for (const side of [1, -1]) {
-      const { x, y, z } = this.monster.eye(side, this.spot);
-      this.glows.add(x, y, z, size, 0.95, 0.09, 0.03, power, 1);
+  // While it pretends, its eyes are where those of the goat are.
+  private addMonsterEyes(onlooker: Onlooker, x: number, z: number, dt: number): void {
+    const face = this.monster.face(this.face);
+    if (this.mauling !== null) {
+      drawCloseEyes(this.glows, face, this.monster.glare, this.lightMix);
+      return;
     }
+    if (this.pretence > 0) blendFaces(face, this.disguise.face(this.otherFace), smoothstep(0.1, 0.7, this.pretence));
+    this.monsterEyes.draw(this.eyeGlows, face, { x, z }, onlooker, this.monster.glare, this.beamAt(onlooker.field, x, z), dt);
+  }
+
+  // How well the flashlight reaches a place, from 0 to 1, whatever is left of the battery.
+  private beamAt(field: Field, x: number, z: number): number {
+    if (this.lightMix <= 0) return 0;
+    const eye = this.shared.night.uEye.value;
+    const aim = this.shared.night.uAim.value;
+    const beam = this.shared.night.uBeam.value;
+    const away = Math.hypot(x - eye.x, z - eye.y);
+    const turn = ((x - eye.x) * aim.x + (z - eye.y) * aim.y) / Math.max(away, 0.01);
+    const inside = smoothstep(beam.y, beam.x, turn) * (1 - smoothstep(beam.z * 0.92, beam.z * 1.05, away));
+    return inside > 0 ? this.lightMix * inside * field.lightBetween(eye.x, eye.y, x, z) : 0;
   }
 
   // The roar shows in the air, bends the grass around the monster, and shakes the picture when it is close.
@@ -495,7 +511,8 @@ export class View {
     if (this.monsterFade > 0.5) this.breath.blow(this.monster.mouth(this.spot), heading, 3.2, 0.16 * roaring, 22, dt);
   }
 
-  private drawGoats(sim: Simulation, eyeX: number, eyeZ: number, alpha: number, dt: number): void {
+  private drawGoats(sim: Simulation, onlooker: Onlooker, alpha: number, dt: number): void {
+    const { x: eyeX, z: eyeZ } = onlooker.shepherd;
     this.bars.begin();
     for (const herd of sim.herds) {
       for (const goat of herd.goats) {
@@ -515,6 +532,7 @@ export class View {
         if (goat.speed > 0.2) this.trail.push(x, z, 0.55, 0.8);
         if (!goat.home) this.grass.openFor(x, z, fade);
         if (goat.home) continue;
+        if (this.mauling === null) this.goatEyes[goat.id]!.draw(this.eyeGlows, model.face(this.face), { x, z }, onlooker, 0, this.beamAt(sim.field, x, z), dt);
         if (this.castsShadow(fade)) this.sight.addShadow(x, z, eyeX, eyeZ, 0.3);
         const wanted = herd.awake || goat.lit || herd.bar > 0.02 ? 1 : 0;
         this.bars.add(x, 1.72 + model.rig.lift, z, herd.bar, clamp(fade * wanted, 0, 1));
