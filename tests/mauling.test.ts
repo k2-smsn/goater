@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { Mauling, STRIKES } from '../src/render/mauling.ts';
+import { BITES, Mauling, STRIKES } from '../src/render/mauling.ts';
+import { MonsterModel } from '../src/render/monsterModel.ts';
 import { createNightUniforms } from '../src/render/nightShader.ts';
 import { ShepherdModel } from '../src/render/shepherdModel.ts';
 import { HEADING_SOUTH, scene } from './scene.ts';
@@ -19,12 +20,46 @@ function after(seconds: number, blocked: (x: number, z: number) => boolean = OPE
 }
 
 describe('the mauling', () => {
-  it('throws the shepherd away from the monster, which lands on top', () => {
+  it('throws the shepherd away from the monster, which crouches beside them and faces the chest', () => {
     const mauling = after(0.6);
     expect(Math.cos(mauling.heading)).toBeCloseTo(1);
     expect(mauling.fallen).toBe(1);
-    expect(Math.hypot(mauling.monster.x - BODY.x, mauling.monster.z - BODY.z)).toBeLessThan(0.3);
-    expect(mauling.monster.y).toBeCloseTo(0);
+    const { x, y, z, heading } = mauling.monster;
+    expect(y).toBeCloseTo(0);
+    // The chest lies between the hips and the head.
+    const chest = { x: x + Math.sin(heading) * 0.7, z: z + Math.cos(heading) * 0.7 };
+    expect(chest.x).toBeCloseTo(BODY.x);
+    expect(chest.z).toBeGreaterThan(BODY.z + 0.3);
+    expect(chest.z).toBeLessThan(BODY.z + 0.8);
+  });
+
+  it('faces the side where the flashlight lies, so its light falls on the monster', () => {
+    const { heading, monster, torch } = after(0.7);
+    expect(Math.sign(Math.sin(monster.heading - heading))).toBe(Math.sign(torch.x - BODY.x));
+  });
+
+  it('bites between the strikes', () => {
+    for (const at of BITES) {
+      const mauling = after(at + 0.02);
+      expect(mauling.bite).toBeGreaterThan(0.9);
+      expect(mauling.strikes[0] + mauling.strikes[1]).toBeLessThan(0.5);
+    }
+  });
+
+  it('lifts the shepherd with both hands and slams them down with the last strike', () => {
+    const [slam] = STRIKES[STRIKES.length - 1]!;
+    expect(after(slam - 0.08).lifted).toBeGreaterThan(0.9);
+    expect(after(slam + 0.02).lifted).toBe(0);
+    expect(after(slam + 0.02).strikes).toEqual([1, 1]);
+  });
+
+  it('drags the shepherd off at the end, unless something is in the way', () => {
+    const moved = (blocked?: (x: number, z: number) => boolean) => {
+      const { shepherd } = after(2.7, blocked);
+      return Math.hypot(shepherd.x - BODY.x, shepherd.z - BODY.z);
+    };
+    expect(moved()).toBeGreaterThan(0.8);
+    expect(moved((x, z) => Math.hypot(x - BODY.x, z - BODY.z) > 1.3)).toBe(0);
   });
 
   it('does not throw anybody into something solid', () => {
@@ -46,7 +81,7 @@ describe('the mauling', () => {
     let hits = 0;
     for (let i = 0; i < 180; i++) {
       mauling.update(FRAME);
-      if (mauling.hits()) hits++;
+      if (mauling.hits() > 0) hits++;
     }
     expect(hits).toBe(STRIKES.length + 1);
   });
@@ -55,6 +90,28 @@ describe('the mauling', () => {
     expect(after(1.85).dark).toBe(0);
     expect(after(1.95).light).toBe(0);
     expect(after(2.7).dark).toBe(1);
+  });
+});
+
+describe('the monster over the shepherd', () => {
+  it('rears up between the strikes and brings its hands down on the body', () => {
+    const { monster } = scene();
+    monster.state = 'chase';
+    const model = new MonsterModel({ night: createNightUniforms(), uFrameSeed: { value: 0 } });
+    const mauling = new Mauling(BODY, MONSTER, OPEN);
+    const hand = (bone: number) => new THREE.Vector3().setFromMatrixPosition(model.rig.bone(bone).matrixWorld);
+    const until = (seconds: number) => {
+      while (mauling.time < seconds) {
+        mauling.update(FRAME);
+        const { x, y, z, heading } = mauling.monster;
+        model.pose(monster, x, z, heading, 1, mauling.time, FRAME, BODY, 'open', { lift: y, blows: mauling });
+      }
+    };
+    until(0.52);
+    const [left, right] = [hand(8), hand(11)];
+    expect(Math.min(left.y, right.y)).toBeGreaterThan(1.1);
+    until(STRIKES[0][0] + 0.01);
+    expect(Math.min(hand(8).y, hand(11).y)).toBeLessThan(0.45);
   });
 });
 

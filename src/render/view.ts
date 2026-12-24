@@ -278,9 +278,10 @@ export class View {
     this.mauling ??= new Mauling({ x, z }, sim.monster, (atX, atZ) => sim.field.isBlocked(atX, atZ, 0.2));
     const { mauling } = this;
     mauling.update(dt);
-    this.shepherd.fall(mauling, x, z, this.time);
-    this.trail.push(x, z, 2.6 * Math.min(1, 0.4 + mauling.fallen), 1);
-    if (mauling.hits()) this.cameraRig.bump(0.75);
+    const lies = mauling.shepherd;
+    this.shepherd.fall(mauling, lies.x, lies.z, this.time);
+    this.trail.push(lies.x, lies.z, 2.6 * Math.min(1, 0.4 + mauling.fallen), 1);
+    this.cameraRig.bump(mauling.hits());
     this.cameraRig.close = mauling.close;
   }
 
@@ -439,7 +440,7 @@ export class View {
     const { mauling } = this;
     const x = mauling?.monster.x ?? lerp(monster.prevX, monster.x, alpha);
     const z = mauling?.monster.z ?? lerp(monster.prevZ, monster.z, alpha);
-    const heading = mauling?.heading ?? monster.prevHeading + angleDelta(monster.prevHeading, monster.heading) * alpha;
+    const heading = mauling?.monster.heading ?? monster.prevHeading + angleDelta(monster.prevHeading, monster.heading) * alpha;
     const risen = this.monster.rise > 0.55;
     const flat = !risen && monster.state !== 'mimic';
     const seen = mauling !== null ? 1 : this.visibility(sim, x, z, risen ? 99 : CONFIG.vision.animalGrassDepth * 0.5, flat);
@@ -448,7 +449,7 @@ export class View {
     else this.mimicBar = approach(this.mimicBar, 0, dt * 3);
     const terrain = sim.field.terrainAt(x, z);
     const footing = terrain === TALL ? 'grass' : terrain === MUD ? 'mud' : 'open';
-    this.monster.pose(monster, x, z, heading, alpha, this.time, dt, sim.player, footing, mauling && { lift: mauling.monster.y, strikes: mauling.strikes });
+    this.monster.pose(monster, x, z, heading, alpha, this.time, dt, sim.player, footing, mauling && { lift: mauling.monster.y, blows: mauling });
     this.pretend(sim, x, z, heading, dt);
     const shadow = this.pretence > 0.5 ? GOAT_SHADOW : this.monster.rise > 0.55 ? UPRIGHT_SHADOW : CRAWLING_SHADOW;
     this.shadows.add(sim.layout.base, x, z, heading, 0, shadow, this.monsterFade, this.moonAt(this.monster.rig));

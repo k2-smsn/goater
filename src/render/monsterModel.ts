@@ -8,6 +8,7 @@ import { angleDelta, approach, clamp, headingOf, lerp, smoothstep } from '../sim
 import { bobHeight, type Monster } from '../sim/monster.ts';
 import { Rng } from '../sim/rng.ts';
 import type { SharedUniforms } from './materials.ts';
+import type { Mauling } from './mauling.ts';
 import { Rig, type BoneSpec } from './rig.ts';
 import { ball, limb, merge, skin, type Rgb, type Vec } from './shapes.ts';
 
@@ -344,8 +345,8 @@ const HANGS = 0.82;
 export interface Attack {
   // How high it is above the ground while it leaps.
   lift: number;
-  // How far each hand has come down in its strike, from 0 for raised to 1 for down.
-  strikes: readonly [number, number];
+  // How far each hand has come down in its strike, from 0 for raised to 1 for down, and the other movements of the mauling.
+  blows: Pick<Mauling, 'strikes' | 'rakes' | 'bite' | 'grip' | 'lifted'>;
 }
 
 // What it walks on, which decides how it moves in a chase. In tall grass it runs up and down, and drops to its hands in
@@ -439,7 +440,7 @@ export class MonsterModel {
     const chasing = monster.state === 'chase';
     this.hunt = approach(this.hunt, chasing ? 1 : 0, dt * 4);
     this.sniff = approach(this.sniff, monster.state === 'search' ? 1 : 0, dt * 2.5);
-    this.attacking = approach(this.attacking, attacks ? 1 : 0, dt * 6);
+    this.attacking = approach(this.attacking, attacks ? 1 : 0, dt * 9);
     this.going = approach(this.going, clamp(monster.speed / 1.3, 0, 1), dt * 5);
     this.haste = approach(this.haste, chasing ? 0 : smoothstep(2.4, 4.2, monster.speed), dt * 4);
     this.phase += clamp(monster.walked - this.lastWalked, 0, 1) / this.stride(ROUND);
@@ -543,22 +544,31 @@ export class MonsterModel {
     }
   }
 
-  // On top of the shepherd. The arms come down in turns, and the head jerks with every strike.
+  // Crouched beside the shepherd. It rears up before every strike and comes down with its whole body, drags its claws towards
+  // itself, and snaps down with its head in between.
   private strike(s: Shape, attack: Attack, time: number): void {
-    const { strikes } = attack;
+    const { strikes, rakes, bite, grip, lifted } = attack.blows;
     const hit = Math.max(strikes[0], strikes[1]);
-    setBody(s, 0.47, -0.36, -0.52 + hit * 0.16, -0.2, 0.06 + hit * 0.2, 0.4, 0.42 + hit * 0.12);
-    s[TWIST] = (strikes[1] - strikes[0]) * 0.32;
-    s[LOOKS_TO] = (strikes[0] - strikes[1]) * 0.25;
-    s[TILT] = Math.sin(time * 6.1) * 0.22;
-    s[OPEN] = 0.75 - hit * 0.45;
+    const down = Math.max(hit, bite, grip * 0.6);
+    const thrash = bite * (1 - grip);
+    setBody(s, 0.54 - down * 0.08, -0.24 + down * 0.05, lerp(-1.02, -0.32, down) + bite * 0.3 - lifted * 0.45, -0.24 + down * 0.1, -0.12 + down * 0.4, 0.3 + bite * 0.3, 0.5 - bite * 0.2);
+    s[TWIST] = (strikes[1] - strikes[0]) * 0.5 * (1 - grip);
+    s[ROLL] = (strikes[0] - strikes[1]) * 0.16;
+    // It shakes its head like a dog with something in its mouth.
+    s[LOOKS_TO] = (strikes[0] - strikes[1]) * 0.2 + Math.sin(time * 34) * 0.5 * thrash;
+    s[TILT] = Math.sin(time * 6.1) * 0.15 + Math.sin(time * 29 + 1) * 0.4 * thrash;
+    s[OPEN] = lerp(1.05, 0.2, bite);
     s[BREATH] = 1;
     for (const side of [1, -1]) {
       const end = side > 0 ? 0 : 1;
-      const down = strikes[end as 0 | 1];
-      // The hand goes up and back in a bow, and comes down in front.
-      setEnd(s, end, side * lerp(0.42, 0.1, down), lerp(1.12, 0.3, down), lerp(0.2, 0.62, down) + Math.sin(down * Math.PI) * 0.14, lerp(-0.9, 0.5, down));
-      setEnd(s, end + 2, side * 0.3, ANKLE, -0.3 + side * 0.04, 0);
+      const share = strikes[end as 0 | 1];
+      const rake = rakes[end as 0 | 1];
+      // The hand goes up and back in a bow, comes down in front, and rakes across the chest.
+      const x = side * lerp(0.5, lerp(0.2, -0.16, rake), share);
+      const y = lerp(1.42, 0.24 + Math.sin(rake * Math.PI) * 0.05, share);
+      const z = lerp(-0.06, lerp(0.74, 0.46, rake), share) + Math.sin(share * Math.PI) * 0.22;
+      setEnd(s, end, lerp(x, side * 0.15, grip), lerp(y, 0.26 + lifted * 0.46, grip), lerp(z, 0.6 - lifted * 0.1, grip), lerp(lerp(-1.1, 0.5, share), 0.2 - lifted * 0.7, grip));
+      setEnd(s, end + 2, side * 0.27, ANKLE, -0.16 + side * 0.09, 0);
     }
   }
 
