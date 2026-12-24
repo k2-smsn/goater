@@ -27,8 +27,13 @@ export class Rig {
   readonly uniforms: BodyUniforms;
   // How far the ground under the feet is raised.
   lift = 0;
+  private readonly specs: readonly BoneSpec[];
+  // How many times its own length each bone has right now.
+  private readonly lengths: number[];
 
   constructor(specs: readonly BoneSpec[], geometry: THREE.BufferGeometry, shared: SharedUniforms) {
+    this.specs = specs;
+    this.lengths = specs.map(() => 1);
     this.root = new THREE.Object3D();
     this.bones = specs.map((spec) => {
       const bone = new THREE.Object3D();
@@ -48,6 +53,12 @@ export class Rig {
 
   turn(index: number, x: number, y = 0, z = 0): void {
     this.bones[index]!.rotation.set(x, y, z);
+  }
+
+  // Makes both parts of a limb longer. The hand or foot at the end keeps its size. Use it before reaching with the limb.
+  stretch(upper: number, lower: number, end: number, times: number): void {
+    this.lengths[upper] = this.lengths[lower] = times;
+    for (const bone of [lower, end]) this.bones[bone]!.position.y = this.specs[bone]!.at[1] * times;
   }
 
   // Bends an arm or a leg so that its end gets to a target, which is measured from the joint in the space of the parent.
@@ -77,7 +88,10 @@ export class Rig {
   sync(): void {
     this.root.updateMatrixWorld(true);
     const slots = this.uniforms.uBones.value;
-    for (let i = 0; i < this.bones.length; i++) slots[i]!.copy(this.bones[i]!.matrixWorld);
+    for (let i = 0; i < this.bones.length; i++) {
+      slots[i]!.copy(this.bones[i]!.matrixWorld);
+      if (this.lengths[i] !== 1) slots[i]!.scale(scratch.way.set(1, this.lengths[i]!, 1));
+    }
   }
 
   dispose(): void {

@@ -33,7 +33,7 @@ function walking(changes: Partial<Monster>, footing: Footing = 'open') {
 }
 
 describe('the body of the monster', () => {
-  it.each([['wander', 2.2], ['wander', 5.3], ['search', 2.7], ['investigate', 4.1]] as const)('crawls on its hands and feet in %s at %s metres per second, with its head low', (state, speed) => {
+  it.each([['wander', 3.2], ['wander', 6.3], ['search', 3.7], ['investigate', 5.1]] as const)('crawls on its hands and feet in %s at %s metres per second, with its head low', (state, speed) => {
     const { step, place } = walking({ state, speed });
     for (let i = 0; i < 240; i++) {
       step();
@@ -46,7 +46,7 @@ describe('the body of the monster', () => {
   });
 
   it('runs on its feet in the open, bent over, and does not slide', () => {
-    const { step, run, place, monster } = walking({ state: 'chase', speed: 6.2 });
+    const { step, run, place, monster } = walking({ state: 'chase', speed: 7.2 });
     run(1);
     let slid = 0;
     let held = 0;
@@ -68,6 +68,28 @@ describe('the body of the monster', () => {
     expect(slid / held).toBeLessThan(0.25);
   });
 
+  it('reaches for a shepherd close by with one arm, which grows longer and stops short of them', () => {
+    const { model, monster, place } = walking({ state: 'chase', speed: 7.2 });
+    const player = { x: 50, z: 50 };
+    // How far each hand is in front of the monster after a while at this distance.
+    const hands = (away: number, changes: Partial<Monster> = {}) => {
+      Object.assign(monster, { z: player.z + away, prevZ: player.z + away, ...changes });
+      for (let i = 0; i < 60; i++) {
+        monster.walked += monster.speed * FRAME;
+        model.pose(monster, monster.x, monster.z, Math.PI, 1, i * FRAME, FRAME, player);
+      }
+      return HANDS.map((bone) => monster.z - place(bone).z).sort((a, b) => b - a) as [number, number];
+    };
+    expect(hands(9)[0]).toBeLessThan(1.3);
+    const [reaching, other] = hands(3);
+    expect(reaching).toBeGreaterThan(2.2);
+    expect(reaching).toBeLessThan(2.8);
+    expect(other).toBeLessThan(1.3);
+    expect(hands(1.2)[0]).toBeLessThan(1);
+    expect(hands(3, { roar: 0.5, speed: 0 })[0]).toBeLessThan(1.3);
+    expect(hands(3, { state: 'search', roar: 0, speed: 3.7 })[0]).toBeLessThan(1.3);
+  });
+
   it('drops to its hands and gets up again in tall grass', () => {
     const { monster, run, place } = walking({ state: 'chase', speed: 5 }, 'grass');
     run(1);
@@ -77,7 +99,7 @@ describe('the body of the monster', () => {
     expect(place(HEAD).y).toBeGreaterThan(1.1);
   });
 
-  it.each([2.2, 5.3])('does not slide its hands over the ground while it crawls at %s metres per second', (speed) => {
+  it.each([3.2, 6.3])('does not slide its hands over the ground while it crawls at %s metres per second', (speed) => {
     const { step, place, monster } = walking({ state: 'wander', speed });
     for (let i = 0; i < 90; i++) step();
     let slid = 0;
