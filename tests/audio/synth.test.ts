@@ -65,8 +65,9 @@ describe('synthesised sounds', () => {
     const data = make();
     let largest = 0;
 
-    for (let i = 1; i < data.length; i++)
+    for (let i = 1; i < data.length; i++) {
       largest = Math.max(largest, Math.abs(data[i]! - data[i - 1]!));
+    }
 
     expect(Math.abs(data[0]! - data.at(-1)!)).toBeLessThanOrEqual(largest * 1.05 + 0.01);
   });

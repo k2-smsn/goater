@@ -89,8 +89,9 @@ function widened(cells: Float32Array, size: number): Float32Array {
     let sum = 0;
 
     for (let dz = -1; dz <= 1; dz++) {
-      for (let dx = -1; dx <= 1; dx++)
+      for (let dx = -1; dx <= 1; dx++) {
         sum += cells[clamp(z + dz, 0, size - 1) * size + clamp(x + dx, 0, size - 1)]!;
+      }
     }
 
     return sum / 9;
@@ -272,8 +273,9 @@ function eachPixel(
   const bottom = Math.min(side - 1, Math.ceil((z + reachZ) * DETAIL));
 
   for (let pz = top; pz <= bottom; pz++) {
-    for (let px = left; px <= right; px++)
+    for (let px = left; px <= right; px++) {
       change((pz * side + px) * 4, (px + 0.5) / DETAIL, (pz + 0.5) / DETAIL);
+    }
   }
 }
 
@@ -335,8 +337,9 @@ export class NoiseTiles {
       max = Math.max(max, value);
     }
 
-    for (let i = 0; i < sum.length; i++)
+    for (let i = 0; i < sum.length; i++) {
       this.values[i * 4 + channel] = ((sum[i]! - min) / (max - min)) * 255;
+    }
   }
 
   // Takes a place in tiles, so 1 is one full repeat.

@@ -97,8 +97,9 @@ function inMud(field: Field, x: number, z: number): number {
       x + dx < field.size &&
       z + dz < field.size &&
       field.terrainAt(x + dx, z + dz) === MUD
-    )
+    ) {
       count++;
+    }
   }
 
   return count === 5 ? 1 : 0;
@@ -155,8 +156,9 @@ export function createDetailTile(): THREE.DataTexture {
   const at = (x: number, y: number) =>
     (Math.round(y) & (SIDE - 1)) * SIDE + (Math.round(x) & (SIDE - 1));
 
-  for (let i = 0; i < 9000; i++)
+  for (let i = 0; i < 9000; i++) {
     blot(soil, at, rng.range(0, SIDE), rng.range(0, SIDE), rng.range(1, 6), rng.range(-0.1, 0.1));
+  }
 
   for (let i = 0; i < 130; i++) crack(soil, at, rng);
   for (let i = 0; i < 1500; i++) pebble(soil, at, rng, rng.range(1, 2.4), 0.55);
@@ -223,12 +225,13 @@ function stroke(out: Float32Array, at: At, rng: Rng): void {
   const tone = rng.range(0.35, 0.78);
   const bend = rng.range(-0.07, 0.07);
 
-  for (let i = 0; i < long; i++)
+  for (let i = 0; i < long; i++) {
     out[at(x + Math.cos(way + bend * i) * i, y + Math.sin(way + bend * i) * i)] = lerp(
       0.25,
       tone,
       i / long,
     );
+  }
 }
 
 function pebble(out: Float32Array, at: At, rng: Rng, radius: number, tone: number): void {
@@ -247,12 +250,13 @@ function pebble(out: Float32Array, at: At, rng: Rng, radius: number, tone: numbe
       const v = (dy * cos - dx * sin) / (radius * flat);
       const away = Math.hypot(u, v) * (1 + 0.1 * Math.sin(Math.atan2(v, u) * corner + turn * 9));
 
-      if (away < 1)
+      if (away < 1) {
         out[at(x + dx, y + dy)] = clamp(
           own * (1 - ((dx * 0.7 + dy * 0.62) / radius) * 0.65) * (1 - away ** 4 * 0.45),
           0.14,
           1,
         );
+      }
     }
   }
 }

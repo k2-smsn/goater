@@ -75,8 +75,9 @@ function drops(light: number[]): number[] {
   let turn = light[0]!;
 
   light.forEach((now, i) => {
-    if (falling ? now < turn : now > turn) turn = now;
-    else if (!falling && now < turn * 0.9) {
+    if (falling ? now < turn : now > turn) {
+      turn = now;
+    } else if (!falling && now < turn * 0.9) {
       starts.push(i * FRAME);
       falling = true;
       turn = now;
@@ -164,8 +165,9 @@ describe('the flicker of the flashlight', () => {
   });
 
   it('never fails more than three times in a second, however close the monster is', () => {
-    for (const away of [1, 4, 12])
+    for (const away of [1, 4, 12]) {
       expect(mostInOneSecond(failures(watch(aimedAt({ away }), 600)))).toBeLessThanOrEqual(3);
+    }
   });
 
   it('keeps to that when the light sweeps over the monster all the time, and with an empty battery', () => {
@@ -232,8 +234,9 @@ describe('the flicker of the flashlight', () => {
 
   it('only sinks slowly with reduced motion', () => {
     const light = watch(aimedAt({ away: 3 }), 30, { gentle: true });
-    for (let i = 1; i < light.length; i++)
+    for (let i = 1; i < light.length; i++) {
       expect(Math.abs(light[i]! - light[i - 1]!)).toBeLessThan(0.03);
+    }
 
     expect(Math.min(...light)).toBeLessThan(0.3);
     expect(Math.max(...light.slice(120))).toBeLessThan(0.35);

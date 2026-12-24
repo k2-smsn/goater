@@ -109,8 +109,9 @@ export class Game {
 
     // A tap only counts once the finger leaves the screen, and a browser may also stop the sound
     // again later. So every press starts it, and not only the first one.
-    for (const kind of ['pointerdown', 'pointerup', 'keydown'])
+    for (const kind of ['pointerdown', 'pointerup', 'keydown']) {
       window.addEventListener(kind, () => this.sound.start());
+    }
 
     window.addEventListener('keydown', (event) => !event.repeat && this.skipEnd());
     window.addEventListener('pointerdown', () => this.skipEnd());

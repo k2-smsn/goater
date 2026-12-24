@@ -42,8 +42,9 @@ function until(
   input: Partial<Input> = {},
 ): GameEvent[] {
   const events: GameEvent[] = [];
-  for (let i = 0; i < seconds * 10 && !done() && sim.status === 'playing'; i++)
+  for (let i = 0; i < seconds * 10 && !done() && sim.status === 'playing'; i++) {
     events.push(...run(sim, 0.1, input));
+  }
 
   return events;
 }
@@ -350,7 +351,8 @@ describe('the growl', () => {
   });
 
   it('is much louder at the start of a chase than when the monster only comes to look', () => {
-    for (const away of [5, 20, 50])
+    for (const away of [5, 20, 50]) {
       expect(callLevel('attack', 1, away, 0)).toBeGreaterThan(callLevel('growl', 1, away, 0) * 2);
+    }
   });
 });

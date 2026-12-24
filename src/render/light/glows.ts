@@ -40,10 +40,12 @@ export class Glows {
         uniform float uPixels;
         varying vec4 vLook;
         varying float vCore;
+
         void main() {
           vLook = look;
           vCore = size.y;
           vec4 place = viewMatrix * vec4(position, 1.0);
+
           gl_Position = projectionMatrix * place;
           gl_PointSize = size.x * uPixels / -place.z;
         }`,
@@ -51,10 +53,12 @@ export class Glows {
       fragmentShader: `
         varying vec4 vLook;
         varying float vCore;
+
         void main() {
           float gap = length(gl_PointCoord - 0.5) * 2.0;
           float soft = pow(max(0.0, 1.0 - gap), 2.2);
           float core = 1.0 - smoothstep(0.1, 0.32, gap);
+
           gl_FragColor = vec4(vLook.rgb * (soft * 0.55 + core * vCore) * vLook.a, 1.0);
         }`,
     });

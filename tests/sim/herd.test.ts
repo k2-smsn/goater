@@ -7,7 +7,6 @@ function pair(gap: number) {
   const sim = scene({
     night: 3,
     player: { x: 50, z: 60 },
-
     goats: [
       { x: 50, z: 70 },
       { x: 50 + gap, z: 70 },
@@ -54,7 +53,6 @@ describe('a herd', () => {
     const sim = scene({
       night: 3,
       player: { x: 50, z: 60 },
-
       goats: [
         { x: 48.6, z: 63.5 },
         { x: 52, z: 70.5 },
@@ -77,7 +75,6 @@ describe('a herd', () => {
     const sim = scene({
       night: 3,
       player: { x: 50, z: 50 },
-
       goats: [
         { x: 50, z: 53 },
         { x: 50, z: 72 },
@@ -131,15 +128,18 @@ describe('a herd', () => {
 
     const before = sim.goats.map(({ x, z }) => ({ x, z }));
     run(sim, 3);
-    for (const [i, goat] of sim.goats.entries())
+    for (const [i, goat] of sim.goats.entries()) {
       expect(distance(goat.x, goat.z, before[i]!.x, before[i]!.z)).toBeLessThan(0.3);
+    }
 
     // A goat that is held back by the others would walk on the spot.
     for (const goat of sim.goats) expect(goat.speed).toBeLessThan(0.2);
 
-    for (const goat of sim.goats)
-      for (const other of sim.goats)
+    for (const goat of sim.goats) {
+      for (const other of sim.goats) {
         if (goat !== other) expect(distance(goat.x, goat.z, other.x, other.z)).toBeGreaterThan(0.9);
+      }
+    }
   });
 
   it('shares one bar: lighting any member fills it for all, and all freeze together', () => {

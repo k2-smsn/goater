@@ -14,8 +14,9 @@ function volume(geometry: THREE.BufferGeometry): number {
   const corner = (i: number) => new THREE.Vector3().fromBufferAttribute(position, i);
   let sum = 0;
 
-  for (let i = 0; i < position.count; i += 3)
+  for (let i = 0; i < position.count; i += 3) {
     sum += corner(i).dot(corner(i + 1).cross(corner(i + 2))) / 6;
+  }
 
   return sum;
 }

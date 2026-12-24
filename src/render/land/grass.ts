@@ -271,7 +271,6 @@ function createGrassMaterial(
   return new THREE.ShaderMaterial({
     uniforms,
     side: THREE.DoubleSide,
-
     defines:
       kind === 'tall'
         ? { TALL_GRASS: 1, ROOTS: AT_ROOTS_TALL, LEANS: '0.24' }
@@ -279,6 +278,7 @@ function createGrassMaterial(
 
     vertexShader: `
       ${NIGHT_GLSL}
+
       attribute vec4 blade;
       uniform sampler2D uTerrain;
       uniform sampler2D uTrail;
@@ -295,35 +295,65 @@ function createGrassMaterial(
         vec4 land = textureLod(uTerrain, root / uSize, 0.0);
         float random = blade.z;
         float other = fract(random * 57.31 + blade.w * 13.7);
+
         #ifdef TALL_GRASS
           float grown = smoothstep(0.12, 0.6, land.r);
+
           // Towards the edge of a patch there are fewer blades, not only lower ones.
-          float height = grown * mix(1.3, 1.75, other) * (0.94 + 0.12 * land.a) * step(fract(random * 91.7), grown * 1.3 + 0.12);
+          float height =
+            grown *
+            mix(1.3, 1.75, other) *
+            (0.94 + 0.12 * land.a) *
+            step(fract(random * 91.7), grown * 1.3 + 0.12);
           float width = 0.06;
-          // Most blades that stand between the camera and an animal in view are low, so it can be found.
+
+          // Most blades that stand between the camera and an animal in view are low, so it can be
+          // found.
           float inFront = 0.0;
+
           for (int i = 0; i < ${ANIMALS}; i++) {
             if (uAnimals[i].z <= 0.0) continue;
+
             vec2 from = root - uAnimals[i].xy;
             vec2 toCamera = normalize(cameraPosition.xz - uAnimals[i].xy);
             float near = dot(from, toCamera);
             float side = abs(from.x * toCamera.y - from.y * toCamera.x);
-            inFront = max(inFront, uAnimals[i].z * smoothstep(-0.5, 0.0, near) * (1.0 - smoothstep(1.1, 1.9, near)) * (1.0 - smoothstep(0.6, 1.0, side)));
+
+            inFront = max(
+              inFront,
+              uAnimals[i].z *
+              smoothstep(-0.5, 0.0, near) *
+              (1.0 - smoothstep(1.1, 1.9, near)) *
+              (1.0 - smoothstep(0.6, 1.0, side))
+            );
           }
+
           height *= 1.0 - 0.66 * inFront * step(fract(random * 37.3), 0.8);
         #else
           float grown = (1.0 - smoothstep(0.25, 0.6, land.g)) * (1.0 - 0.8 * land.r);
+
           // All blades of a tuft are about as tall, and hardly any grow where the soil is bare.
           float tuft = fract(floor(blade.w * float(TUFTS)) * 0.618);
-          grown *= 1.0 - 0.9 * smoothstep(0.25, 0.55, textureLod(uWear, root / uSize, 0.0).r + tuft * 0.2 - 0.1);
-          float height = min(0.5, grown * mix(0.23, 0.52, tuft * tuft) * mix(0.65, 1.15, other) * (0.75 + 0.5 * land.a));
+          grown *=
+            1.0 -
+            0.9 * smoothstep(0.25, 0.55, textureLod(uWear, root / uSize, 0.0).r + tuft * 0.2 - 0.1);
+          float height = min(
+            0.5,
+            grown * mix(0.23, 0.52, tuft * tuft) * mix(0.65, 1.15, other) * (0.75 + 0.5 * land.a)
+          );
           float width = 0.03;
         #endif
+
         // Extra blades shrink away before their chunk changes to the simpler kind, so nothing pops.
         float fromFocus = distance(root, uFocus);
-        float thinning = smoothstep(${(DETAIL_RADIUS - 4).toFixed(1)}, ${DETAIL_RADIUS.toFixed(1)}, fromFocus);
+        float thinning = smoothstep(
+          ${(DETAIL_RADIUS - 4).toFixed(1)},
+          ${DETAIL_RADIUS.toFixed(1)},
+          fromFocus
+        );
         height *= 1.0 - thinning * step(${FAR_SHARE.toFixed(2)}, blade.w);
         width *= 1.0 + thinning * 0.6;
+
         // The outermost chunks reach past the wall, where no grass grows.
         if (height < 0.03 || max(root.x, root.y) > uSize) {
           vColor = vec3(0.0);
@@ -334,61 +364,103 @@ function createGrassMaterial(
         float t = position.y;
         Sight s = sightAt(vec3(root.x, height * t, root.y), 0.25);
 
-        // Waves roll over the field and grow with the wind that is heard. Grass that is not being watched moves
-        // much less.
+        // Waves roll over the field and grow with the wind that is heard. Grass that is not being
+        // watched moves much less.
         vec2 gustAt = root * 0.017 - vec2(uTime * 0.045, uTime * 0.03);
         float wave = textureLod(uNoise, gustAt, 0.0).r;
         float flutter = sin(uTime * (1.7 + random) + random * 40.0 + root.x * 0.6);
         float calm = mix(0.25, 1.0, s.vision);
-        vec2 lean = vec2(0.8, 0.5) * ((wave - 0.35) * mix(0.45, 1.2, uGust) + uGust * 0.16 + flutter * mix(0.045, 0.11, uGust)) * calm;
+        vec2 lean =
+          vec2(0.8, 0.5) *
+          (
+            (wave - 0.35) * mix(0.45, 1.2, uGust) + uGust * 0.16 + flutter * mix(0.045, 0.11, uGust)
+          ) *
+          calm;
+
         float yaw = random * TURN;
         lean += vec2(sin(yaw * 3.0), cos(yaw * 3.0)) * LEANS;
 
-        vec2 pushed = (textureLod(uTrail, root / ${TRAIL_SIZE.toFixed(1)}, 0.0).rg * 255.0 - 128.0) / 127.0;
-        float inTrail = 1.0 - smoothstep(14.0, 15.5, max(abs(root.x - uEye.x), abs(root.y - uEye.y)));
+        vec2 pushed =
+          (textureLod(uTrail, root / ${TRAIL_SIZE.toFixed(1)}, 0.0).rg * 255.0 - 128.0) / 127.0;
+        float inTrail =
+          1.0 - smoothstep(14.0, 15.5, max(abs(root.x - uEye.x), abs(root.y - uEye.y)));
         pushed *= inTrail;
+
         float press = min(1.0, length(pushed));
         lean = mix(lean, pushed * 1.45, min(1.0, press * 1.6));
 
         #ifdef TALL_GRASS
-          // Many of the blades around somebody who hides lean over them, each towards a place of its own.
-          vec2 toHiding = uHiding.xy + (vec2(fract(random * 17.3), fract(random * 71.9)) - 0.5) * 1.1 - root;
+          // Many of the blades around somebody who hides lean over them, each towards a place of
+          // its own.
+          vec2 toHiding =
+            uHiding.xy + (vec2(fract(random * 17.3), fract(random * 71.9)) - 0.5) * 1.1 - root;
           float over = uHiding.z * (1.0 - smoothstep(0.8, 1.4, length(toHiding)));
-          lean = mix(lean, normalize(toHiding) * mix(0.1, 0.6, other), over * 0.8 * step(fract(random * 23.9), 0.7));
+          lean = mix(
+            lean,
+            normalize(toHiding) * mix(0.1, 0.6, other),
+            over * 0.8 * step(fract(random * 23.9), 0.7)
+          );
           width *= 1.0 + 0.35 * over;
         #endif
 
         float amount = length(lean);
         vec2 way = lean / max(amount, 0.001);
         float bend = min(amount, 1.4) * t;
+
         vec3 place = vec3(root.x, height * t * cos(bend), root.y);
         place.xz += way * height * t * sin(bend);
+
         vec2 across = vec2(cos(yaw), sin(yaw));
         across = normalize(mix(across, vec2(1.0, 0.0), 0.45));
         place.xz += across * position.x * width;
 
         #ifdef TALL_GRASS
           vec3 low = vec3(0.045, 0.06, 0.03);
-          vec3 high = mix(vec3(0.23, 0.27, 0.12), vec3(0.42, 0.37, 0.19), other * 0.65 + land.a * 0.25);
+          vec3 high = mix(
+            vec3(0.23, 0.27, 0.12),
+            vec3(0.42, 0.37, 0.19),
+            other * 0.65 + land.a * 0.25
+          );
           vec3 albedo = mix(low, high, t * t * 0.8 + t * 0.2);
         #else
           vec3 low = vec3(0.09, 0.115, 0.055);
-          vec3 high = mix(vec3(0.2, 0.25, 0.115), vec3(0.32, 0.31, 0.17), random * 0.6 + land.a * 0.3);
+          vec3 high = mix(
+            vec3(0.2, 0.25, 0.115),
+            vec3(0.32, 0.31, 0.17),
+            random * 0.6 + land.a * 0.3
+          );
           vec3 albedo = mix(low, high, t);
         #endif
-        vec3 normal = normalize(vec3(way.x * sin(bend) + across.y * 0.35, 0.75, way.y * sin(bend) - across.x * 0.35));
+
+        vec3 normal = normalize(
+          vec3(way.x * sin(bend) + across.y * 0.35, 0.75, way.y * sin(bend) - across.x * 0.35)
+        );
+
         // Mist over grass that is out of sight would hardly show, so it is left out there.
         float mist = s.vision > 0.0 ? mistAt(place) : 0.0;
-        // Blades stand in the shade of each other, so all light gets weaker on the way down to the roots.
+
+        // Blades stand in the shade of each other, so all light gets weaker on the way down to the
+        // roots.
         float deep = mix(1.0, mix(ROOTS, 1.0, smoothstep(0.0, 0.85, t)), grown);
         s.beam *= mix(1.0, deep, 0.7);
-        vColor = nightShade(albedo * mix(1.0, deep, 0.5), normal, place, land.b * deep, s, vec2(cloudAt(root), mist));
+
+        vColor = nightShade(
+          albedo * mix(1.0, deep, 0.5),
+          normal,
+          place,
+          land.b * deep,
+          s,
+          vec2(cloudAt(root), mist)
+        );
+
         gl_Position = projectionMatrix * viewMatrix * vec4(place, 1.0);
       }`,
 
     fragmentShader: `
       ${FINISH_GLSL}
+
       varying vec3 vColor;
+
       void main() {
         gl_FragColor = finish(vColor);
       }`,

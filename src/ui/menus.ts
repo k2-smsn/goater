@@ -176,8 +176,9 @@ export class Menus {
 
     for (const [name, label] of levels) {
       const option = button(label, () => {
-        for (const other of quality.children)
+        for (const other of quality.children) {
           other.setAttribute('aria-pressed', String(other === option));
+        }
 
         change({ quality: name });
       });
@@ -220,7 +221,7 @@ export class Menus {
       ),
     ];
 
-    if (document.fullscreenEnabled)
+    if (document.fullscreenEnabled) {
       rows.push(
         make(
           'div',
@@ -229,6 +230,7 @@ export class Menus {
           make('div', 'options', button('Switch', toggleFullscreen)),
         ),
       );
+    }
 
     this.show(
       'dim',

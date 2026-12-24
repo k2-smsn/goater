@@ -177,8 +177,9 @@ export class MonsterView {
       return;
     }
 
-    if (this.pretence > 0)
+    if (this.pretence > 0) {
       blendFaces(face, this.disguise.face(this.goatFace), smoothstep(0.1, 0.7, this.pretence));
+    }
 
     this.eyes.draw(
       around.eyeGlows,
@@ -211,7 +212,8 @@ export class MonsterView {
       0.7 + 0.2 * Math.sin(time * 31),
     );
 
-    if (this.fade > 0.5)
+    if (this.fade > 0.5) {
       breath.blow(this.model.mouth(this.mouth), heading, 3.2, 0.16 * growling, 22, dt);
+    }
   }
 }

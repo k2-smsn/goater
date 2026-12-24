@@ -146,7 +146,7 @@ function torso(): THREE.BufferGeometry[] {
     );
   }
 
-  for (let i = 0; i < 5; i++)
+  for (let i = 0; i < 5; i++) {
     parts.push(
       ball(
         [0.026, 0.026, 0.03],
@@ -156,6 +156,7 @@ function torso(): THREE.BufferGeometry[] {
         1,
       ),
     );
+  }
 
   return parts;
 }
@@ -191,8 +192,9 @@ function head(): THREE.BufferGeometry[] {
     ball([0.056, 0.014, 0.06], [0, 0, 0.034], HOLLOW, JAW),
   ];
 
-  for (const side of [1, -1])
+  for (const side of [1, -1]) {
     parts.push(ball([0.034, 0.026, 0.022], [side * 0.033, 0.066, 0.1], HOLLOW, HEAD));
+  }
 
   // Two small horns come up through the hair and curve back.
   for (const side of [1, -1]) {
@@ -452,7 +454,7 @@ function rags(): THREE.BufferGeometry[] {
     }
   }
 
-  for (const first of ARMS)
+  for (const first of ARMS) {
     parts.push(
       skin(
         [
@@ -465,6 +467,7 @@ function rags(): THREE.BufferGeometry[] {
         { sides: 10, folds: 0.12, seed: 79 + first, openEnd: true },
       ),
     );
+  }
 
   for (let i = 0; i < 14; i++) {
     const angle = (i / 14) * Math.PI * 2;
@@ -810,7 +813,7 @@ export class MonsterModel {
       const high = lift * going;
       const side = i % 2 === 0 ? 1 : -1;
 
-      if (i < 2)
+      if (i < 2) {
         setEnd(
           s,
           i,
@@ -819,7 +822,7 @@ export class MonsterModel {
           0.38 + z,
           high * 0.9,
         );
-      else
+      } else {
         setEnd(
           s,
           i,
@@ -828,6 +831,7 @@ export class MonsterModel {
           -0.24 + z,
           high * 0.8 + Math.max(0, -z) * 0.9,
         );
+      }
     }
   }
 
@@ -980,13 +984,15 @@ export class MonsterModel {
 
       // Crawling, the elbows and knees stick out and up like the legs of a spider. Upright they
       // bend like those of a person.
-      if (hand) this.pole.set(side * 0.9, lerp(0.5, -0.5, upright), lerp(-0.4, -0.7, upright));
-      else
+      if (hand) {
+        this.pole.set(side * 0.9, lerp(0.5, -0.5, upright), lerp(-0.4, -0.7, upright));
+      } else {
         this.pole.set(
           side * lerp(0.8, 0.25, upright),
           lerp(0.75, 0.1, upright),
           lerp(0.6, 1, upright),
         );
+      }
 
       this.reach(hand ? ARMS[end]! : LEGS[end - 2]!, hand, end, upright);
     }

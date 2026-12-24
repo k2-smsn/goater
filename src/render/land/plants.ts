@@ -27,8 +27,9 @@ function foliage(size: Vec, at: Vec, color: Rgb, seed: number): THREE.BufferGeom
 
   for (let i = 0; i < colors.count; i += 3) {
     const amount = rng.range(0.45, 1.35);
-    for (let k = i; k < i + 3; k++)
+    for (let k = i; k < i + 3; k++) {
       colors.setXYZ(k, color[0] * amount, color[1] * amount, color[2] * amount);
+    }
   }
 
   return geometry;

@@ -216,8 +216,9 @@ export class Bot {
     if (!this.recharging) return false;
 
     this.setLight(view, input, false);
-    if (distance(player.x, player.z, layout.base.x, layout.base.z) > 4)
+    if (distance(player.x, player.z, layout.base.x, layout.base.z) > 4) {
       walkTo(view, input, layout.base.x, layout.base.z + 2);
+    }
 
     return true;
   }

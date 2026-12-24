@@ -20,7 +20,6 @@ export async function openGame(
   const browser = await chromium.launch({
     channel: 'chrome',
     headless,
-
     args: [
       '--use-angle=d3d11',
       '--ignore-gpu-blocklist',
@@ -41,8 +40,9 @@ export async function openGame(
 export function watchProblems(page: Page): string[] {
   const problems: string[] = [];
   page.on('console', (entry) => {
-    if (entry.type() === 'error' || entry.type() === 'warning')
+    if (entry.type() === 'error' || entry.type() === 'warning') {
       problems.push(`${entry.type()}: ${entry.text()}`);
+    }
   });
 
   page.on('pageerror', (error) => problems.push(`uncaught: ${error.message}`));

@@ -75,8 +75,9 @@ export function fillGrassGaps(field: Field, base: Base, staysOpen: Where, rng: R
     for (const spot of open) {
       if (
         planted.some((other) => distance(other.x, other.z, spot.x, spot.z) < limit(spot.x, spot.z))
-      )
+      ) {
         continue;
+      }
 
       planted.push(spot);
       plantPatch(field, spot, canGrow, rng);
@@ -90,8 +91,9 @@ function clearScraps(field: Field, base: Base): void {
   const seen = new Uint8Array(field.terrain.length);
 
   forEachCell(field, (x, z, first) => {
-    if (seen[first] || field.terrain[first] !== TALL || distance(x, z, base.x, base.z) > nearBase)
+    if (seen[first] || field.terrain[first] !== TALL || distance(x, z, base.x, base.z) > nearBase) {
       return;
+    }
 
     seen[first] = 1;
     const patch = [first];

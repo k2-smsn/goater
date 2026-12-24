@@ -203,15 +203,17 @@ export class Soundscape {
     const level = 0.15 + event.amount * 0.55;
     const reach = GOAT_STEP_REACH;
 
-    if (this.isOnBoards(event))
+    if (this.isOnBoards(event)) {
       this.playAt('wood', event, {
         level: level * HOOF_ON_WOOD_LEVEL,
         reach,
         rate: HOOF_ON_WOOD_RATE,
       });
-    else if (event.terrain === MUD)
+    } else if (event.terrain === MUD) {
       this.playAt('mud', event, { level: level * MUD_LEVEL, reach, rate: GOAT_STEP_RATE });
-    else this.playAt('hoof', event, { level, reach });
+    } else {
+      this.playAt('hoof', event, { level, reach });
+    }
   }
 
   private playMonsterStep(event: GameEvent): void {

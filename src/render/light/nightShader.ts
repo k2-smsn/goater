@@ -136,37 +136,52 @@ const vec3 SKY_COLOR = vec3(0.088, 0.145, 0.262);
 const vec3 LAMP_COLOR = vec3(1.0, 0.5, 0.17);
 const vec3 BEAM_COLOR = vec3(1.0, 0.83, 0.56);
 
-float luma(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
+float luma(vec3 c) {
+  return dot(c, vec3(0.3, 0.59, 0.11));
+}
 
-// How well a place can be reached from the shepherd, from 0 to 1, first by the light and then by the eyes. In the low
-// shadow behind a small rock, only a part of the light is left.
+// How well a place can be reached from the shepherd, from 0 to 1, first by the light and then by
+// the eyes. In the low shadow behind a small rock, only a part of the light is left.
 vec2 openTo(vec2 away, float gap, float height) {
-  vec2 at = vec2(atan(away.x, away.y) / TURN + ${(0.5 / RAYS).toFixed(6)}, gap / ${FAN_LENGTH.toFixed(1)});
+  vec2 at = vec2(
+    atan(away.x, away.y) / TURN + ${(0.5 / RAYS).toFixed(6)},
+    gap / ${FAN_LENGTH.toFixed(1)}
+  );
+
   vec3 way = textureLod(uSight, at, 0.0).rgb;
   float shadow = smoothstep(0.0, 0.3, way.b * ${SHADOW_SCALE.toFixed(1)} - height);
+
   return vec2(way.r * mix(1.0, ${CONFIG.light.leftInShadow.toFixed(2)}, shadow), way.g);
 }
 
-// Moves a place along the line of sight up to the height of the lens. Places above the lens stay where they are.
+// Moves a place along the line of sight up to the height of the lens. Places above the lens stay
+// where they are.
 vec2 atLens(vec3 place) {
   float up = (cameraPosition.y - uHand.y) / (cameraPosition.y - min(place.y, uHand.y));
   return cameraPosition.xz + (place.xz - cameraPosition.xz) * up;
 }
 
-// How well a place lies inside the cone of the flashlight, as the cosine of its angle to the middle of the cone. The cone
-// lies at the height of the lens, and every place is compared with it where it is seen on the screen. So its tip is always
-// on the lens, and the ground, the grass and the light in the air share one outline with two straight edges.
+// How well a place lies inside the cone of the flashlight, as the cosine of its angle to the middle
+// of the cone. The cone lies at the height of the lens, and every place is compared with it where
+// it is seen on the screen. So its tip is always on the lens, and the ground, the grass and the
+// light in the air share one outline with two straight edges.
 float beamTurn(vec3 place) {
   vec2 ray = atLens(place) - uHand.xz;
-  vec2 middle = atLens(vec3(uEye.x + uAim.x * uBeam.z, ${GOAT_BODY.toFixed(1)}, uEye.y + uAim.y * uBeam.z)) - uHand.xz;
+  vec2 middle =
+    atLens(vec3(uEye.x + uAim.x * uBeam.z, ${GOAT_BODY.toFixed(1)}, uEye.y + uAim.y * uBeam.z)) -
+    uHand.xz;
   float along = dot(ray, normalize(middle));
+
   return along <= 0.0 ? -1.0 : along / length(ray);
 }
 
 // What the eyes still see, from 0 to 1, when the flashlight fails.
-float notBlinded() { return 1.0 - uOut * ${BLINDED.toFixed(2)}; }
+float notBlinded() {
+  return 1.0 - uOut * ${BLINDED.toFixed(2)};
+}
 
-// Vision is how well a place can be seen, and bright is how much of the moonlight on it the eyes still notice.
+// Vision is how well a place can be seen, and bright is how much of the moonlight on it the eyes
+// still notice.
 struct Sight {
   float vision;
   float bright;
@@ -180,35 +195,57 @@ Sight sightAt(vec3 place, float bias) {
   s.vision = uReveal;
   s.bright = uReveal;
   s.beam = 0.0;
+
   vec2 away = place.xz - uEye;
   s.gap = length(away);
   vec2 way = away / max(s.gap, 0.001);
   float turn = dot(way, uAim);
-  // Most of the screen is out of sight, and leaving early there saves most of the work. Close by, the cone that is drawn
-  // reaches further to the side than the one that is measured from the shepherd.
-  bool inReach = s.gap < max(uCone.z, uBeam.z) && turn > min(uCone.y, uBeam.y) - max(uGlare * 1.35 / max(s.gap, 1.0), ${FADES_PAST});
+
+  // Most of the screen is out of sight, and leaving early there saves most of the work. Close by,
+  // the cone that is drawn reaches further to the side than the one that is measured from the
+  // shepherd.
+  bool inReach =
+    s.gap < max(uCone.z, uBeam.z) &&
+    turn > min(uCone.y, uBeam.y) - max(uGlare * 1.35 / max(s.gap, 1.0), ${FADES_PAST});
   if (!inReach && s.gap > uCone.w * 1.15) return s;
+
   vec2 open = openTo(away, s.gap - bias, place.y);
-  float cone = smoothstep(uCone.y, uCone.x, turn) * (1.0 - smoothstep(uCone.z * 0.7, uCone.z, s.gap));
+  float cone =
+    smoothstep(uCone.y, uCone.x, turn) * (1.0 - smoothstep(uCone.z * 0.7, uCone.z, s.gap));
   float near = 1.0 - smoothstep(uCone.w * 0.55, uCone.w, s.gap);
   float lit = beamTurn(place);
   float spot = smoothstep(uBeam.y, uBeam.x, lit);
-  // While the flashlight is on, the eyes follow the cone that is drawn, so there is no second outline beside it.
-  cone = mix(cone, smoothstep(uCone.y, uCone.x, lit) * (1.0 - smoothstep(uCone.z * 0.7, uCone.z, s.gap)), uGlare);
+
+  // While the flashlight is on, the eyes follow the cone that is drawn, so there is no second
+  // outline beside it.
+  cone = mix(
+    cone,
+    smoothstep(uCone.y, uCone.x, lit) * (1.0 - smoothstep(uCone.z * 0.7, uCone.z, s.gap)),
+    uGlare
+  );
+
   // The flashlight also shows what the eyes alone could not make out behind the grass.
   float reached = max(open.y, open.x * spot * uBeam.w);
   s.vision = max(max(cone, near) * reached, uReveal);
+
   // The ground at the feet is dim while the flashlight is on, or it would look like a second light.
   float around = near * uFeet * (1.0 - s.gap / uCone.w);
-  // Without the flashlight, the view ahead and the circle at the feet run into each other and fade into the night, so
-  // neither has an outline that looks like a light.
-  float ahead = smoothstep(uCone.y - ${FADES_PAST}, 0.98, turn) * (1.0 - smoothstep(uCone.z * 0.4, uCone.z * 1.25, s.gap));
+
+  // Without the flashlight, the view ahead and the circle at the feet run into each other and fade
+  // into the night, so neither has an outline that looks like a light.
+  float ahead =
+    smoothstep(uCone.y - ${FADES_PAST}, 0.98, turn) *
+    (1.0 - smoothstep(uCone.z * 0.4, uCone.z * 1.25, s.gap));
   float feet = 1.0 - smoothstep(0.3, uCone.w * 1.15, s.gap);
-  float dim = ${((SEEN_DARK - UNSEEN) / (SEEN - UNSEEN)).toFixed(3)} * (1.0 - (1.0 - ahead) * (1.0 - feet));
+  float dim =
+    ${((SEEN_DARK - UNSEEN) / (SEEN - UNSEEN)).toFixed(3)} * (1.0 - (1.0 - ahead) * (1.0 - feet));
+
   s.bright = max(mix(dim, max(cone, around), uGlare) * reached * notBlinded(), uReveal);
+
   float core = smoothstep(uBeam.x, 1.0, lit);
   float fall = (1.0 - smoothstep(uBeam.z * 0.62, uBeam.z, s.gap)) / (1.0 + s.gap * s.gap * 0.012);
   s.beam = spot * (0.72 + 0.6 * core) * fall * open.x * uBeam.w;
+
   return s;
 }
 
@@ -217,6 +254,7 @@ float mistAt(vec3 place) {
   vec2 drift = vec2(uTime * 0.011, uTime * 0.006);
   float thick = textureLod(uNoise, place.xz * 0.021 + drift, 0.0).r;
   thick *= 0.4 + textureLod(uNoise, place.xz * 0.055 - drift * 1.7, 0.0).g;
+
   return uMist * smoothstep(0.12, 0.75, thick) * exp(-max(place.y, 0.0) * 1.1);
 }
 
@@ -225,18 +263,21 @@ float cloudAt(vec2 place) {
   return 0.62 + 0.55 * textureLod(uNoise, place * 0.008 + uTime * 0.0035, 0.0).g;
 }
 
-// The air holds the cloud shadow and the mist, which change so slowly that corners are enough to work them out.
-// Shade is deeper where the shepherd does not look, and softer right at the feet, so there is always enough to walk by.
+// The air holds the cloud shadow and the mist, which change so slowly that corners are enough to
+// work them out. Shade is deeper where the shepherd does not look, and softer right at the feet, so
+// there is always enough to walk by.
 vec3 nightShade(vec3 albedo, vec3 normal, vec3 place, float open, Sight s, vec2 air) {
   float unseen = 1.0 - s.bright;
   float close = 1.0 - smoothstep(0.8, uCone.w, s.gap);
   float shade = mix(open * mix(1.0, open, unseen), min(open * 1.7, 1.0), close);
-  // Where hardly any moonlight falls, which is below the floor of the barn and right at the foot of things, the sky and
-  // the lantern hardly reach either, and the mist does not glow.
+
+  // Where hardly any moonlight falls, which is below the floor of the barn and right at the foot of
+  // things, the sky and the lantern hardly reach either, and the mist does not glow.
   float reached = smoothstep(0.1, 0.35, open);
   float moon = max(dot(normal, MOON_DIR), 0.0) * shade * air.x;
   float sky = (0.55 + 0.45 * normal.y) * (0.45 + 0.55 * shade) * mix(0.3, 1.0, reached);
   vec3 dark = albedo * (MOON_COLOR * moon + SKY_COLOR * sky);
+
   float grey = luma(dark);
   dark = mix(dark, vec3(grey) * vec3(0.78, 0.92, 1.25), max(unseen * 0.85, uDread * 0.55));
   dark *= mix(${SEEN.toFixed(3)}, ${UNSEEN.toFixed(3)}, unseen);
@@ -245,8 +286,12 @@ vec3 nightShade(vec3 albedo, vec3 normal, vec3 place, float open, Sight s, vec2 
   float lampGap = length(toLamp);
   float lampFall = 0.0;
   if (lampGap < ${LAMP.reach.toFixed(1)}) {
-    lampFall = ${LAMP.strength.toFixed(2)} * pow(1.0 - lampGap / ${LAMP.reach.toFixed(1)}, ${LAMP.fade.toFixed(1)}) * (0.35 + 0.65 * max(dot(normal, toLamp / lampGap), 0.0));
+    lampFall =
+      ${LAMP.strength.toFixed(2)} *
+      pow(1.0 - lampGap / ${LAMP.reach.toFixed(1)}, ${LAMP.fade.toFixed(1)}) *
+      (0.35 + 0.65 * max(dot(normal, toLamp / lampGap), 0.0));
   }
+
   vec3 lamp = LAMP_COLOR * lampFall * uLamp.w * mix(1.0, 0.62, unseen) * reached;
 
   vec3 beam = vec3(0.0);
@@ -256,7 +301,9 @@ vec3 nightShade(vec3 albedo, vec3 normal, vec3 place, float open, Sight s, vec2 
   }
 
   vec3 color = dark + albedo * (lamp * 1.9 + beam * 2.6);
-  vec3 glow = SKY_COLOR * mix(0.4, 0.075, unseen) + LAMP_COLOR * lampFall * 0.16 + BEAM_COLOR * s.beam * 0.32;
+  vec3 glow =
+    SKY_COLOR * mix(0.4, 0.075, unseen) + LAMP_COLOR * lampFall * 0.16 + BEAM_COLOR * s.beam * 0.32;
+
   return mix(color, glow * mix(0.25, 1.0, reached), air.y * 0.4);
 }
 `;
@@ -266,10 +313,13 @@ vec3 nightShade(vec3 albedo, vec3 normal, vec3 place, float open, Sight s, vec2 
 export const FINISH_GLSL = `
 uniform float uFrameSeed;
 uniform float uGrain;
+
 vec4 finish(vec3 color) {
   vec3 toned = 1.0 - exp(-color * 1.45);
   toned = pow(toned, vec3(1.0 / 2.2));
-  float grain = fract(sin(dot(gl_FragCoord.xy + uFrameSeed * 61.7, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  float grain =
+    fract(sin(dot(gl_FragCoord.xy + uFrameSeed * 61.7, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+
   return vec4(toned + grain * (0.01 + 0.018 * uGrain), 1.0);
 }
 `;

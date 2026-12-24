@@ -293,8 +293,9 @@ export function homeChime(): Float32Array<ArrayBuffer> {
     const t = i / RATE;
     let sum = 0;
 
-    for (const note of chord)
+    for (const note of chord) {
       sum += Math.sin(TURN * note * t + Math.sin(TURN * 4.5 * t) * 0.2) * 0.12;
+    }
 
     sum *= swell(seconds, 0.9, 2.4)(t);
     for (const [start, note] of bells) {

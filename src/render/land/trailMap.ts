@@ -48,8 +48,9 @@ export class TrailMap {
 
     for (; this.centreX !== cx; this.centreX += Math.sign(cx - this.centreX)) {
       const column = wrap(this.centreX + (cx > this.centreX ? half : -half - 1));
-      for (let i = 0; i < CELLS; i++)
+      for (let i = 0; i < CELLS; i++) {
         this.pushX[i * CELLS + column] = this.pushZ[i * CELLS + column] = 0;
+      }
     }
 
     for (; this.centreZ !== cz; this.centreZ += Math.sign(cz - this.centreZ)) {
@@ -68,8 +69,9 @@ export class TrailMap {
     if (
       Math.abs(cx - this.centreX) + reach >= CELLS / 2 ||
       Math.abs(cz - this.centreZ) + reach >= CELLS / 2
-    )
+    ) {
       return;
+    }
 
     for (let dz = -reach; dz <= reach; dz++) {
       for (let dx = -reach; dx <= reach; dx++) {

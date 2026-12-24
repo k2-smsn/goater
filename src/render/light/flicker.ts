@@ -125,9 +125,11 @@ export class Flicker {
     if (this.until <= 0 && this.since >= LEAST_GAP) {
       const weak =
         sim.rules.battery && player.lightOn ? 1 - player.battery / CONFIG.battery.flickerBelow : 0;
-      if (aimed)
+      if (aimed) {
         this.fail(1 - smoothstep(CLOSE, FAR, distance(monster.x, monster.z, player.x, player.z)));
-      else if (playing && weak > 0) this.sink(weak);
+      } else if (playing && weak > 0) {
+        this.sink(weak);
+      }
     }
 
     const left = this.left();

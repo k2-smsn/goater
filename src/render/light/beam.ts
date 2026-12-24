@@ -47,26 +47,43 @@ function createSheet(shared: SharedUniforms): THREE.Mesh {
 
     vertexShader: `
       ${NIGHT_GLSL}
+
       varying vec3 vPlace;
+
       void main() {
         float turn = atan(uAim.x, uAim.y) + position.x * (acos(uBeam.y) + ${WIDER.toFixed(2)});
         vPlace = uHand + vec3(sin(turn), 0.0, cos(turn)) * position.y * uBeam.z * 1.05;
+
         gl_Position = projectionMatrix * viewMatrix * vec4(vPlace, 1.0);
       }`,
 
     fragmentShader: `
       ${NIGHT_GLSL}
+
       varying vec3 vPlace;
+
       void main() {
         float far = distance(vPlace.xz, uHand.xz) / uBeam.z;
         if (far >= 1.0) discard;
+
         float lit = beamTurn(vPlace);
-        float cone = smoothstep(uBeam.y, uBeam.x, lit) * (0.6 + 0.4 * smoothstep(uBeam.x, 1.0, lit));
+        float cone =
+          smoothstep(uBeam.y, uBeam.x, lit) * (0.6 + 0.4 * smoothstep(uBeam.x, 1.0, lit));
+
         // Rocks, trees and walls stop the light in the air as well.
         vec2 away = vPlace.xz - uEye;
         cone *= openTo(away, max(0.0, length(away) - 0.4), vPlace.y).x;
-        float puff = textureLod(uNoise, vPlace.xz * 0.06 + vec2(uTime * 0.03, uTime * 0.017), 0.0).r;
-        float air = cone * (0.75 + 0.5 * puff) * pow(1.0 - far, ${FADES.toFixed(1)}) * uBeam.w * uMist * ${BRIGHTNESS.toFixed(2)};
+
+        float puff =
+          textureLod(uNoise, vPlace.xz * 0.06 + vec2(uTime * 0.03, uTime * 0.017), 0.0).r;
+        float air =
+          cone *
+          (0.75 + 0.5 * puff) *
+          pow(1.0 - far, ${FADES.toFixed(1)}) *
+          uBeam.w *
+          uMist *
+          ${BRIGHTNESS.toFixed(2)};
+
         gl_FragColor = vec4(BEAM_COLOR * air, 1.0);
       }`,
   });

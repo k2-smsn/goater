@@ -53,8 +53,9 @@ describe('shade on the ground', () => {
   });
 
   it('is darkest at the foot of rocks and trunks', () => {
-    for (const o of solid.filter((o) => inside(o.x, o.z)))
+    for (const o of solid.filter((o) => inside(o.x, o.z))) {
       expect(light(o.x, o.z)).toBeLessThan(0.4);
+    }
   });
 
   it('is wide along the walls the moon comes over and narrow along the others', () => {

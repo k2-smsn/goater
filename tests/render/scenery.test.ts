@@ -12,8 +12,9 @@ function reach(shape: THREE.BufferGeometry, low: number, high: number): number {
   let far = 0;
 
   for (let i = 0; i < position.count; i++) {
-    if (position.getY(i) >= low && position.getY(i) <= high)
+    if (position.getY(i) >= low && position.getY(i) <= high) {
       far = Math.max(far, Math.hypot(position.getX(i), position.getZ(i)));
+    }
   }
 
   return far;

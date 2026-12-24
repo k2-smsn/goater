@@ -211,8 +211,9 @@ export class Gait {
       runs === this.runs &&
       aside === this.aside &&
       backwards === this.backwards
-    )
+    ) {
       return;
+    }
 
     this.speed = speed;
     this.runs = runs;
@@ -231,9 +232,10 @@ export class Gait {
       this.knee[i] = mix(WALK.knee[i]! * lerp(0.5, 1, whole), JOG.knee[i]!, RUN.knee[i]!) * DEG;
     }
 
-    for (let i = 0; i < WALK.carries.length; i++)
+    for (let i = 0; i < WALK.carries.length; i++) {
       this.carries[i] =
         mix(lerp(5, WALK.carries[i]!, whole), JOG.carries[i]!, RUN.carries[i]!) * DEG;
+    }
 
     this.grounded = lerp(
       lerp(0.385, 0.293, (speed - JOGS_AT) / (RUNS_AT - JOGS_AT)),
@@ -291,8 +293,9 @@ export class Gait {
   pitch(at: number): number {
     const part = at / this.grounded;
     if (part < this.rises) return -this.strike * (1 - smoothstep(0, 0.2, part));
-    if (this.grounded <= 0.5)
+    if (this.grounded <= 0.5) {
       return this.push * Math.min(1, (part - this.rises) / (1 - this.rises)) ** 1.5;
+    }
 
     const before = this.rises * this.grounded;
     if (at <= 0.5) return this.heelAtLanding * ((at - before) / (0.5 - before)) ** 2;

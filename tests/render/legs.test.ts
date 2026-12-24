@@ -153,11 +153,13 @@ describe('the legs of somebody who walks', () => {
         const pictures = [...play(seconds, keys), ...play(1)];
         expect(hardest(pictures, ({ hips }) => hips)).toBeLessThan(most);
 
-        for (const side of [0, 1] as const)
+        for (const side of [0, 1] as const) {
           expect(hardest(pictures, ({ legs }) => legs[side].knee)).toBeLessThan(turn);
+        }
 
-        for (const { legs } of pictures)
+        for (const { legs } of pictures) {
           for (const { low } of legs) expect(low).toBeGreaterThan(-0.003);
+        }
       }
     },
   );
@@ -187,8 +189,9 @@ describe('the legs of somebody who changes their way', () => {
       const pictures = play(1, { ...then, aim: Math.atan2(then.moveX ?? 0, then.moveZ ?? 0) });
       expect(hardest(pictures, ({ hips }) => hips)).toBeLessThan(0.03);
 
-      for (const side of [0, 1] as const)
+      for (const side of [0, 1] as const) {
         expect(hardest(pictures, ({ legs }) => legs[side].knee)).toBeLessThan(35);
+      }
     }
   });
 
@@ -202,8 +205,9 @@ describe('the legs of somebody who changes their way', () => {
       ).flat();
 
       expect(hardest(pictures, ({ hips }) => hips)).toBeLessThan(0.03);
-      for (const side of [0, 1] as const)
+      for (const side of [0, 1] as const) {
         expect(hardest(pictures, ({ legs }) => legs[side].knee)).toBeLessThan(35);
+      }
     }
   });
 

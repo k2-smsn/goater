@@ -165,10 +165,11 @@ export class View {
     const z = lerp(player.prevZ, player.z, alpha);
     const facing = player.prevFacing + angleDelta(player.prevFacing, player.facing) * alpha;
 
-    if (sim.status === 'caught')
+    if (sim.status === 'caught') {
       this.mauling ??= new Mauling({ x, z }, sim.monster, (atX, atZ) =>
         sim.field.isBlocked(atX, atZ, 0.2),
       );
+    }
 
     const onlooker = {
       field: sim.field,
@@ -264,8 +265,9 @@ export class View {
     const { lens, cameraRig } = this;
     lens.update(moment, cameraRig.focus);
     this.shared.night.uDread.value = lens.dread;
-    if (lens.dread > 0.55 && moment.sim.monster.state === 'chase')
+    if (lens.dread > 0.55 && moment.sim.monster.state === 'chase') {
       cameraRig.bump(lens.dread * 0.35);
+    }
   }
 
   // The roof opens over the shepherd and over any goat that can be seen. Goats that are home are
@@ -291,11 +293,13 @@ export class View {
     const { x, z } = onlooker.shepherd;
 
     shepherd.rig.standOn(floorAt(sim.layout.base, x, z), dt);
-    if (mauling === null)
+    if (mauling === null) {
       shepherd.pose(sim.player, { x, z, facing, paces, grass: sim.isTall(x, z) ? 1 : 0 }, time, dt);
-    else this.maul(mauling, dt);
+    } else {
+      this.maul(mauling, dt);
+    }
 
-    if (shepherd.puffs > 0.1)
+    if (shepherd.puffs > 0.1) {
       this.around.breath.blow(
         shepherd.mouth(this.mouth),
         facing,
@@ -304,6 +308,7 @@ export class View {
         9,
         dt,
       );
+    }
   }
 
   private maul(mauling: Mauling, dt: number): void {
@@ -335,9 +340,11 @@ export class View {
   // the grass closes over them when they keep still.
   private partGrass(player: Player, x: number, z: number, facing: number, dt: number): void {
     const { trail, grass } = this.around;
-    if (player.speed > 0.2)
+    if (player.speed > 0.2) {
       trail.push(x, z, player.crouching ? 0.55 : 0.62, player.crouching ? 0.4 : 1);
-    else if (player.crouching) trail.close(x, z, 1, dt);
+    } else if (player.crouching) {
+      trail.close(x, z, 1, dt);
+    }
 
     this.covered = approach(
       this.covered,

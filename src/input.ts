@@ -35,8 +35,9 @@ export class Controls {
     window.addEventListener('pointermove', (event) => this.pointerMove(event));
 
     target.addEventListener('pointerdown', (event) => {
-      if (event.pointerType === 'mouse' && event.button === 0 && this.active)
+      if (event.pointerType === 'mouse' && event.button === 0 && this.active) {
         this.lightPressed = true;
+      }
     });
 
     window.addEventListener('contextmenu', (event) => event.preventDefault());

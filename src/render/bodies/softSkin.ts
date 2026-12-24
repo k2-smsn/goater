@@ -83,17 +83,14 @@ function fill(rings: readonly SoftRing[], steps: number): Required<SoftRing>[] {
 
     filled.push({
       at: [blend((ring) => ring.at[0]), blend((ring) => ring.at[1]), blend((ring) => ring.at[2])],
-
       wide: Math.max(
         0.001,
         blend((ring) => ring.wide),
       ),
-
       deep: Math.max(
         0.001,
         blend((ring) => ring.deep),
       ),
-
       light: lerp(b.light ?? 1, c.light ?? 1, t),
       follows: lerp(b.follows ?? 0, c.follows ?? 0, t),
       round: lerp(b.round ?? 1, c.round ?? 1, t),
@@ -234,8 +231,9 @@ function dress(
   smooth.setIndex(faces);
   smooth.computeVertexNormals();
 
-  for (let i = hollowFrom; i < places.length / 3; i++)
+  for (let i = hollowFrom; i < places.length / 3; i++) {
     smooth.getAttribute('normal').setXYZ(i, 0, -1, 0);
+  }
 
   const geometry = smooth.toNonIndexed();
   const position = geometry.getAttribute('position');

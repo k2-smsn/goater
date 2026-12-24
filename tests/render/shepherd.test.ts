@@ -34,8 +34,9 @@ function lensOf(changes: Partial<Player>, facing = HEADING_SOUTH) {
   Object.assign(player, { lightOn: true, ...changes });
 
   const model = new ShepherdModel({ night: createNightUniforms(), uFrameSeed: { value: 0 } });
-  for (let i = 0; i < 120; i++)
+  for (let i = 0; i < 120; i++) {
     model.pose(player, { x: 50, z: 50, facing, paces: 0, grass: 0 }, 0, 1 / 60);
+  }
 
   const { x, y, z } = model.lens(new THREE.Vector3());
   const forward = (x - 50) * Math.sin(facing) + (z - 50) * Math.cos(facing);
@@ -345,8 +346,9 @@ describe('turning on the spot', () => {
     const before = FEET.map(place);
     for (let facing = 0; facing < turn; facing += 0.05) step(facing);
     step(turn, 30);
-    for (const [i, foot] of FEET.entries())
+    for (const [i, foot] of FEET.entries()) {
       expect(place(foot).distanceTo(before[i]!)).toBeLessThan(0.02);
+    }
 
     expect(apart(hips(), 0)).toBeLessThan(most);
     expect(apart(model.aim(), turn)).toBeLessThan(0.04);
@@ -508,13 +510,15 @@ describe('coming to rest', () => {
     expect(swings.reduce((sum, way) => sum + way, 0)).toBeGreaterThan(0.3);
     goes(shepherd, 0, 1);
 
-    for (const foot of FEET)
+    for (const foot of FEET) {
       expect(Math.hypot(shepherd.place(foot).x, shepherd.place(foot).z)).toBeLessThan(0.25);
+    }
 
     const before = FEET.map(shepherd.spot);
     goes(shepherd, 0, 4);
-    for (const [i, foot] of FEET.entries())
+    for (const [i, foot] of FEET.entries()) {
       expect(shepherd.spot(foot).distanceTo(before[i]!)).toBeLessThan(0.01);
+    }
   });
 
   it('puts the weight on one leg and then on the other while standing', () => {
@@ -555,9 +559,11 @@ describe('coming to rest', () => {
         step(0);
         const now = bones.map(place);
 
-        if (before !== null)
-          for (const [bone, at] of now.entries())
+        if (before !== null) {
+          for (const [bone, at] of now.entries()) {
             expect(at.distanceTo(before[bone]!), `bone ${bones[bone]}`).toBeLessThan(0.17);
+          }
+        }
 
         before = now;
       }

@@ -158,12 +158,13 @@ export function skin(
     // Every ring faces the same way as the one before it, or the skin would be twisted between
     // them. The first one of a body that stands faces its front, and the first one of a body that
     // lies along the ground faces up.
-    if (i === 0)
+    if (i === 0) {
       lastUp.set(
         0,
         Math.abs(way.y) > Math.abs(way.z) ? 0 : 1,
         Math.abs(way.y) > Math.abs(way.z) ? 1 : 0,
       );
+    }
 
     if (up.dot(lastUp) < 0) up.negate();
     lastUp.copy(up);

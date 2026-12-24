@@ -14,8 +14,9 @@ const front = pen.z + pen.halfDepth;
 describe('the raised floor', () => {
   it('is as high everywhere inside the walls', () => {
     for (const dx of [-0.9, 0, 0.9]) {
-      for (const dz of [-0.9, 0, 0.9])
+      for (const dz of [-0.9, 0, 0.9]) {
         expect(floorAt(base, pen.x + dx * pen.halfWidth, pen.z + dz * pen.halfDepth)).toBe(FLOOR);
+      }
     }
   });
 
@@ -46,21 +47,24 @@ describe('the gate', () => {
   const wall = inside.z + inside.halfDepth;
 
   it('leaves room for the shepherd and for goats', () => {
-    for (let z = wall + 3; z > inside.z; z -= 0.1)
+    for (let z = wall + 3; z > inside.z; z -= 0.1) {
       expect(field.isBlocked(inside.x, z, CONFIG.goat.radius + 0.1)).toBe(false);
+    }
   });
 
   it('is the only way in', () => {
     for (let x = inside.x - inside.halfWidth; x <= inside.x + inside.halfWidth; x += 0.1) {
-      if (Math.abs(x - inside.x) > inside.gate / 2)
+      if (Math.abs(x - inside.x) > inside.gate / 2) {
         expect(field.isBlocked(x, wall, 0.3)).toBe(true);
+      }
     }
   });
 
   it('has a leaf that nobody walks through', () => {
     const { hinge, end } = gateLeaf(layout.base);
-    for (let t = 0; t <= 1; t += 0.05)
+    for (let t = 0; t <= 1; t += 0.05) {
       expect(field.isBlocked(lerp(hinge.x, end.x, t), lerp(hinge.z, end.z, t), 0.3)).toBe(true);
+    }
   });
 });
 

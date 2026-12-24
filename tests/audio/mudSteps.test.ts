@@ -69,8 +69,9 @@ describe('a boot in mud', () => {
 
   it('is heard when it lands and when it comes loose, and only mud holds on to it', async () => {
     const sound = await listen();
-    for (const terrain of [MUD, SHORT, TALL] as const)
+    for (const terrain of [MUD, SHORT, TALL] as const) {
       for (const kind of ['step', 'lift'] as const) happens(sound, kind, terrain);
+    }
 
     expect(sound.played).toEqual({ mud: 1, mudLift: 1, short: 1, tall: 1 });
   });

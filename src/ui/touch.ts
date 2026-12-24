@@ -45,8 +45,9 @@ export class TouchControls {
     this.root.addEventListener('pointerdown', (event) => this.down(event));
     this.root.addEventListener('pointermove', (event) => this.move(event));
 
-    for (const kind of ['pointerup', 'pointercancel'] as const)
+    for (const kind of ['pointerup', 'pointercancel'] as const) {
       this.root.addEventListener(kind, (event) => this.up(event));
+    }
 
     parent.append(this.root);
   }

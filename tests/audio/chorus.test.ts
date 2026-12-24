@@ -17,12 +17,13 @@ function sing(seconds: number): { cricket: number; start: number; end: number }[
 
   for (let time = 0; time < seconds; time += STEP) {
     const next = chorus.update(STEP);
-    if (next !== null)
+    if (next !== null) {
       songs.push({
         cricket: next.cricket,
         start: time,
         end: time + LENGTHS[next.cricket]![next.phrase]!,
       });
+    }
   }
 
   return songs;

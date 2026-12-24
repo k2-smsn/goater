@@ -348,8 +348,9 @@ export class Monster {
       const x = player.x + Math.sin(angle) * reach;
       const z = player.z + Math.cos(angle) * reach;
       if (x < 3 || z < 3 || x > field.size - 3 || z > field.size - 3) continue;
-      if (field.isBlocked(x, z, 0.8) || sim.baseDistance(x, z) < CONFIG.monster.baseRadius + 3)
+      if (field.isBlocked(x, z, 0.8) || sim.baseDistance(x, z) < CONFIG.monster.baseRadius + 3) {
         continue;
+      }
 
       this.aimAt(sim, x, z);
       return;

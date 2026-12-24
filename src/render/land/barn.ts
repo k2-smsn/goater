@@ -104,11 +104,13 @@ function floorParts(base: Base, rng: Rng): THREE.BufferGeometry[] {
     box([right - left, 0.03, front - back], [pen.x, FLOOR - 0.075, pen.z], [0.03, 0.025, 0.02]),
   );
 
-  for (const z of [back, pen.z, front])
+  for (const z of [back, pen.z, front]) {
     parts.push(box([right - left + 0.1, 0.15, 0.14], [pen.x, FLOOR - 0.15, z], BEAM));
+  }
 
-  for (const x of [left, right])
+  for (const x of [left, right]) {
     parts.push(box([0.14, 0.15, front - back], [x, FLOOR - 0.15, pen.z], BEAM));
+  }
 
   for (const [dx, dz, seed] of [
     [-3, -2.5, 3],
@@ -236,8 +238,9 @@ function gateParts(base: Base, rng: Rng): THREE.BufferGeometry[] {
     );
   }
 
-  for (const t of [0.06, 0.94])
+  for (const t of [0.06, 0.94]) {
     parts.push(limb(at(t, low - 0.04), at(t, high + 0.05), 0.05, 0.05, BEAM, 0, 4));
+  }
 
   parts.push(limb(at(0.08, low), at(0.92, high), 0.035, 0.035, BEAM, 0, 4));
   return parts;
@@ -262,8 +265,9 @@ function postParts(base: Base): THREE.BufferGeometry[] {
     parts.push(limb([x, EAVE, back], [x, EAVE, front], 0.06, 0.06, BEAM, 0, 4));
   }
 
-  for (const z of [back, front])
+  for (const z of [back, front]) {
     parts.push(limb([left - 0.3, EAVE, z], [right + 0.3, EAVE, z], 0.065, 0.065, BEAM, 0, 4));
+  }
 
   parts.push(
     limb(

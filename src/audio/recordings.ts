@@ -9,7 +9,6 @@ export const RECORDINGS = {
     new URL('./recordings/goat-bleat-1.mp3', import.meta.url).href,
     new URL('./recordings/goat-bleat-2.mp3', import.meta.url).href,
   ],
-
   fright: [
     new URL('./recordings/goat-fright-1.mp3', import.meta.url).href,
     new URL('./recordings/goat-fright-2.mp3', import.meta.url).href,
@@ -68,16 +67,13 @@ export const RECORDINGS = {
     new URL('./recordings/cricket-1a.mp3', import.meta.url).href,
     new URL('./recordings/cricket-1b.mp3', import.meta.url).href,
   ],
-
   cricket2: [
     new URL('./recordings/cricket-2a.mp3', import.meta.url).href,
     new URL('./recordings/cricket-2b.mp3', import.meta.url).href,
   ],
-
   cricket3: [
     new URL('./recordings/cricket-3a.mp3', import.meta.url).href,
     new URL('./recordings/cricket-3b.mp3', import.meta.url).href,
   ],
-
   gecko: [new URL('./recordings/tokay-gecko.mp3', import.meta.url).href],
 } satisfies Record<string, string[]>;

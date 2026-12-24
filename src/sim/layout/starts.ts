@@ -25,8 +25,9 @@ export function placeGoats(
     if (field.terrainAt(x, z) !== SHORT || field.isBlocked(x, z, 1.2)) continue;
 
     const away = distance(x, z, base.x, base.z);
-    if (away < rules.goatNear || away > rules.goatFar || !Number.isFinite(home.costAt(x, z)))
+    if (away < rules.goatNear || away > rules.goatFar || !Number.isFinite(home.costAt(x, z))) {
       continue;
+    }
     if (goats.some((g) => distance(g.x, g.z, x, z) < CONFIG.layout.goatMinApart)) continue;
 
     goats.push({ x, z });

@@ -48,19 +48,16 @@ function readGame(aim: number): Snapshot {
     },
 
     monster: { x: monster.x, z: monster.z, state: monster.state, speed: monster.speed },
-
     herds: sim.herds.map((herd) => ({
       bar: herd.bar,
       awake: herd.awake,
       state: herd.state,
       goats: herd.goats.map((goat) => ({ x: goat.x, z: goat.z, home: goat.home })),
     })),
-
     mouse: {
       x: ((point.x + 1) / 2) * window.innerWidth,
       y: ((1 - point.y) / 2) * window.innerHeight,
     },
-
     frame: stats.summary(),
     calls: view.renderer.info.render.calls,
   };
@@ -145,7 +142,9 @@ await page.waitForTimeout(now.status === 'caught' ? 3200 : 2000);
 if (folder !== '') await page.screenshot({ path: `${folder}/end-${now.status}.png` });
 
 const text = await page.evaluate(() =>
-  [...document.querySelectorAll('#ui .panel > *')].map((part) => part.textContent).join(' / '),
+  [...document.querySelectorAll('#ui .panel :is(h2, p, button)')]
+    .map((part) => part.textContent)
+    .join(' / '),
 );
 
 console.log(

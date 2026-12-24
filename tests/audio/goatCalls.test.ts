@@ -51,7 +51,6 @@ describe('a goat', () => {
   it('has its own bleats when there are others', () => {
     const sim = scene({
       night: 3,
-
       goats: [
         { x: 40, z: 60 },
         { x: 60, z: 60 },

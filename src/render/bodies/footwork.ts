@@ -295,9 +295,11 @@ export class Foot {
     const reach = legLength(lerp(STAYS_BENT, STRAIGHTEST, smoothstep(0.75, 1, swing)));
     const gap = Math.hypot(ankle.x - hip.x, ankle.y - hip.y, ankle.z - hip.z);
 
-    if (gap > reach)
-      for (const axis of ['x', 'y', 'z'] as const)
+    if (gap > reach) {
+      for (const axis of ['x', 'y', 'z'] as const) {
         ankle[axis] = hip[axis] + ((ankle[axis] - hip[axis]) * reach) / gap;
+      }
+    }
 
     this.pitch = pitch + off.pitch * left;
     this.joins(way, pitch);
@@ -345,8 +347,9 @@ export class Foot {
     this.pitch = pitch;
     const gap = Math.hypot(ahead - ankleAhead(pitch), aside, hip.y - ankleUp(pitch));
 
-    if (gap > LONGEST && ahead > 0)
+    if (gap > LONGEST && ahead > 0) {
       this.pitch = clamp(heelFor(ahead, aside, hip.y, LONGEST), pitch, STEEPEST);
+    }
 
     this.bend = Math.max(0, this.pitch);
     const along = ankleAhead(this.pitch);
@@ -486,8 +489,9 @@ export class Footwork {
       this.feet.some(
         (foot) => !foot.airborne && Math.hypot(foot.x - stopX, foot.z - stopZ) < LAST_STEP,
       )
-    )
+    ) {
       return true;
+    }
 
     const [left, right] = this.feet;
     if (!left.strides || !right.strides || !left.airborne || !right.airborne) return false;
@@ -820,8 +824,9 @@ export class Footwork {
     this.feet.forEach((foot, i) => {
       if (!foot.airborne) {
         const comes = stand && i === next && (speed < STANDS_AT || foot.pitch > HEEL_UP);
-        if (off[i]! > 0 && (comes || foot.highest(hips[i]!) < LOWEST))
+        if (off[i]! > 0 && (comes || foot.highest(hips[i]!) < LOWEST)) {
           this.stepTo(foot, places[i]!, lerp(0.32, 0.22, clamp(off[i]! / 0.4, 0, 1)));
+        }
       }
 
       if (!foot.airborne) {
@@ -829,8 +834,9 @@ export class Footwork {
         return;
       }
 
-      if (this.changed && foot.backwards && foot.swing < JUST_BEGUN)
+      if (this.changed && foot.backwards && foot.swing < JUST_BEGUN) {
         this.stepTo(foot, places[i]!, 0.3);
+      }
 
       if (foot.strides) {
         this.finish(foot, body, hips[i]!, places[i]!, dt);

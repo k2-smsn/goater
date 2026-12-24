@@ -171,8 +171,9 @@ export class Field {
     let depth = 0;
 
     for (let t = SIGHT_STEP * 0.5; t < length; t += SIGHT_STEP) {
-      if (this.terrainAt(ax + ((bx - ax) / length) * t, az + ((bz - az) / length) * t) === TALL)
+      if (this.terrainAt(ax + ((bx - ax) / length) * t, az + ((bz - az) / length) * t) === TALL) {
         depth += SIGHT_STEP;
+      }
     }
 
     return depth;

@@ -371,7 +371,7 @@ function legs({ main, dark }: Coat): THREE.BufferGeometry[] {
     );
 
     // A hoof is split into two halves.
-    for (const half of [1, -1])
+    for (const half of [1, -1]) {
       parts.push(
         limb(
           [half * 0.014, -0.225, 0.008],
@@ -383,6 +383,7 @@ function legs({ main, dark }: Coat): THREE.BufferGeometry[] {
           6,
         ),
       );
+    }
   });
 
   return parts;

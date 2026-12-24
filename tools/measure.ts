@@ -31,19 +31,21 @@ async function stand(place: string): Promise<void> {
     for (let z = 24; z < field.size - 14; z += 2) {
       for (let x = 20; x < field.size - 20; x += 2) {
         let tall = 0;
-        for (let i = 0; i < 100; i++)
+        for (let i = 0; i < 100; i++) {
           tall +=
             field.terrainAt(x + ((i % 10) - 5) * 3, z + (Math.floor(i / 10) - 6) * 2.4) === 1
               ? 1
               : 0;
+        }
 
         if (tall > best.score && !field.isBlocked(x, z, 0.5)) best = { x, z, score: tall };
       }
     }
 
     if (wanted === 'goat') best = { x: goats[0]!.x, z: goats[0]!.z + 7, score: 0 };
-    if (wanted !== 'base')
+    if (wanted !== 'base') {
       Object.assign(player, { x: best.x, z: best.z, prevX: best.x, prevZ: best.z });
+    }
   }, place);
 }
 
@@ -112,8 +114,9 @@ for (const [name, place, light] of [
     }
   }
 
-  if (process.env.SHOTS)
+  if (process.env.SHOTS) {
     await page.screenshot({ path: `${process.env.SHOTS}/${name.replace(/\W+/g, '-')}.png` });
+  }
 }
 
 // The frame rate as a player would see it, with the refresh rate of the screen in charge.

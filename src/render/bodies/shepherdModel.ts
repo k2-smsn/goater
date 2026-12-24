@@ -315,8 +315,9 @@ export class ShepherdModel {
     this.breath += dt * lerp(1.9, 7.5, this.tired);
     this.fright = Math.max(0, this.fright - dt * 1.6);
     this.waited = speed > 0.2 ? 0 : this.waited + dt;
-    if (player.moving)
+    if (player.moving) {
       this.runs = lerp(this.runs, player.gait === 'run' ? 1 : 0, 1 - Math.exp(-dt * 9));
+    }
 
     this.countSteps(player, place, walks, dt);
 
@@ -364,12 +365,13 @@ export class ShepherdModel {
     this.went = 0;
 
     if (walks) {
-      if (this.crouch < 0.5 && footwork.walks)
+      if (this.crouch < 0.5 && footwork.walks) {
         this.slips = footwork.turned(place.x, place.z, goesX, goesZ);
-      else if (this.crouch < 0.5 && player.moving)
+      } else if (this.crouch < 0.5 && player.moving) {
         this.slips = halfRound(
           footwork.fits(place.x, place.z, goesX, goesZ) - place.paces - this.shift,
         );
+      }
 
       this.shift += this.slips;
       const faster = clamp(Math.round(this.shift + 0.35) - this.shift, -WAITS, CATCHES_UP);
@@ -469,8 +471,9 @@ export class ShepherdModel {
 
       this.planted = facing + clamp(angleDelta(facing, this.planted), -HIPS_BEHIND, HIPS_BEHIND);
       this.rounding = false;
-    } else if (player.crouching) this.turnOnTheSpot(facing, dt);
-    else {
+    } else if (player.crouching) {
+      this.turnOnTheSpot(facing, dt);
+    } else {
       // Standing, the hips turn a part of the way with the upper body. The knees and the feet allow
       // that much.
       this.rounding = false;
@@ -633,13 +636,14 @@ export class ShepherdModel {
       soles[i].slerp(turn.setFromEuler(this.angles.set(tip, yaw, 0)), c);
       rig.turn(toes, -lerp(foot.bend, tip, c));
 
-      if (c > DOWN)
+      if (c > DOWN) {
         footwork.put(
           foot,
           place.x + (this.low.x * cos + this.low.z * sin) * SCALE,
           place.z + (this.low.z * cos - this.low.x * sin) * SCALE,
           this.planted!,
         );
+      }
 
       target.copy(ankles[i]).sub(hips.position).applyQuaternion(this.soFar);
       target.x -= side * HIP;
@@ -677,8 +681,9 @@ export class ShepherdModel {
 
     feet.forEach((foot, i) => {
       const joint = joints[i]!;
-      if (foot.airborne || footwork.stays(foot, place, this.beat))
+      if (foot.airborne || footwork.stays(foot, place, this.beat)) {
         highest = Math.min(highest, foot.highest(joint) - joint.y);
+      }
 
       if (foot.airborne) return;
 
@@ -695,11 +700,12 @@ export class ShepherdModel {
       borne += share;
     });
 
-    if (borne > 0)
+    if (borne > 0) {
       this.tall =
         this.tall === null
           ? stands / borne
           : lerp(this.tall, stands / borne, 1 - Math.exp(-dt * 14));
+    }
 
     // When the legs change to another step, the hips go over to that a little later.
     const [was, is] = [

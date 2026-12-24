@@ -33,17 +33,20 @@ export class LightBars {
         attribute vec2 look;
         varying vec2 vAt;
         varying vec2 vLook;
+
         void main() {
           vAt = position.xy + 0.5;
           vLook = look;
           vec4 centre = viewMatrix * vec4(place, 1.0);
           centre.xy += position.xy * vec2(1.25, 0.15);
+
           gl_Position = projectionMatrix * centre;
         }`,
 
       fragmentShader: `
         varying vec2 vAt;
         varying vec2 vLook;
+
         void main() {
           vec2 border = vec2(0.02, 0.17);
           vec2 inside = step(border, vAt) * step(vAt, 1.0 - border);
@@ -52,6 +55,7 @@ export class LightBars {
           float full = inner * step(at, vLook.x);
           vec3 warm = mix(vec3(0.85, 0.42, 0.14), vec3(1.0, 0.86, 0.5), vLook.x);
           vec3 color = mix(vec3(0.03, 0.035, 0.05), warm, full);
+
           gl_FragColor = vec4(color, vLook.y * mix(0.55, 0.95, full));
         }`,
     });

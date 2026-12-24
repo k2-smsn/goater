@@ -26,8 +26,9 @@ export function pathsFrom({ pen }: Base): Spot[][] {
 export function pathGap(paths: readonly Spot[][], x: number, z: number): number {
   let gap = Infinity;
   for (const path of paths) {
-    for (let i = 0; i + 1 < path.length; i++)
+    for (let i = 0; i + 1 < path.length; i++) {
       gap = Math.min(gap, toLine(x, z, path[i]!, path[i + 1]!));
+    }
   }
 
   return gap;

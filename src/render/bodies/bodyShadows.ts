@@ -58,15 +58,18 @@ export class BodyShadows {
         attribute vec2 side;
         varying vec2 vSide;
         varying float vDark;
+
         void main() {
           vSide = side;
           vDark = dark;
+
           gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
         }`,
 
       fragmentShader: `
         varying vec2 vSide;
         varying float vDark;
+
         void main() {
           float soft = 1.0 - smoothstep(0.25, 1.0, length(vSide));
           gl_FragColor = vec4(0.0, 0.0, 0.0, vDark * soft);

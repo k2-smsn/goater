@@ -132,8 +132,9 @@ export class Player {
     const lifts = Math.floor(this.paces) + LIFTS_AT[this.gait];
 
     if (this.prevPaces <= lifts && this.paces > lifts) sim.emit('lift', this.x, this.z, effort);
-    if (Math.floor(this.paces) > Math.floor(this.prevPaces))
+    if (Math.floor(this.paces) > Math.floor(this.prevPaces)) {
       sim.emit('step', this.x, this.z, effort);
+    }
   }
 }
 

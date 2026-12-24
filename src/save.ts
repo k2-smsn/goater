@@ -68,7 +68,6 @@ function cleanSave(raw: unknown, fallback: SaveData): SaveData {
       typeof night === 'number' && Number.isSafeInteger(night) && night >= 1
         ? night
         : fallback.night,
-
     best: cleanTimes(best),
     quality: isQualityName(quality) ? quality : fallback.quality,
     volume: typeof volume === 'number' && volume >= 0 && volume <= 1 ? volume : fallback.volume,

@@ -41,8 +41,9 @@ function checkCover(layout: Layout): string[] {
     for (let x = 0; x < field.size; x++) {
       const cell = z * field.size + x;
       const most = mostGap(distance(x + 0.5, z + 0.5, base.x, base.z));
-      if (gaps[cell]! > most && home.walkable[cell] === 1)
+      if (gaps[cell]! > most && home.walkable[cell] === 1) {
         return [`no cover within ${most} m of ${x}, ${z}`];
+      }
     }
   }
 

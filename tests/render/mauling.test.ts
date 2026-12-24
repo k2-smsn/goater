@@ -138,13 +138,14 @@ describe('the shepherd on the ground', () => {
     const model = new ShepherdModel({ night: createNightUniforms(), uFrameSeed: { value: 0 } });
 
     const stand = () => {
-      for (let i = 0; i < 60; i++)
+      for (let i = 0; i < 60; i++) {
         model.pose(
           player,
           { x: BODY.x, z: BODY.z, facing: HEADING_SOUTH, paces: 0, grass: 0 },
           0,
           FRAME,
         );
+      }
     };
 
     const place = (bone: number) =>

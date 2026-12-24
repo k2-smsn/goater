@@ -96,7 +96,7 @@ export class GoatsView {
     if (goat.home) return;
 
     around.grass.openFor(x, z, fade);
-    if (mauling === null)
+    if (mauling === null) {
       shown.eyes.draw(
         around.eyeGlows,
         model.face(this.face),
@@ -106,6 +106,7 @@ export class GoatsView {
         eyesight.beamAt(sim.field, x, z),
         dt,
       );
+    }
 
     eyesight.castShadow(x, z, 0.3, fade);
     const wanted = herd.awake || goat.lit || herd.bar > 0.02 ? 1 : 0;

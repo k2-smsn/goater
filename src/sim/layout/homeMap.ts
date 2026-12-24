@@ -73,8 +73,9 @@ export class HomeMap {
     const steps = Math.ceil(Math.hypot(dx, dz) * 4);
 
     for (let i = 1; i <= steps; i++) {
-      if (!this.isWalkable(Math.floor(x + (dx * i) / steps), Math.floor(z + (dz * i) / steps)))
+      if (!this.isWalkable(Math.floor(x + (dx * i) / steps), Math.floor(z + (dz * i) / steps))) {
         return false;
+      }
     }
 
     return true;

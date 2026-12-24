@@ -16,8 +16,9 @@ function getsHome(layout: Layout, from: Spot): boolean {
     if (
       Math.abs(body.x - base.pen.x) < base.pen.halfWidth - 0.3 &&
       Math.abs(body.z - base.pen.z) < base.pen.halfDepth - 0.3
-    )
+    ) {
       return true;
+    }
 
     if (!home.direction(body.x, body.z, way)) return false;
 

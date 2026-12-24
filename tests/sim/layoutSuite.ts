@@ -66,8 +66,9 @@ export function layoutSuite(firstSeed: number, count: number): void {
               Math.abs(x - pen.x) < pen.halfWidth + 1 && Math.abs(z - pen.z) < pen.halfDepth + 1;
             const onPath = away < 18 && pathGap(paths, x, z) < 1;
 
-            if (away < 8.5 || byWall || onPath)
+            if (away < 8.5 || byWall || onPath) {
               expect(field.terrainAt(x, z), `seed ${seed} at ${x}, ${z}`).not.toBe(TALL);
+            }
           }
         }
       }

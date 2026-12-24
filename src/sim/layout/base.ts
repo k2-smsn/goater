@@ -37,8 +37,9 @@ export function buildBarn(field: Field, base: Base): void {
   for (const post of wallPosts(base)) addPost(field, post, POST);
 
   const { hinge, end } = gateLeaf(base);
-  for (const t of [0.35, 0.65, 0.95])
+  for (const t of [0.35, 0.65, 0.95]) {
     addPost(field, { x: lerp(hinge.x, end.x, t), z: lerp(hinge.z, end.z, t) }, LEAF_POST);
+  }
 }
 
 function addPost(field: Field, { x, z }: Spot, r: number): void {

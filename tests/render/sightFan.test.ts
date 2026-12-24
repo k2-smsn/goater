@@ -29,8 +29,9 @@ function lookSouth(options: SceneOptions, change: (fan: SightFan) => void = () =
 describe('the sight fan', () => {
   it('is open on short grass', () => {
     const at = lookSouth({});
-    for (const away of [0.5, 5, 12, 18])
+    for (const away of [0.5, 5, 12, 18]) {
       expect(at(away)).toMatchObject({ light: 1, eyes: 1, shadow: 0 });
+    }
   });
 
   it('agrees with the light that reaches a goat', () => {

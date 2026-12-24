@@ -80,8 +80,9 @@ describe('the body of the shepherd', () => {
       const apart = one
         .add(new THREE.Vector3(...rest[bones[0]]!))
         .distanceTo(two.add(new THREE.Vector3(...rest[bones[1]]!)));
-      if (apart > 1e-5)
+      if (apart > 1e-5) {
         throw new Error(`A corner is ${apart} m apart between the bones ${bones.join(' and ')}.`);
+      }
 
       if (share > 0.05 && share < 0.95) bending++;
     }

@@ -50,6 +50,7 @@ export class Lens {
 
       vertexShader: `
         varying vec2 vAt;
+
         void main() {
           vAt = position.xy;
           gl_Position = vec4(position.xy, 0.0, 1.0);
@@ -64,18 +65,31 @@ export class Lens {
         uniform vec3 uHome;
         uniform vec3 uThreat;
         varying vec2 vAt;
+
         void main() {
           float edge = length(vAt * vec2(0.86, 0.92));
           float closing = uDread * (0.22 + 0.1 * uPulse) + uHidden * 0.16;
-          float dark = smoothstep(0.62 - closing, 1.5 - closing * 1.5, edge) * (0.82 + closing * 0.5);
+          float dark =
+            smoothstep(0.62 - closing, 1.5 - closing * 1.5, edge) * (0.82 + closing * 0.5);
           dark = max(min(dark, 0.97), uCaught);
+
           vec2 way = normalize(vAt * vec2(uAspect, 1.0) + 0.0001);
           float towards = pow(max(dot(way, uHome.xy), 0.0), 9.0);
           float rim = smoothstep(0.72, 1.08, max(abs(vAt.x), abs(vAt.y)));
           vec3 glow = vec3(1.0, 0.5, 0.18) * towards * rim * uHome.z * (1.0 - uCaught);
-          // The warning is wider than the glow of home and beats like a heart, so the two are not mixed up.
-          float danger = pow(max(dot(way, uThreat.xy), 0.0), 7.0) * smoothstep(0.7, 1.12, max(abs(vAt.x), abs(vAt.y)));
-          glow += vec3(0.27, 0.014, 0.018) * danger * uThreat.z * (0.65 + 0.35 * uPulse) * (1.0 - uCaught);
+
+          // The warning is wider than the glow of home and beats like a heart, so the two are not
+          // mixed up.
+          float danger =
+            pow(max(dot(way, uThreat.xy), 0.0), 7.0) *
+            smoothstep(0.7, 1.12, max(abs(vAt.x), abs(vAt.y)));
+          glow +=
+            vec3(0.27, 0.014, 0.018) *
+            danger *
+            uThreat.z *
+            (0.65 + 0.35 * uPulse) *
+            (1.0 - uCaught);
+
           gl_FragColor = vec4(glow + vec3(0.018, 0.0, 0.002) * uDread * dark, dark);
         }`,
     });

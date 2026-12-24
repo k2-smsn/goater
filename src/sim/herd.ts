@@ -234,8 +234,9 @@ export class Herd {
     const wanted = wish === null ? 0 : this.wantedSpeed(sim, goat, wish);
     const turn = this.boltLeft > 0 ? 3 : 1;
 
-    if (wish !== null)
+    if (wish !== null) {
       goat.heading = turnTowards(goat.heading, wish.heading, g.turnSpeed * turn * DEG * dt);
+    }
 
     goat.speed += clamp(wanted - goat.speed, -9 * dt, 9 * dt);
     goat.x += Math.sin(goat.heading) * goat.speed * dt;
@@ -435,8 +436,9 @@ function untangle(goats: readonly Goat[], places: Spot[]): void {
   for (let round = 0; round < goats.length; round++) {
     for (let a = 0; a < goats.length; a++) {
       for (let b = a + 1; b < goats.length; b++) {
-        if (cost(a, b) + cost(b, a) < cost(a, a) + cost(b, b))
+        if (cost(a, b) + cost(b, a) < cost(a, a) + cost(b, b)) {
           [places[a], places[b]] = [places[b]!, places[a]!];
+        }
       }
     }
   }
