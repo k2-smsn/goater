@@ -7,23 +7,23 @@
 import { DEG, clamp, headingOf, lerp, smoothstep } from '../sim/maths.ts';
 
 // When each strike lands, in seconds after the catch, and which hand it is. The sound has its blows at the same times.
-export const STRIKES = [[0.62, 0], [0.9, 1], [1.16, 0], [1.42, 1], [1.76, 0]] as const;
-const LEAP = 0.28;
-const LIFTING = 0.13;
-const FALLING = 0.06;
-const HELD = 0.08;
+export const STRIKES = [[0.5, 0], [0.72, 1], [0.92, 0], [1.13, 1], [1.4, 0]] as const;
+const LEAP = 0.23;
+const LIFTING = 0.1;
+const FALLING = 0.05;
+const HELD = 0.065;
 // When its head snaps down between the strikes, in seconds after the catch.
-export const BITES = [0.77, 1.04, 1.3] as const;
+export const BITES = [0.615, 0.825, 1.03] as const;
 // Before the last strike it grabs the shepherd with both hands and lifts them, and then it slams them down.
-const GRAB = 1.5;
+const GRAB = 1.19;
 const SLAM = STRIKES[STRIKES.length - 1]![0];
 // The fall and every strike shake the picture this much, and the slam shakes it most.
 const SHAKES = { fall: 1, strike: 0.9, slam: 1.4 };
-const FALL_AT = 0.44;
+const FALL_AT = 0.35;
 // The light of the fallen flashlight goes out, and then the whole picture gets dark.
-const LIGHT_OUT = 1.9;
-const DARK_FROM = 2;
-const DARK_AT = 2.6;
+const LIGHT_OUT = 1.52;
+const DARK_FROM = 1.6;
+const DARK_AT = 2.1;
 // How far the flashlight and the hat land from the shepherd, in metres.
 const TORCH_AWAY = 2;
 const HAT_AWAY = 1.35;
@@ -112,36 +112,36 @@ export class Mauling {
         strikes[side] = Math.max(strikes[side], down);
         if (down > 0 && !slams) rakes[side] = smoothstep(at, at + HELD + LIFTING * 0.5, time);
       }
-      if (time >= at) this.jolt = Math.exp((at - time) * 9) * (hand === 0 ? 1 : -1);
+      if (time >= at) this.jolt = Math.exp((at - time) * 11) * (hand === 0 ? 1 : -1);
     }
-    this.bite = Math.max(...BITES.map((at) => smoothstep(at - 0.07, at, time) * (1 - smoothstep(at + 0.05, at + 0.13, time))), smoothstep(SLAM + 0.08, SLAM + 0.16, time));
-    this.grip = smoothstep(GRAB, GRAB + 0.06, time) * (1 - smoothstep(SLAM - FALLING, SLAM, time));
-    this.lifted = smoothstep(GRAB + 0.05, GRAB + 0.19, time) * (1 - smoothstep(SLAM - FALLING, SLAM, time));
-    this.hat.free = smoothstep(0.1, 0.62, time);
+    this.bite = Math.max(...BITES.map((at) => smoothstep(at - 0.055, at, time) * (1 - smoothstep(at + 0.04, at + 0.1, time))), smoothstep(SLAM + 0.06, SLAM + 0.13, time));
+    this.grip = smoothstep(GRAB, GRAB + 0.05, time) * (1 - smoothstep(SLAM - FALLING, SLAM, time));
+    this.lifted = smoothstep(GRAB + 0.03, GRAB + 0.13, time) * (1 - smoothstep(SLAM - FALLING, SLAM, time));
+    this.hat.free = smoothstep(0.08, 0.5, time);
     this.hat.y = 0.05 + Math.sin(this.hat.free * Math.PI) * 0.7;
     this.hat.roll = (1 - this.hat.free) * 2.6;
-    this.torch.free = smoothstep(0.06, 0.6, time);
+    this.torch.free = smoothstep(0.05, 0.48, time);
     this.torch.y = 0.06 + Math.sin(this.torch.free * Math.PI) * 0.45;
     // It lands beside its last place and rolls to and fro before it lies still.
-    this.torch.roll = Math.sin(time * 6.5) * 0.75 * (1 - smoothstep(0.5, 1.75, time));
+    this.torch.roll = Math.sin(time * 8) * 0.75 * (1 - smoothstep(0.4, 1.4, time));
   }
 
   // How far the shepherd has fallen, from 0 for standing to 1 for lying.
   get fallen(): number {
-    return clamp((this.time - 0.1) / (FALL_AT - 0.1), 0, 1) ** 1.8;
+    return clamp((this.time - 0.08) / (FALL_AT - 0.08), 0, 1) ** 1.8;
   }
 
   // How much the shepherd still kicks and holds the arms up.
   get struggle(): number {
-    return smoothstep(0.3, 0.6, this.time) * (1 - smoothstep(1.4, 1.85, this.time));
+    return smoothstep(0.24, 0.48, this.time) * (1 - smoothstep(1.12, 1.48, this.time));
   }
 
   // How much of the light of the flashlight is left.
   get light(): number {
     if (this.time >= LIGHT_OUT) return 0;
-    const weak = smoothstep(0.5, LIGHT_OUT, this.time);
+    const weak = smoothstep(0.4, LIGHT_OUT, this.time);
     const flicker = Math.sin(this.time * 47) * Math.sin(this.time * 29) * Math.sin(this.time * 13.7);
-    return 1 - weak * 0.35 - (flicker > 0.3 * (1 - weak) + 0.08 ? 0.85 : 0) * smoothstep(0.3, 0.5, this.time);
+    return 1 - weak * 0.35 - (flicker > 0.3 * (1 - weak) + 0.08 ? 0.85 : 0) * smoothstep(0.24, 0.4, this.time);
   }
 
   // How dark the whole picture is.
@@ -151,7 +151,7 @@ export class Mauling {
 
   // How close the camera has moved in.
   get close(): number {
-    return smoothstep(0, 1, this.time);
+    return smoothstep(0, 0.8, this.time);
   }
 
   get monster(): Spot & { y: number; heading: number } {

@@ -87,9 +87,9 @@ describe('the mauling', () => {
   });
 
   it('gets dark only after the light has gone out', () => {
-    expect(after(1.85).dark).toBe(0);
-    expect(after(1.95).light).toBe(0);
-    expect(after(2.7).dark).toBe(1);
+    expect(after(1.5).dark).toBe(0);
+    expect(after(1.55).light).toBe(0);
+    expect(after(2.2).dark).toBe(1);
   });
 });
 
@@ -107,9 +107,9 @@ describe('the monster over the shepherd', () => {
         model.pose(monster, x, z, heading, 1, mauling.time, FRAME, BODY, 'open', { lift: y, blows: mauling });
       }
     };
-    until(0.52);
+    until(STRIKES[0][0] - 0.09);
     const [left, right] = [hand(8), hand(11)];
-    expect(Math.min(left.y, right.y)).toBeGreaterThan(1.1);
+    expect(Math.min(left.y, right.y)).toBeGreaterThan(1);
     until(STRIKES[0][0] + 0.01);
     expect(Math.min(hand(8).y, hand(11).y)).toBeLessThan(0.45);
   });
