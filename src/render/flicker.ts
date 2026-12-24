@@ -4,7 +4,7 @@
 // the picture. A lit goat stays lit, the battery drains as before, and the monster sees the same.
 
 import { CONFIG } from '../config.ts';
-import { approach, distance, lerp, smoothstep } from '../sim/maths.ts';
+import { angleDelta, approach, DEG, distance, headingOf, lerp, smoothstep } from '../sim/maths.ts';
 import { Rng } from '../sim/rng.ts';
 import type { Simulation } from '../sim/simulation.ts';
 
@@ -14,28 +14,35 @@ import type { Simulation } from '../sim/simulation.ts';
 const LEAST_GAP = 0.4;
 
 // THE BAD CONTACT
-// How long the light is gone, in seconds. Anything much shorter is over before the player notices it. The first time is
-// always long, so it is clear at once that the light does not like what it shows.
-const SHORTEST = 0.16;
-const LONGEST = 0.42;
-const FIRST = 0.36;
-// The light stays on for at least this long in between.
-const LEAST_LIGHT = 0.12;
-// It fails in groups. This is the chance that the next failure follows at once, and how long it takes otherwise.
-const ANOTHER = 0.75;
-const LATER_FROM = 0.5;
-const LATER_TO = 0.8;
+// It stutters a few times and then stays away for longer, again and again. These are the seconds the light is gone, for a
+// stutter and for a long failure. The first one is always long, so it is clear at once that something is wrong.
+const STUTTER = { from: 0.16, to: 0.26 };
+const LONG = { from: 0.42, to: 0.7 };
+const FIRST = 0.5;
+const LONG_CHANCE = 0.35;
+// How long the light stays on in between, in seconds. When the monster is far away, up to the last number is added.
+const LIGHT_FROM = 0.14;
+const LIGHT_TO = 0.26;
+const FAR_MORE = 0.25;
 // The light comes back with a different strength every time, and this is the weakest one.
-const WEAKEST = 0.55;
-// The failures follow each other faster when the monster is this close, and slowest from the second distance on, in metres.
-const CLOSE = 3;
-const FAR = 12;
-// How fast the light gets steady again when it no longer shines on the monster, as a share per second.
+const WEAKEST = 0.65;
+// The pauses are shortest when the monster is this close, and longest from the second distance on, in metres.
+const CLOSE = 5;
+const FAR = 18;
+// The light also fails at a monster that it does not reach, as long as the shepherd can see the eyes it is aimed at. That
+// ends a little outside the screen for red eyes. White ones are too faint to be noticed before that.
+const SEEN_RED = 20;
+const SEEN_WHITE = 14;
+// How fast the waver of a weak battery makes room for it, and how fast the light gets steady again when it no longer points
+// at the monster, as a share per second.
+const SETS_IN = 30;
 const RECOVERS = 3;
 
-// With reduced motion, the light only sinks slowly to about this share, and moves around it by the second number.
-const GENTLE = 0.6;
-const GENTLE_SWAY = 0.06;
+// With reduced motion, the light slowly sinks to about this share instead and stays there, moving by the second number.
+const GENTLE = 0.2;
+const GENTLE_SWAY = 0.08;
+// How fast it sinks, as a share per second.
+const SINKS = 1.2;
 
 export class Flicker {
   // How far the light has failed right now, from 0 to 1. A weak battery does not count.
@@ -55,14 +62,13 @@ export class Flicker {
     const { monster, player } = sim;
     // The mauling has a dying light of its own.
     if (sim.status !== 'playing') this.reset();
-    // A light that fails at a goat would give the mimic away.
-    const aimed = sim.status === 'playing' && player.lightOn && monster.lit && monster.state !== 'mimic';
+    const aimed = sim.status === 'playing' && pointsAtMonster(sim);
     if (aimed && !this.aimed) {
       this.first = true;
       this.until = 0;
     }
     this.aimed = aimed;
-    this.level = approach(this.level, aimed ? 1 : 0, dt * RECOVERS * (aimed && !gentle ? 10 : 1));
+    this.level = approach(this.level, aimed ? 1 : 0, dt * (gentle ? SINKS : aimed ? SETS_IN : RECOVERS));
     const closeness = 1 - smoothstep(CLOSE, FAR, distance(monster.x, monster.z, player.x, player.z));
     const contact = gentle ? sinkGently(this.level, time) : this.fail(closeness, dt);
     this.out = 1 - contact;
@@ -87,14 +93,24 @@ export class Flicker {
 
   private start(closeness: number): void {
     const { rng } = this;
+    const kind = rng.chance(LONG_CHANCE) ? LONG : STUTTER;
     this.since = 0;
-    this.length = this.first ? FIRST : rng.range(SHORTEST, LONGEST);
+    this.length = this.first ? FIRST : rng.range(kind.from, kind.to);
     this.strength = rng.range(WEAKEST, 1);
-    const later = rng.range(LATER_FROM, LATER_TO) * lerp(1.25, 1, closeness);
-    const next = rng.chance(ANOTHER * lerp(0.7, 1, closeness)) ? LEAST_GAP : later;
-    this.until = Math.max(next, this.length + LEAST_LIGHT + rng.range(0, 0.1));
+    this.until = Math.max(LEAST_GAP, this.length + rng.range(LIGHT_FROM, LIGHT_TO) + rng.range(0, FAR_MORE) * (1 - closeness));
     this.first = false;
   }
+}
+
+// Whether the flashlight points at a monster whose eyes can be seen. A light that fails at a goat would give the mimic away.
+export function pointsAtMonster(sim: Simulation): boolean {
+  const { monster, player, field } = sim;
+  if (!player.lightOn || monster.state === 'mimic') return false;
+  const away = distance(player.x, player.z, monster.x, monster.z);
+  if (away > (monster.hunts ? SEEN_RED : SEEN_WHITE)) return false;
+  const half = CONFIG.light.halfAngle * DEG + Math.atan2(CONFIG.monster.radius, Math.max(away, 0.1));
+  const turn = angleDelta(player.facing, headingOf(monster.x - player.x, monster.z - player.z));
+  return Math.abs(turn) <= half && field.lightBetween(player.x, player.z, monster.x, monster.z) > 0;
 }
 
 function sinkGently(level: number, time: number): number {
