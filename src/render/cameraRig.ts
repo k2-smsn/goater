@@ -51,7 +51,7 @@ export class CameraRig {
   private readonly stop = { side: 0, far: 0, near: 0 };
   // 1 brings the camera close to the shepherd, wherever they are on the field.
   close = 0;
-  // With reduced motion, the picture neither shakes nor moves in, and the flashlight does not flicker in a chase.
+  // With reduced motion, the picture neither shakes nor moves in, and the flashlight does not flicker at the monster.
   still = false;
   private size = Infinity;
   private height = 0;

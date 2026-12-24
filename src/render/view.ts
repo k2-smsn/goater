@@ -319,6 +319,7 @@ export class View {
     const beamHalf = CONFIG.light.halfAngle * DEG * DRAWN_WIDER;
     const power = this.lightMix * this.flicker.update(sim, this.time, dt, this.cameraRig.still) * (this.mauling?.light ?? 1);
     night.uBeam.value.set(Math.cos(beamHalf * 0.8), Math.cos(beamHalf * 1.12), CONFIG.light.range, power);
+    night.uOut.value = this.flicker.out * this.lightMix;
     night.uReveal.value = this.reveal ? 1 : 0;
     night.uLamp.value.w = 1 + Math.sin(this.time * 9.1) * 0.03 + Math.sin(this.time * 23.7) * 0.025;
     this.shared.uFrameSeed.value = (this.time * 13.7) % 1;
@@ -480,7 +481,8 @@ export class View {
     this.monsterEyes.draw(this.eyeGlows, face, { x, z }, onlooker, this.monster.glare, this.beamAt(onlooker.field, x, z), dt);
   }
 
-  // How well the flashlight reaches a place, from 0 to 1, whatever is left of the battery.
+  // How well the flashlight reaches a place, from 0 to 1, whatever is left of the battery. When the light fails, eyes glow
+  // like in the dark, so they are what is left of the monster.
   private beamAt(field: Field, x: number, z: number): number {
     if (this.lightMix <= 0) return 0;
     const eye = this.shared.night.uEye.value;
@@ -489,7 +491,7 @@ export class View {
     const away = Math.hypot(x - eye.x, z - eye.y);
     const turn = ((x - eye.x) * aim.x + (z - eye.y) * aim.y) / Math.max(away, 0.01);
     const inside = smoothstep(beam.y, beam.x, turn) * (1 - smoothstep(beam.z * 0.92, beam.z * 1.05, away));
-    return inside > 0 ? this.lightMix * inside * field.lightBetween(eye.x, eye.y, x, z) : 0;
+    return inside > 0 ? this.lightMix * (1 - this.flicker.out) * inside * field.lightBetween(eye.x, eye.y, x, z) : 0;
   }
 
   // The roar shows in the air, bends the grass around the monster, and shakes the picture when it is close.

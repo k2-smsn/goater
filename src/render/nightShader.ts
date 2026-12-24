@@ -33,6 +33,10 @@ const LAMP = { strength: 0.62, reach: 19, fade: 3.8 };
 const GOAT_BODY = 0.7;
 export const DRAWN_WIDER = 1.08;
 
+// When the flashlight fails, eyes that are used to its light see hardly anything for a moment. This share of what they
+// would see is gone.
+const BLINDED = 0.92;
+
 // How much brighter than the unseen parts the ground at the feet is, from 0 to 1.
 export function feetLight(gapToLantern: number): number {
   const wanted = AT_FEET_BY_LANTERN + (AT_FEET - AT_FEET_BY_LANTERN) * smoothstep(7, 16, gapToLantern);
@@ -47,6 +51,7 @@ export interface NightUniforms {
   uAim: THREE.IUniform<THREE.Vector2>;
   uHand: THREE.IUniform<THREE.Vector3>;
   uGlare: THREE.IUniform<number>;
+  uOut: THREE.IUniform<number>;
   uFeet: THREE.IUniform<number>;
   uCone: THREE.IUniform<THREE.Vector4>;
   uBeam: THREE.IUniform<THREE.Vector4>;
@@ -71,6 +76,8 @@ export function createNightUniforms(): NightUniforms {
     uHand: { value: new THREE.Vector3(0, CONFIG.light.handHeight, 0) },
     // Next to the light of the flashlight, everything around the shepherd looks darker. Goes from 0 to 1.
     uGlare: { value: 0 },
+    // How far the flashlight has failed, from 0 to 1.
+    uOut: { value: 0 },
     uFeet: { value: feetLight(Infinity) },
     // Cosine of the inner angle, cosine of the outer angle, range, and radius of the circle that is always seen.
     uCone: { value: new THREE.Vector4(0.9, 0.8, 9, 3) },
@@ -94,6 +101,7 @@ uniform vec2 uEye;
 uniform vec2 uAim;
 uniform vec3 uHand;
 uniform float uGlare;
+uniform float uOut;
 uniform float uFeet;
 uniform vec4 uCone;
 uniform vec4 uBeam;
@@ -138,6 +146,9 @@ float beamTurn(vec3 place) {
   return along <= 0.0 ? -1.0 : along / length(ray);
 }
 
+// What the eyes still see, from 0 to 1, when the flashlight fails.
+float notBlinded() { return 1.0 - uOut * ${BLINDED.toFixed(2)}; }
+
 // Vision is how well a place can be seen, and bright is how much of the moonlight on it the eyes still notice.
 struct Sight {
   float vision;
@@ -177,7 +188,7 @@ Sight sightAt(vec3 place, float bias) {
   float ahead = smoothstep(uCone.y - ${FADES_PAST}, 0.98, turn) * (1.0 - smoothstep(uCone.z * 0.4, uCone.z * 1.25, s.gap));
   float feet = 1.0 - smoothstep(0.3, uCone.w * 1.15, s.gap);
   float dim = ${((SEEN_DARK - UNSEEN) / (SEEN - UNSEEN)).toFixed(3)} * (1.0 - (1.0 - ahead) * (1.0 - feet));
-  s.bright = max(mix(dim, max(cone, around), uGlare) * reached, uReveal);
+  s.bright = max(mix(dim, max(cone, around), uGlare) * reached * notBlinded(), uReveal);
   float core = smoothstep(uBeam.x, 1.0, lit);
   float fall = (1.0 - smoothstep(uBeam.z * 0.62, uBeam.z, s.gap)) / (1.0 + s.gap * s.gap * 0.012);
   s.beam = spot * (0.72 + 0.6 * core) * fall * open.x * uBeam.w;

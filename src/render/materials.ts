@@ -219,7 +219,7 @@ export function createBodyMaterial(shared: SharedUniforms): THREE.ShaderMaterial
         // A body is never dimmed by the glare of the flashlight, so whatever comes close stays easy to see. Without the
         // flashlight, an animal is only a dark shape.
         Sight s = sightAt(vPlace, 1.6);
-        s.bright = max(s.vision * mix(uInDark, 1.0, uGlare), uReveal);
+        s.bright = max(s.vision * mix(uInDark, 1.0, uGlare) * notBlinded(), uReveal);
         vec3 lit = nightShade(vColor * uTint, n, vPlace, 1.0, s, vec2(cloudAt(vPlace.xz), mistAt(vPlace) * uHaze));
         vec3 toEye = normalize(cameraPosition - vPlace);
         float edge = pow(1.0 - max(dot(n, toEye), 0.0), 2.5);
