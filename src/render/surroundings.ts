@@ -4,22 +4,22 @@
 // and end.
 
 import type * as THREE from 'three';
-import { FLOOR } from '../sim/boards.ts';
 import type { Field } from '../sim/field.ts';
-import type { Base } from '../sim/layout.ts';
+import { FLOOR } from '../sim/layout/boards.ts';
+import type { Base } from '../sim/layout/layout.ts';
 import { smoothstep } from '../sim/maths.ts';
 import type { Simulation } from '../sim/simulation.ts';
-import { BodyShadows, type Shape } from './bodyShadows.ts';
-import { Breath } from './breath.ts';
-import type { Onlooker } from './eyes.ts';
+import { BodyShadows, type Shape } from './bodies/bodyShadows.ts';
+import { Breath } from './bodies/breath.ts';
+import type { Onlooker } from './bodies/eyes.ts';
+import type { Mauling } from './bodies/mauling.ts';
 import type { Eyesight } from './eyesight.ts';
-import { Glows } from './glows.ts';
-import { Grass, type GrassQuality } from './grass.ts';
-import type { LandUniforms } from './landMaps.ts';
-import { LightBars } from './lightBars.ts';
-import type { SharedUniforms } from './materials.ts';
-import type { Mauling } from './mauling.ts';
-import { TrailMap } from './trailMap.ts';
+import { Grass, type GrassQuality } from './land/grass.ts';
+import type { LandUniforms } from './land/landMaps.ts';
+import { TrailMap } from './land/trailMap.ts';
+import { Glows } from './light/glows.ts';
+import { LightBars } from './light/lightBars.ts';
+import type { SharedUniforms } from './light/materials.ts';
 
 // Everything about the picture that is being drawn.
 export interface Moment {

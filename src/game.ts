@@ -9,7 +9,7 @@ import type { GameOptions } from './options.ts';
 import { FrameStats } from './render/frameStats.ts';
 import { AdaptiveResolution, pixelRatio, QUALITY } from './render/quality.ts';
 import { View } from './render/view.ts';
-import { browserStorage, readSave, writeSave, type SaveData } from './save.ts';
+import { browserStorage, readSave, type SaveData, writeSave } from './save.ts';
 import { Simulation } from './sim/simulation.ts';
 import { DebugOverlay } from './ui/debug.ts';
 import { Hud } from './ui/hud.ts';

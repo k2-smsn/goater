@@ -3,10 +3,10 @@
 // follow the screen, distance makes a sound quieter and duller, and anything behind the shepherd is
 // muffled.
 
-import { floorAt } from '../sim/boards.ts';
 import { monsterDread } from '../sim/dread.ts';
 import { MUD, TALL } from '../sim/field.ts';
-import type { Base } from '../sim/layout.ts';
+import { floorAt } from '../sim/layout/boards.ts';
+import type { Base } from '../sim/layout/layout.ts';
 import {
   angleDelta,
   approach,
@@ -23,9 +23,9 @@ import { Chorus, CRICKETS } from './chorus.ts';
 import {
   breathLevel,
   CALLS,
+  type CallName,
   callLevel,
   callTone,
-  type CallName,
   insectLevel,
   windLevel,
 } from './loudness.ts';

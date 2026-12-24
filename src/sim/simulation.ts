@@ -3,9 +3,9 @@
 // graphics, sound or the browser, so a whole night can be played in a test.
 
 import { CONFIG } from '../config.ts';
-import { TALL, type Field } from './field.ts';
-import { createGoat, Herd, type Goat } from './herd.ts';
-import { createLayout, type Layout, type Spot } from './layout.ts';
+import { type Field, TALL } from './field.ts';
+import { createGoat, type Goat, Herd } from './herd.ts';
+import { createLayout, type Layout, type Spot } from './layout/layout.ts';
 import { angleDelta, DEG, distance, headingOf } from './maths.ts';
 import { Monster } from './monster.ts';
 import type { NightRules } from './nights.ts';

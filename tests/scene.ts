@@ -4,11 +4,11 @@
 
 import { CONFIG } from '../src/config.ts';
 import { Field, type Terrain } from '../src/sim/field.ts';
-import { HomeMap } from '../src/sim/homeMap.ts';
-import type { Layout, Spot } from '../src/sim/layout.ts';
+import { HomeMap } from '../src/sim/layout/homeMap.ts';
+import type { Layout, Spot } from '../src/sim/layout/layout.ts';
 import { nightRules } from '../src/sim/nights.ts';
 import { Simulation } from '../src/sim/simulation.ts';
-import { idleInput, type GameEvent, type Input } from '../src/sim/types.ts';
+import { type GameEvent, type Input, idleInput } from '../src/sim/types.ts';
 
 export interface Patch {
   x: number;

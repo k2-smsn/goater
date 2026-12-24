@@ -5,7 +5,7 @@
 
 import { CONFIG } from '../config.ts';
 import { MUD } from './field.ts';
-import type { Spot } from './layout.ts';
+import type { Spot } from './layout/layout.ts';
 import {
   angleDelta,
   clamp,

@@ -3,30 +3,30 @@
 // the last two steps, so motion stays smooth at any frame rate.
 
 import * as THREE from 'three';
-import { floorAt } from '../sim/boards.ts';
 import type { Goat } from '../sim/herd.ts';
+import { floorAt } from '../sim/layout/boards.ts';
 import { angleDelta, approach, lerp, smoothstep } from '../sim/maths.ts';
 import type { Player } from '../sim/player.ts';
 import type { Simulation } from '../sim/simulation.ts';
 import { gustAt } from '../wind.ts';
-import { isUnderRoof, lampPlace } from './barn.ts';
-import { Beam } from './beam.ts';
+import { GoatsView } from './bodies/goatsView.ts';
+import { Mauling } from './bodies/mauling.ts';
+import { MonsterView } from './bodies/monsterView.ts';
+import { ShepherdModel } from './bodies/shepherdModel.ts';
 import { CameraRig } from './cameraRig.ts';
 import { Eyesight } from './eyesight.ts';
-import { GoatsView } from './goatsView.ts';
-import { Ground } from './ground.ts';
-import { LandMaps } from './landMaps.ts';
+import { isUnderRoof, lampPlace } from './land/barn.ts';
+import { Ground } from './land/ground.ts';
+import { LandMaps } from './land/landMaps.ts';
+import { Scenery } from './land/scenery.ts';
+import { NoiseTiles } from './land/terrainMap.ts';
 import { Lens } from './lens.ts';
-import type { SharedUniforms } from './materials.ts';
-import { Mauling } from './mauling.ts';
-import { MonsterView } from './monsterView.ts';
-import { Motes } from './motes.ts';
-import { createNightUniforms } from './nightShader.ts';
+import { Beam } from './light/beam.ts';
+import type { SharedUniforms } from './light/materials.ts';
+import { Motes } from './light/motes.ts';
+import { createNightUniforms } from './light/nightShader.ts';
 import type { Quality } from './quality.ts';
-import { Scenery } from './scenery.ts';
-import { ShepherdModel } from './shepherdModel.ts';
-import { Surroundings, type Moment } from './surroundings.ts';
-import { NoiseTiles } from './terrainMap.ts';
+import { type Moment, Surroundings } from './surroundings.ts';
 
 // The light of the lantern comes from this far before it.
 const LAMP_AHEAD = 0.3;

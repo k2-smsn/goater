@@ -4,7 +4,7 @@
 
 import type { CameraRig } from './render/cameraRig.ts';
 import { headingOf } from './sim/maths.ts';
-import { idleInput, type Input } from './sim/types.ts';
+import { type Input, idleInput } from './sim/types.ts';
 import type { TouchControls } from './ui/touch.ts';
 
 const GAME_KEYS = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F3'];

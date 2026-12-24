@@ -5,11 +5,11 @@
 import { CONFIG } from '../config.ts';
 import type { Field } from '../sim/field.ts';
 import { angleDelta, approach, DEG, lerp, smoothstep } from '../sim/maths.ts';
-import { Flicker } from './flicker.ts';
-import type { SharedUniforms } from './materials.ts';
-import { DRAWN_WIDER, feetLight } from './nightShader.ts';
-import type { ShepherdModel } from './shepherdModel.ts';
-import { SightMap } from './sightMap.ts';
+import type { ShepherdModel } from './bodies/shepherdModel.ts';
+import { Flicker } from './light/flicker.ts';
+import type { SharedUniforms } from './light/materials.ts';
+import { DRAWN_WIDER, feetLight } from './light/nightShader.ts';
+import { SightMap } from './light/sightMap.ts';
 import type { Moment } from './surroundings.ts';
 
 export class Eyesight {
