@@ -4,7 +4,7 @@
 // itself.
 
 import { CONFIG } from '../../config.ts';
-import { Field, MUD, TALL } from '../field.ts';
+import { type Field, MUD, TALL } from '../field.ts';
 import { distance } from '../maths.ts';
 import type { Layout } from './layout.ts';
 

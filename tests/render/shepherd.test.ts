@@ -345,7 +345,8 @@ describe('turning on the spot', () => {
     const before = FEET.map(place);
     for (let facing = 0; facing < turn; facing += 0.05) step(facing);
     step(turn, 30);
-    FEET.forEach((foot, i) => expect(place(foot).distanceTo(before[i]!)).toBeLessThan(0.02));
+    for (const [i, foot] of FEET.entries())
+      expect(place(foot).distanceTo(before[i]!)).toBeLessThan(0.02);
 
     expect(apart(hips(), 0)).toBeLessThan(most);
     expect(apart(model.aim(), turn)).toBeLessThan(0.04);
@@ -463,7 +464,7 @@ describe('walking upright', () => {
       paces += (player.speed * FRAME) / player.paceLength;
       const down = FEET.map((foot) => shepherd.place(foot).y < 0.1);
 
-      down.forEach((is, i) => (landed += is && up[i] ? 1 : 0));
+      landed += down.filter((is, i) => is && up[i]).length;
       up = down.map((is) => !is);
     });
 
@@ -512,9 +513,8 @@ describe('coming to rest', () => {
 
     const before = FEET.map(shepherd.spot);
     goes(shepherd, 0, 4);
-    FEET.forEach((foot, i) =>
-      expect(shepherd.spot(foot).distanceTo(before[i]!)).toBeLessThan(0.01),
-    );
+    for (const [i, foot] of FEET.entries())
+      expect(shepherd.spot(foot).distanceTo(before[i]!)).toBeLessThan(0.01);
   });
 
   it('puts the weight on one leg and then on the other while standing', () => {
@@ -556,9 +556,8 @@ describe('coming to rest', () => {
         const now = bones.map(place);
 
         if (before !== null)
-          now.forEach((at, bone) =>
-            expect(at.distanceTo(before![bone]!), `bone ${bones[bone]}`).toBeLessThan(0.17),
-          );
+          for (const [bone, at] of now.entries())
+            expect(at.distanceTo(before[bone]!), `bone ${bones[bone]}`).toBeLessThan(0.17);
 
         before = now;
       }

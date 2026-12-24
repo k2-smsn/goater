@@ -38,9 +38,10 @@ export class Rig {
       return bone;
     });
 
-    specs.forEach((spec, i) =>
-      (spec.parent < 0 ? this.root : this.bones[spec.parent]!).add(this.bones[i]!),
-    );
+    specs.forEach(({ parent }, i) => {
+      const holder = parent < 0 ? this.root : this.bones[parent]!;
+      holder.add(this.bones[i]!);
+    });
 
     const material = createBodyMaterial(shared, geometry.hasAttribute('blend'));
     this.uniforms = material.uniforms;

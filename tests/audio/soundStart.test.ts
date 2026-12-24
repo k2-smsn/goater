@@ -5,11 +5,14 @@ import { anything } from './fakeSound.ts';
 let state = 'suspended';
 const calls = { made: 0, resume: 0 };
 
-function fakeContext(): any {
+function fakeContext(): object {
   calls.made++;
   const own: Record<string, unknown> = {
     resume: async () => void calls.resume++,
-    suspend: async () => void (state = 'suspended'),
+
+    suspend: async () => {
+      state = 'suspended';
+    },
   };
 
   return new Proxy(
@@ -18,16 +21,21 @@ function fakeContext(): any {
   );
 }
 
+// A function that is called with `new` may return any object.
+function FakeAudioContext(): object {
+  return fakeContext();
+}
+
+function MissingAudioContext(): object {
+  throw new Error('not supported');
+}
+
 beforeEach(() => {
   state = 'suspended';
   Object.assign(calls, { made: 0, resume: 0 });
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.stubGlobal('fetch', async () => Promise.reject(new Error('no network')));
-
-  // A function that is called with `new` may return any object.
-  vi.stubGlobal('AudioContext', function () {
-    return fakeContext();
-  });
+  vi.stubGlobal('AudioContext', FakeAudioContext);
 });
 
 afterEach(() => {
@@ -61,9 +69,7 @@ describe('starting the sound', () => {
   });
 
   it('lets the game go on when the browser has no sound', async () => {
-    vi.stubGlobal('AudioContext', function () {
-      throw new Error('not supported');
-    });
+    vi.stubGlobal('AudioContext', MissingAudioContext);
 
     const sound = new Soundscape();
     expect(() => sound.start()).not.toThrow();

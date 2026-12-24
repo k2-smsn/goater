@@ -42,6 +42,11 @@ function fakeContext(): object {
   return new Proxy({}, { get: (_, key) => own[String(key)] ?? anything() });
 }
 
+// A function that is called with `new` may return any object.
+function FakeAudioContext(): object {
+  return fakeContext();
+}
+
 async function listen(): Promise<Soundscape> {
   const sound = new Soundscape();
   sound.start();
@@ -53,9 +58,7 @@ async function listen(): Promise<Soundscape> {
 
 beforeEach(() => {
   vi.stubGlobal('fetch', async () => ({ arrayBuffer: async () => new ArrayBuffer(0) }));
-  vi.stubGlobal('AudioContext', function () {
-    return fakeContext();
-  });
+  vi.stubGlobal('AudioContext', FakeAudioContext);
 });
 
 afterEach(() => vi.unstubAllGlobals());

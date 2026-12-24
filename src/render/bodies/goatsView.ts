@@ -45,7 +45,8 @@ export class GoatsView {
   }
 
   shapeOf(id: number): THREE.BufferGeometry {
-    return (this.shapes[id] ??= goatShape(id));
+    this.shapes[id] ??= goatShape(id);
+    return this.shapes[id];
   }
 
   load(goats: readonly Goat[]): void {

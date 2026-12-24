@@ -3,7 +3,9 @@
 export const DEG = Math.PI / 180;
 
 export function clamp(value: number, min: number, max: number): number {
-  return value < min ? min : value > max ? max : value;
+  if (value < min) return min;
+  if (value > max) return max;
+  return value;
 }
 
 export function lerp(a: number, b: number, t: number): number {

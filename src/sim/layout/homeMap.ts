@@ -4,7 +4,7 @@
 // check that every goat can be brought home. Tall grass and mud count as longer than they are, so
 // the route prefers open ground.
 
-import { Field, MUD, TALL } from '../field.ts';
+import { type Field, MUD, TALL } from '../field.ts';
 
 const TALL_COST = 2.1;
 const MUD_COST = 2.6;

@@ -180,5 +180,5 @@ export class Field {
 }
 
 export function lightAfterGrass(metres: number): number {
-  return Math.pow(1 - CONFIG.light.grassLoss, metres);
+  return (1 - CONFIG.light.grassLoss) ** metres;
 }

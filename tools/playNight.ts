@@ -24,7 +24,7 @@ interface Snapshot extends Omit<BotView, 'field' | 'layout'> {
 
 // Runs inside the page. It also works out where the mouse has to be for the wanted direction.
 function readGame(aim: number): Snapshot {
-  const { sim, view, stats } = (window as unknown as { goater: any }).goater;
+  const { sim, view, stats } = window.goater!;
   const { player, monster } = sim;
   const { camera } = view.cameraRig;
 
@@ -49,11 +49,11 @@ function readGame(aim: number): Snapshot {
 
     monster: { x: monster.x, z: monster.z, state: monster.state, speed: monster.speed },
 
-    herds: sim.herds.map((herd: any) => ({
+    herds: sim.herds.map((herd) => ({
       bar: herd.bar,
       awake: herd.awake,
       state: herd.state,
-      goats: herd.goats.map((goat: any) => ({ x: goat.x, z: goat.z, home: goat.home })),
+      goats: herd.goats.map((goat) => ({ x: goat.x, z: goat.z, home: goat.home })),
     })),
 
     mouse: {
@@ -145,7 +145,7 @@ await page.waitForTimeout(now.status === 'caught' ? 3200 : 2000);
 if (folder !== '') await page.screenshot({ path: `${folder}/end-${now.status}.png` });
 
 const text = await page.evaluate(() =>
-  document.querySelector<HTMLElement>('#ui')!.innerText.split('\n').slice(-4).join(' / '),
+  [...document.querySelectorAll('#ui .panel > *')].map((part) => part.textContent).join(' / '),
 );
 
 console.log(

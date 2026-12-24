@@ -187,6 +187,42 @@ body {
     transform 0.2s;
 }
 
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.1rem;
+}
+
+.row + .row {
+  border-top: 1px solid rgb(205 212 220 / 9%);
+}
+
+.row:first-of-type {
+  margin-top: 1.4rem;
+}
+
+.options {
+  display: flex;
+  gap: 1.1rem;
+}
+
+.options button {
+  color: var(--quiet);
+  font-size: 1.05rem;
+}
+
+.options button[aria-pressed='true'] {
+  color: var(--lamp);
+}
+
+.row input {
+  width: 170px;
+  height: 28px;
+  accent-color: var(--lamp);
+}
+
 /* A small flame stands beside the entry that would be chosen. */
 .choices button::before {
   content: '';
@@ -230,42 +266,6 @@ body {
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.3em;
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  min-height: 3.1rem;
-}
-
-.row + .row {
-  border-top: 1px solid rgb(205 212 220 / 9%);
-}
-
-.row:first-of-type {
-  margin-top: 1.4rem;
-}
-
-.options {
-  display: flex;
-  gap: 1.1rem;
-}
-
-.options button {
-  color: var(--quiet);
-  font-size: 1.05rem;
-}
-
-.options button[aria-pressed='true'] {
-  color: var(--lamp);
-}
-
-.row input {
-  width: 170px;
-  height: 28px;
-  accent-color: var(--lamp);
 }
 
 .keys {

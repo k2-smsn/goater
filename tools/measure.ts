@@ -22,7 +22,7 @@ await page.waitForTimeout(700);
 // Moves the shepherd to the kind of place that is asked for, and keeps the monster away.
 async function stand(place: string): Promise<void> {
   await page.evaluate((wanted) => {
-    const { sim } = (window as unknown as { goater: any }).goater;
+    const { sim } = window.goater!;
     const { player, field, monster, goats } = sim;
 
     monster.think = () => {};
@@ -41,7 +41,7 @@ async function stand(place: string): Promise<void> {
       }
     }
 
-    if (wanted === 'goat') best = { x: goats[0].x, z: goats[0].z + 7, score: 0 };
+    if (wanted === 'goat') best = { x: goats[0]!.x, z: goats[0]!.z + 7, score: 0 };
     if (wanted !== 'base')
       Object.assign(player, { x: best.x, z: best.z, prevX: best.x, prevZ: best.z });
   }, place);
@@ -53,8 +53,8 @@ async function timeFrames(
 ): Promise<{ middle: number; slow: number; calls: number; triangles: number; size: string }> {
   return page.evaluate(
     ([frames, skip]) => {
-      const { view } = (window as unknown as { goater: any }).goater;
-      const gl: WebGL2RenderingContext = view.renderer.getContext();
+      const { view } = window.goater!;
+      const gl = view.renderer.getContext();
       const pixel = new Uint8Array(4);
       const restore = view.hideForMeasuring(skip);
       const times: number[] = [];
@@ -94,9 +94,7 @@ for (const [name, place, light] of [
   await stand(place);
   await page.mouse.move(1100, 250);
 
-  const lit = await page.evaluate(
-    () => (window as unknown as { goater: any }).goater.sim.player.lightOn,
-  );
+  const lit = await page.evaluate(() => window.goater!.sim.player.lightOn);
 
   if (lit !== light) await page.keyboard.press('KeyF');
   await page.waitForTimeout(500);

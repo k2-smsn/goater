@@ -131,9 +131,8 @@ describe('a herd', () => {
 
     const before = sim.goats.map(({ x, z }) => ({ x, z }));
     run(sim, 3);
-    sim.goats.forEach((goat, i) =>
-      expect(distance(goat.x, goat.z, before[i]!.x, before[i]!.z)).toBeLessThan(0.3),
-    );
+    for (const [i, goat] of sim.goats.entries())
+      expect(distance(goat.x, goat.z, before[i]!.x, before[i]!.z)).toBeLessThan(0.3);
 
     // A goat that is held back by the others would walk on the spot.
     for (const goat of sim.goats) expect(goat.speed).toBeLessThan(0.2);

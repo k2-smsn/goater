@@ -219,7 +219,9 @@ export class Herd {
     });
 
     untangle(goats, places);
-    goats.forEach((goat, i) => this.places.set(goat, places[i]!));
+    goats.forEach((goat, i) => {
+      this.places.set(goat, places[i]!);
+    });
   }
 
   private walkGoat(sim: Simulation, goat: Goat, dt: number): void {

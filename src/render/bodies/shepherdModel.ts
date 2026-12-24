@@ -1069,9 +1069,10 @@ export class ShepherdModel {
     rig.turn(FOOT_R, 0.4);
     rig.turn(TOES_L, 0);
     rig.turn(TOES_R, 0);
-    rig.bones.forEach((bone, i) =>
-      bone.quaternion.slerpQuaternions(stood.turns[i]!, this.turn.copy(bone.quaternion), fallen),
-    );
+
+    rig.bones.forEach(({ quaternion }, i) => {
+      quaternion.slerpQuaternions(stood.turns[i]!, this.turn.copy(quaternion), fallen);
+    });
 
     hips.position.lerpVectors(
       stood.hips,

@@ -3,7 +3,12 @@ import { browserStorage, defaultSave, readSave, writeSave } from '../src/save.ts
 
 function storage(initial: string | null = null) {
   let value = initial;
-  return { getItem: () => value, setItem: (_: string, next: string) => void (value = next) };
+  return {
+    getItem: () => value,
+    setItem: (_: string, next: string) => {
+      value = next;
+    },
+  };
 }
 
 afterEach(() => vi.unstubAllGlobals());

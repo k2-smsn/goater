@@ -94,7 +94,7 @@ export class CameraRig {
     this.camera.aspect = aspect;
 
     // Narrow screens also get a wider lens, so the beam still fits on them.
-    this.camera.fov = aspect < WIDE ? clamp(FOV * Math.pow(WIDE / aspect, 0.7), FOV, 62) : FOV;
+    this.camera.fov = aspect < WIDE ? clamp(FOV * (WIDE / aspect) ** 0.7, FOV, 62) : FOV;
 
     const narrow = clamp((WIDE - aspect) / (WIDE - NARROW), 0, 1);
     const tilt = lerp(TILT, NARROW_TILT, narrow) * DEG;

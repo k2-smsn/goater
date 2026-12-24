@@ -62,9 +62,8 @@ describe('the gait', () => {
     const gait = gaitOf(speed, runs);
     const heights = Array.from({ length: 401 }, (_, i) => gait.height(i / 400));
 
-    heights
-      .slice(1)
-      .forEach((height, i) => expect(Math.abs(height - heights[i]!)).toBeLessThan(0.008));
+    for (const [i, height] of heights.slice(1).entries())
+      expect(Math.abs(height - heights[i]!)).toBeLessThan(0.008);
 
     expect(heights[400]).toBeCloseTo(heights[0]!, 6);
     expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(0.09);

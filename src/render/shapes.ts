@@ -261,7 +261,8 @@ export function tint(
   change: (position: THREE.BufferAttribute, i: number) => number,
 ): THREE.BufferGeometry {
   const position = shape.getAttribute('position') as THREE.BufferAttribute;
-  const normals = new Map<string, THREE.Vector3>();
+
+  // Copies of one corner have the same key.
   const keys = Array.from({ length: position.count }, (_, i) =>
     [position.getX(i), position.getY(i), position.getZ(i)].map((value) => value.toFixed(4)).join(),
   );
@@ -269,27 +270,28 @@ export function tint(
 
   shape.computeVertexNormals();
   const normal = shape.getAttribute('normal');
+  const sums = new Map<string, THREE.Vector3>();
 
-  keys.forEach((key, i) =>
-    normals.set(
-      key,
-      (normals.get(key) ?? new THREE.Vector3()).add(
-        new THREE.Vector3().fromBufferAttribute(normal, i),
-      ),
-    ),
-  );
+  keys.forEach((key, i) => {
+    const sum = sums.get(key) ?? new THREE.Vector3();
+    sums.set(key, sum.add(new THREE.Vector3().fromBufferAttribute(normal, i)));
+  });
 
-  keys.forEach((key, i) =>
-    normal.setXYZ(i, ...(normals.get(key)!.clone().normalize().toArray() as Vec)),
-  );
+  for (const sum of sums.values()) sum.normalize();
+
+  keys.forEach((key, i) => {
+    const { x, y, z } = sums.get(key)!;
+    normal.setXYZ(i, x, y, z);
+  });
+
   shape.deleteAttribute('uv');
 
   const painted = paint(shape, color, 0);
   const colors = painted.getAttribute('color');
 
-  light.forEach((amount, i) =>
-    colors.setXYZ(i, color[0] * amount, color[1] * amount, color[2] * amount),
-  );
+  light.forEach((amount, i) => {
+    colors.setXYZ(i, color[0] * amount, color[1] * amount, color[2] * amount);
+  });
 
   return painted;
 }
