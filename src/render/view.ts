@@ -443,13 +443,7 @@ export class View {
     const heading = mauling?.monster.heading ?? monster.prevHeading + angleDelta(monster.prevHeading, monster.heading) * alpha;
     const risen = this.monster.rise > 0.55;
     const flat = !risen && monster.state !== 'mimic';
-    const depth = risen ? 99 : CONFIG.vision.animalGrassDepth * 0.5;
-    let seen = mauling !== null ? 1 : this.visibility(sim, x, z, depth, flat);
-    // The arm that reaches for the shepherd comes out of the dark before the rest of the body.
-    if (this.monster.reaching > 0.1) {
-      const hand = this.monster.reachingHand(this.spot);
-      seen = Math.max(seen, this.visibility(sim, hand.x, hand.z, depth, flat));
-    }
+    const seen = mauling !== null ? 1 : this.visibility(sim, x, z, risen ? 99 : CONFIG.vision.animalGrassDepth * 0.5, flat);
     this.monsterFade = approach(this.monsterFade, seen, dt * 7);
     if (monster.state === 'mimic' && monster.lit) this.mimicBar = approach(this.mimicBar, 1, dt * 5);
     else this.mimicBar = approach(this.mimicBar, 0, dt * 3);

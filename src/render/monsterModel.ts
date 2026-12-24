@@ -338,12 +338,6 @@ const GROUNDED = [0.62, 0.36, 0.5] as const;
 // When each hand and foot takes its turn. Crawling, a hand moves with the foot of the other side. Hunting, it gallops.
 const TURN_CRAWL = [0, 0.5, 0.5, 1] as const;
 const TURN_HUNT = [0, 0.13, 0.5, 0.62] as const;
-// In a chase, one arm reaches for the shepherd and grows up to this many times longer. The hand at its end grows less. The
-// arm starts to reach at the far distance, in metres, and touches their back at the near one.
-const ARM_GROWS = 2.6;
-const HAND_GROWS = 1.5;
-const REACH_NEAR = ARM_GROWS + 0.7;
-const REACH_FAR = REACH_NEAR + 2;
 // How much of its movement the hair makes by itself. The rest it takes over from the head.
 const HANGS = 0.82;
 
@@ -379,10 +373,7 @@ export class MonsterModel {
   private sniff = 0;
   // How far it has got up to run, from 0 for on its hands to 1.
   private upright = 0;
-  // How far one arm reaches for the shepherd, from 0 to 1, and which arm it is.
-  reaching = 0;
   private attacking = 0;
-  private reachingArm: 0 | 1 = 0;
   private roll = 0;
   private look = 0;
   private lastRoar = 0;
@@ -433,7 +424,6 @@ export class MonsterModel {
     mix(now, other, this.upright);
     this.standUp(other, time);
     mix(now, other, rear);
-    this.reachOut(chasing && attack === null && monster.roar <= 0, Math.hypot(player.x - x, player.z - z), angleDelta(heading, headingOf(player.x - x, player.z - z)), time, dt);
     if (attack !== null) {
       this.strike(other, attack, time);
       mix(now, other, this.attacking);
@@ -554,22 +544,6 @@ export class MonsterModel {
     }
   }
 
-  // Close behind the shepherd, one arm reaches for their back and grasps at it. The hand stops just short of them.
-  private reachOut(hunts: boolean, away: number, side: number, time: number, dt: number): void {
-    const { now: s } = this;
-    if (this.reaching <= 0) this.reachingArm = side >= 0 ? 0 : 1;
-    this.reaching = approach(this.reaching, hunts && Math.abs(side) < 1.2 ? 1 - smoothstep(REACH_NEAR, REACH_FAR, away) : 0, dt * 6);
-    if (this.reaching <= 0) return;
-    const grasp = 0.5 + 0.5 * Math.sin(time * 12);
-    const far = Math.max(0.5, away - 0.32 - grasp * 0.3) / SCALE;
-    const at = ENDS + this.reachingArm * 4;
-    s[at] = lerp(s[at]!, Math.sin(side) * far, this.reaching);
-    s[at + 1] = lerp(s[at + 1]!, lerp(0.72, 0.95, this.upright), this.reaching);
-    s[at + 2] = lerp(s[at + 2]!, Math.cos(side) * far, this.reaching);
-    s[at + 3] = lerp(s[at + 3]!, 0.35 - grasp * 0.8, this.reaching);
-    s[TWIST] = lerp(s[TWIST]!, this.reachingArm === 0 ? -0.35 : 0.35, this.reaching);
-  }
-
   // Crouched beside the shepherd. It rears up before every strike and comes down with its whole body, drags its claws towards
   // itself, and snaps down with its head in between.
   private strike(s: Shape, attack: Attack, time: number): void {
@@ -627,15 +601,7 @@ export class MonsterModel {
     toParent.copy(joint.parent!.matrixWorld).invert().multiply(rig.root.matrixWorld);
     const at = ENDS + end * 4;
     this.end.set(s[at]!, s[at + 1]!, s[at + 2]!).applyMatrix4(toParent).sub(joint.position);
-    let longer = 1;
-    if (hand) {
-      // The arm only grows as long as it has to be.
-      const grows = end === this.reachingArm ? this.reaching * (1 - this.attacking) : 0;
-      longer = clamp(this.end.length() / ((UPPER_ARM + FOREARM) * 0.9), 1, lerp(1, ARM_GROWS, grows));
-      rig.bone(first + 2).scale.setScalar(lerp(1, HAND_GROWS, grows));
-      rig.stretch(first, first + 1, first + 2, longer);
-    }
-    rig.reach(first, first + 1, this.end, this.pole.transformDirection(toParent), hand ? FOREARM * longer : SHANK, hand ? 'elbow' : 'knee');
+    rig.reach(first, first + 1, this.end, this.pole.transformDirection(toParent), hand ? FOREARM : SHANK, hand ? 'elbow' : 'knee');
     // The hand keeps its own direction, whatever the arm does.
     this.turned.setFromRotationMatrix(this.unscaled.extractRotation(toParent)).invert();
     this.turned.multiply(joint.quaternion).multiply(rig.bone(first + 1).quaternion).invert();
@@ -663,11 +629,6 @@ export class MonsterModel {
   // Where its breath leaves its mouth.
   mouth(place: THREE.Vector3): THREE.Vector3 {
     return place.set(0, -0.02, 0.14).applyMatrix4(this.rig.bone(HEAD).matrixWorld);
-  }
-
-  // Where the hand is that reaches for the shepherd.
-  reachingHand(place: THREE.Vector3): THREE.Vector3 {
-    return place.setFromMatrixPosition(this.rig.bone(ARMS[this.reachingArm] + 2).matrixWorld);
   }
 
   // Where one of its eyes glows through the hair. The side is 1 or -1.

@@ -68,28 +68,6 @@ describe('the body of the monster', () => {
     expect(slid / held).toBeLessThan(0.25);
   });
 
-  it('reaches for a shepherd close by with one arm, which grows longer and stops short of them', () => {
-    const { model, monster, place } = walking({ state: 'chase', speed: 7.2 });
-    const player = { x: 50, z: 50 };
-    // How far each hand is in front of the monster after a while at this distance.
-    const hands = (away: number, changes: Partial<Monster> = {}) => {
-      Object.assign(monster, { z: player.z + away, prevZ: player.z + away, ...changes });
-      for (let i = 0; i < 60; i++) {
-        monster.walked += monster.speed * FRAME;
-        model.pose(monster, monster.x, monster.z, Math.PI, 1, i * FRAME, FRAME, player);
-      }
-      return HANDS.map((bone) => monster.z - place(bone).z).sort((a, b) => b - a) as [number, number];
-    };
-    expect(hands(9)[0]).toBeLessThan(1.3);
-    const [reaching, other] = hands(3);
-    expect(reaching).toBeGreaterThan(2.2);
-    expect(reaching).toBeLessThan(2.8);
-    expect(other).toBeLessThan(1.3);
-    expect(hands(1.2)[0]).toBeLessThan(1);
-    expect(hands(3, { roar: 0.5, speed: 0 })[0]).toBeLessThan(1.3);
-    expect(hands(3, { state: 'search', roar: 0, speed: 3.7 })[0]).toBeLessThan(1.3);
-  });
-
   it('drops to its hands and gets up again in tall grass', () => {
     const { monster, run, place } = walking({ state: 'chase', speed: 5 }, 'grass');
     run(1);
