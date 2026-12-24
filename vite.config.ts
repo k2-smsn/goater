@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
@@ -21,11 +22,22 @@ const contentPolicy: Plugin = {
   transformIndexHtml: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: POLICY }, injectTo: 'head-prepend' }],
 };
 
+// THE CREDITS
+// Some recordings may only be shared together with the name of their author, and the drawing library only with its licence.
+// So both lists lie beside the finished page.
+const credits: Plugin = {
+  name: 'credits',
+  apply: 'build',
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: 'credits.md', source: readFileSync('CREDITS.md', 'utf8') });
+  },
+};
+
 export default defineConfig({
   base: './',
-  plugins: [contentPolicy],
+  plugins: [contentPolicy, credits],
   // Sounds always stay files of their own, because the policy does not let the game load one from a `data:` address.
-  build: { target: 'es2022', chunkSizeWarningLimit: 900, assetsInlineLimit: 0 },
+  build: { target: 'es2022', chunkSizeWarningLimit: 900, assetsInlineLimit: 0, license: { fileName: 'licenses.md' } },
   // Some tests play dozens of whole nights, which takes a while when the computer is busy.
   test: { include: ['tests/**/*.test.ts'], environment: 'node', testTimeout: 30_000 },
 });
