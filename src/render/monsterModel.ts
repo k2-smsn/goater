@@ -77,6 +77,9 @@ const HAIR_LIT: Rgb = [0.014, 0.015, 0.018];
 const HOLLOW: Rgb = [0.001, 0.001, 0.0012];
 const TEETH: Rgb = [0.09, 0.088, 0.08];
 const RAGS: Rgb = [0.0046, 0.0048, 0.0056];
+const HORN: Rgb = [0.026, 0.025, 0.024];
+// How long the horns are compared to those of a goat.
+const HORN_SIZE = 0.4;
 // A little larger than life, so it can be read from the camera above.
 const SCALE = 1.18;
 
@@ -145,6 +148,17 @@ function head(): THREE.BufferGeometry[] {
     ball([0.056, 0.014, 0.06], [0, 0, 0.034], HOLLOW, JAW),
   ];
   for (const side of [1, -1]) parts.push(ball([0.034, 0.026, 0.022], [side * 0.033, 0.066, 0.1], HOLLOW, HEAD));
+  // Two small horns come up through the hair and curve back.
+  for (const side of [1, -1]) {
+    const reach = (out: number, up: number, back: number): Vec => [side * (0.05 + out * HORN_SIZE), 0.115 + up * HORN_SIZE, 0.05 - back * HORN_SIZE];
+    parts.push(skin([
+      { at: reach(0, 0, 0), wide: 0.02, deep: 0.022, light: 0.7 },
+      { at: reach(0.03, 0.15, 0.01), wide: 0.018, deep: 0.02, light: 1.1 },
+      { at: reach(0.07, 0.27, 0.07), wide: 0.013, deep: 0.015 },
+      { at: reach(0.11, 0.35, 0.17), wide: 0.008, deep: 0.009, light: 1.3 },
+      { at: reach(0.13, 0.38, 0.26), wide: 0.002, deep: 0.002, light: 1.5 },
+    ], HORN, HEAD, { sides: 8, folds: 0.06, seed: 21 }));
+  }
   for (let i = 0; i < 6; i++) {
     const x = (i - 2.5) * 0.0105;
     parts.push(limb([x, -0.004, 0.106 - x * x * 14], [x, -0.016 - (i % 2) * 0.003, 0.106 - x * x * 14], 0.0045, 0.0025, TEETH, HEAD, 4));
