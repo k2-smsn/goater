@@ -110,12 +110,12 @@ export const CONFIG = {
 
   monster: {
     radius: 0.45,
-    wanderSpeed: 2.2,
+    wanderSpeed: 3.2,
     // Outside tall grass it has no cover, so it roams much faster there and is hard to see.
-    openWanderSpeed: 5.3,
-    investigateSpeed: 4.1,
-    searchSpeed: 2.7,
-    chaseSpeed: 6.2,
+    openWanderSpeed: 6.3,
+    investigateSpeed: 5.1,
+    searchSpeed: 3.7,
+    chaseSpeed: 7.2,
     grassFactor: 0.88,
     mudFactor: 0.75,
     turnSpeed: 420,

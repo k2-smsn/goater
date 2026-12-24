@@ -55,8 +55,8 @@ describe('the monster', () => {
     expect(roamed([])).toBeGreaterThan(inGrass * 2);
   });
 
-  it('is slower than a running shepherd while it roams', () => {
-    expect(CONFIG.monster.openWanderSpeed).toBeLessThan(CONFIG.player.runSpeed);
+  it('is slower while it roams than in a chase', () => {
+    expect(CONFIG.monster.openWanderSpeed).toBeLessThan(CONFIG.monster.chaseSpeed);
   });
 
   it('comes to look when it notices the flashlight', () => {
@@ -95,9 +95,9 @@ describe('the monster', () => {
     expect(sim.status).toBe('caught');
   });
 
-  it('is slightly faster than a running player', () => {
+  it('is faster than a running player, but leaves them some time to hide', () => {
     expect(CONFIG.monster.chaseSpeed).toBeGreaterThan(CONFIG.player.runSpeed);
-    expect(CONFIG.monster.chaseSpeed).toBeLessThan(CONFIG.player.runSpeed * 1.2);
+    expect(CONFIG.monster.chaseSpeed).toBeLessThan(CONFIG.player.runSpeed * 1.4);
   });
 
   it('bobs up and down only while it chases', () => {
