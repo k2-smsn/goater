@@ -18,6 +18,7 @@ import { BodyShadows } from './bodyShadows.ts';
 import { Breath } from './breath.ts';
 import { CameraRig } from './cameraRig.ts';
 import { blendFaces, createFace, DarkEyes, drawCloseEyes, EYE_SHINE, type Onlooker } from './eyes.ts';
+import { Flicker } from './flicker.ts';
 import { Glows } from './glows.ts';
 import { Motes } from './motes.ts';
 import { GOAT_HEAD, GoatModel } from './goatModel.ts';
@@ -97,6 +98,7 @@ export class View {
   private sim: Simulation | null = null;
   private time = 0;
   private lightMix = 0;
+  private flicker = new Flicker();
   private crouchMix = 0;
   // How far the grass has closed over the shepherd, from 0 to 1.
   private covered = 0;
@@ -158,6 +160,7 @@ export class View {
     this.cameraRig.keepInside(sim.field.size);
     this.cameraRig.jumpTo(sim.player.x, sim.player.z);
     this.lightMix = 0;
+    this.flicker = new Flicker();
   }
 
   // Parts that are used again every night.
@@ -314,24 +317,14 @@ export class View {
     night.uFeet.value = feetLight(Math.hypot(x - sim.layout.base.lantern.x, z - sim.layout.base.lantern.z));
     night.uCone.value.set(Math.cos(half * 0.72), Math.cos(half), range, v.nearRadius);
     const beamHalf = CONFIG.light.halfAngle * DEG * DRAWN_WIDER;
-    night.uBeam.value.set(Math.cos(beamHalf * 0.8), Math.cos(beamHalf * 1.12), CONFIG.light.range, this.beamPower(sim) * (this.mauling?.light ?? 1));
+    const power = this.lightMix * this.flicker.update(sim, this.time, dt, this.cameraRig.still) * (this.mauling?.light ?? 1);
+    night.uBeam.value.set(Math.cos(beamHalf * 0.8), Math.cos(beamHalf * 1.12), CONFIG.light.range, power);
     night.uReveal.value = this.reveal ? 1 : 0;
     night.uLamp.value.w = 1 + Math.sin(this.time * 9.1) * 0.03 + Math.sin(this.time * 23.7) * 0.025;
     this.shared.uFrameSeed.value = (this.time * 13.7) % 1;
     // Close to the shepherd, the cone of the flashlight is drawn a good deal to the side of where it is measured. So with
     // the light on, the sight map has to know as many directions as with the light off.
     this.sight.update(sim.field, eyeX, eyeZ, aim, v.darkHalfAngle * DEG * 1.25, Math.max(range, CONFIG.light.range));
-  }
-
-  // A tired battery dims the beam first and makes it flicker near the end.
-  private beamPower(sim: Simulation): number {
-    const { battery } = sim.player;
-    if (!sim.rules.battery) return this.lightMix;
-    const b = CONFIG.battery;
-    const dim = lerp(0.42, 1, smoothstep(0, b.dimBelow, battery));
-    const weak = 1 - smoothstep(0, b.flickerBelow, battery);
-    const flicker = Math.sin(this.time * 31) * Math.sin(this.time * 17.3) * Math.sin(this.time * 7.1);
-    return this.lightMix * dim * (1 - weak * smoothstep(0.1, 0.5, flicker) * 0.8);
   }
 
   // How well an animal can be seen, from 0 to 1. Something that rises above the grass is not hidden by it. The
