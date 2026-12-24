@@ -13,7 +13,7 @@ import { browserStorage, readSave, type SaveData, writeSave } from './save.ts';
 import { Simulation } from './sim/simulation.ts';
 import { DebugOverlay } from './ui/debug.ts';
 import { Hud } from './ui/hud.ts';
-import { Menus } from './ui/menus.ts';
+import { type MenuActions, Menus } from './ui/menus.ts';
 import { TouchControls } from './ui/touch.ts';
 
 type Mode = 'title' | 'playing' | 'paused' | 'over';
@@ -62,6 +62,7 @@ export class Game {
     this.sim = this.createNight();
     this.applySettings();
     this.listen();
+
     if (options.debug) this.debug.toggle();
     if (options.skipTitle) this.begin();
     else this.showTitle();
@@ -100,12 +101,12 @@ export class Game {
     window.addEventListener('resize', () => this.resize());
 
     // Leaving the window pauses the game, except while a check is driving it.
-    window.addEventListener('blur', () => !this.options.debug && this.pause());
-
-    document.addEventListener(
-      'visibilitychange',
-      () => document.hidden && !this.options.debug && this.pause(),
-    );
+    if (!this.options.debug) {
+      window.addEventListener('blur', () => this.pause());
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) this.pause();
+      });
+    }
 
     // A tap only counts once the finger leaves the screen, and a browser may also stop the sound
     // again later. So every press starts it, and not only the first one.
@@ -113,7 +114,9 @@ export class Game {
       window.addEventListener(kind, () => this.sound.start());
     }
 
-    window.addEventListener('keydown', (event) => !event.repeat && this.skipEnd());
+    window.addEventListener('keydown', (event) => {
+      if (!event.repeat) this.skipEnd();
+    });
     window.addEventListener('pointerdown', () => this.skipEnd());
     this.controls.onCommand = (code) => this.command(code);
     this.touchControls.onPause = () => this.pause();
@@ -133,25 +136,13 @@ export class Game {
     if (code === 'KeyR' && this.debug.open) this.view.eyesight.reveal = !this.view.eyesight.reveal;
   }
 
-  private menuActions() {
+  private menuActions(): MenuActions {
     return {
       start: () => this.startNext(),
-
-      startOver: () => {
-        this.change({ night: 1 });
-        this.sim = this.createNight();
-        this.begin();
-      },
-
+      startOver: () => this.startOver(),
       resume: () => this.resume(),
-
-      leave: () => {
-        this.sim = this.createNight();
-        this.sound.resume();
-        this.showTitle();
-      },
-
-      change: (part: Partial<SaveData>) => this.change(part),
+      leave: () => this.leave(),
+      change: (part) => this.change(part),
     };
   }
 
@@ -197,6 +188,12 @@ export class Game {
     this.begin();
   }
 
+  private startOver(): void {
+    this.change({ night: 1 });
+    this.sim = this.createNight();
+    this.begin();
+  }
+
   // The first night teaches the game, so its hints come back whenever it is started from the title.
   // Trying again after being caught does not repeat them.
   private begin(): void {
@@ -219,6 +216,12 @@ export class Game {
     this.menus.close();
     this.sound.resume();
     this.setMode('playing');
+  }
+
+  private leave(): void {
+    this.sim = this.createNight();
+    this.sound.resume();
+    this.showTitle();
   }
 
   private finish(): void {
@@ -259,10 +262,9 @@ export class Game {
     this.last = now;
     if (this.mode === 'playing') this.play(dt);
 
-    this.view.draw(
-      this.mode === 'playing' && this.sim.status === 'playing' ? this.behind / CONFIG.time.step : 1,
-      this.mode === 'paused' ? 0 : dt,
-    );
+    const moves = this.mode === 'playing' && this.sim.status === 'playing';
+    const alpha = moves ? this.behind / CONFIG.time.step : 1;
+    this.view.draw(alpha, this.mode === 'paused' ? 0 : dt);
 
     this.debug.update(this.sim, this.view, this.stats, dt);
     this.stats.add(gap, performance.now() - started);
@@ -272,12 +274,10 @@ export class Game {
 
   private play(dt: number): void {
     const { sim } = this;
+    const { speed } = this.options;
     const { step, maxStepsPerFrame } = CONFIG.time;
 
-    this.behind = Math.min(
-      this.behind + dt * this.options.speed,
-      step * maxStepsPerFrame * this.options.speed,
-    );
+    this.behind = Math.min(this.behind + dt * speed, step * maxStepsPerFrame * speed);
 
     const input = this.controls.read(this.view.cameraRig, sim.player.x, sim.player.z);
     while (this.behind >= step) {

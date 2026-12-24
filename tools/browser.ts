@@ -32,7 +32,7 @@ export async function openGame(
   const problems = watchProblems(page);
 
   await page.goto(`${GAME_URL}?${query}`);
-  await page.waitForFunction('window.goater !== undefined', undefined, { timeout: 15000 });
+  await page.waitForFunction(() => window.goater !== undefined, undefined, { timeout: 15000 });
 
   return { browser, page, problems };
 }

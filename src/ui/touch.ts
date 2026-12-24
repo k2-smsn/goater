@@ -2,6 +2,8 @@
 // The left half of the screen walks and the right half looks. A stick appears wherever the thumb
 // lands. The two big buttons at the right edge switch the light and crouch.
 
+import { make } from './elements.ts';
+
 export interface TouchState {
   moveX: number;
   moveZ: number;
@@ -26,22 +28,20 @@ export class TouchControls {
   onLight: () => void = () => {};
   onPause: () => void = () => {};
 
-  private readonly root = document.createElement('div');
+  private readonly root = make('div', 'touch');
   private readonly sticks: { left: Stick; right: Stick };
   private readonly crouchButton: HTMLButtonElement;
 
   constructor(parent: HTMLElement) {
-    this.root.className = 'touch';
     this.root.hidden = true;
     this.sticks = { left: this.createStick(), right: this.createStick() };
 
-    const light = this.createButton('Lamp', 'lamp');
-    this.crouchButton = this.createButton('Crouch', 'crouch');
+    this.addButton('Lamp', 'lamp', () => this.onLight());
+    this.crouchButton = this.addButton('Crouch', 'crouch', () => {
+      this.setCrouch(!this.state.crouch);
+    });
+    this.addButton('Pause', 'pause', () => this.onPause());
 
-    const pause = this.createButton('Pause', 'pause');
-    light.addEventListener('pointerdown', () => this.onLight());
-    pause.addEventListener('pointerdown', () => this.onPause());
-    this.crouchButton.addEventListener('pointerdown', () => this.setCrouch(!this.state.crouch));
     this.root.addEventListener('pointerdown', (event) => this.down(event));
     this.root.addEventListener('pointermove', (event) => this.move(event));
 
@@ -69,24 +69,21 @@ export class TouchControls {
   }
 
   private createStick(): Stick {
-    const element = document.createElement('div');
-    const knob = document.createElement('i');
-
-    element.className = 'stick';
-    element.append(knob);
+    const knob = make('i');
+    const element = make('div', 'stick', knob);
     this.root.append(element);
 
     return { pointer: -1, startX: 0, startY: 0, element, knob };
   }
 
-  private createButton(label: string, name: string): HTMLButtonElement {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = `pad ${name}`;
-    button.textContent = label;
-    this.root.append(button);
+  // The buttons react as soon as the thumb lands on them.
+  private addButton(label: string, name: string, onPress: () => void): HTMLButtonElement {
+    const pad = make('button', `pad ${name}`, label);
+    pad.type = 'button';
+    pad.addEventListener('pointerdown', onPress);
+    this.root.append(pad);
 
-    return button;
+    return pad;
   }
 
   private down(event: PointerEvent): void {

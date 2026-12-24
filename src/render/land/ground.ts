@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import type { SharedUniforms } from '../light/materials.ts';
 import { FINISH_GLSL, NIGHT_GLSL } from '../light/nightShader.ts';
-import { createDetailTile, TILE_METRES } from './groundDetail.ts';
+import { createDetailTile, TILE_METRES } from './detailTile.ts';
 import type { LandUniforms } from './landMaps.ts';
 
 // The ground goes on past the wall, under the bamboo and the trees, so the edge of the world is

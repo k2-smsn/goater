@@ -3,13 +3,15 @@
 // that reaches the ground past trees and rocks, and alpha is a slow variation in colour. The ground
 // and the grass both read it.
 
-import * as THREE from 'three';
+import type * as THREE from 'three';
 import { type Field, MUD, type Obstacle, TALL, type Terrain } from '../../sim/field.ts';
 import type { Base } from '../../sim/layout/base.ts';
 import { clamp, smoothstep } from '../../sim/maths.ts';
-import { Rng } from '../../sim/rng.ts';
+import type { Spot } from '../../sim/types.ts';
+import type { NoiseTiles } from './noiseTiles.ts';
+import { PixelMap } from './pixelMap.ts';
 
-const DETAIL = 3;
+const PER_METRE = 3;
 
 // Around every patch of tall grass, the grass gets lower and thinner instead of stopping at a line.
 // This is how much of it the map shows out there. It hides nobody.
@@ -31,49 +33,36 @@ const MOON_SIDE = { amount: 0.58, reach: 6.5 };
 const FAR_SIDE = { amount: 0.4, reach: 2.6 };
 
 export function createTerrainMap(field: Field, base: Base, noise: NoiseTiles): THREE.DataTexture {
-  const side = field.size * DETAIL;
-  const data = new Uint8Array(side * side * 4);
+  const map = new PixelMap(field.size, PER_METRE);
+  const { data } = map;
   const tall = cellsOf(field, TALL);
   const mud = cellsOf(field, MUD);
   const around = widened(tall, field.size);
 
-  for (let pz = 0; pz < side; pz++) {
-    for (let px = 0; px < side; px++) {
-      const x = (px + 0.5) / DETAIL;
-      const z = (pz + 0.5) / DETAIL;
+  map.everywhere((i, x, z) => {
+    // A little wobble hides the square cells behind the patches.
+    const wx = x + (noise.at(x * 0.31, z * 0.31, 0) - 0.5) * 1.1;
+    const wz = z + (noise.at(x * 0.31, z * 0.31, 1) - 0.5) * 1.1;
+    const fringe = FRINGE * smoothstep(0.02, 0.5, sampleCells(around, field.size, wx, wz));
+    const grass = smoothstep(0.28, 0.62, sampleCells(tall, field.size, wx, wz));
 
-      // A little wobble hides the square cells behind the patches.
-      const wx = x + (noise.at(x * 0.31, z * 0.31, 0) - 0.5) * 1.1;
-      const wz = z + (noise.at(x * 0.31, z * 0.31, 1) - 0.5) * 1.1;
-      const i = (pz * side + px) * 4;
-      const fringe = FRINGE * smoothstep(0.02, 0.5, sampleCells(around, field.size, wx, wz));
+    data[i] = 255 * Math.max(fringe, grass);
+    data[i + 1] = 255 * smoothstep(0.25, 0.7, sampleCells(mud, field.size, wx, wz));
+    data[i + 2] = 255;
+    data[i + 3] = 255 * noise.at(x * 0.045, z * 0.045, 2);
+  });
 
-      data[i] =
-        255 * Math.max(fringe, smoothstep(0.28, 0.62, sampleCells(tall, field.size, wx, wz)));
-      data[i + 1] = 255 * smoothstep(0.25, 0.7, sampleCells(mud, field.size, wx, wz));
-      data[i + 2] = 255;
-      data[i + 3] = 255 * noise.at(x * 0.045, z * 0.045, 2);
-    }
+  const obstacles = field.obstacles.filter(({ kind }) => kind !== 'post');
+  for (const obstacle of obstacles) {
+    castMoonShadow(map, obstacle);
+    clearGrass(map, obstacle);
   }
 
-  for (const obstacle of field.obstacles) {
-    if (obstacle.kind === 'post') continue;
-    castMoonShadow(data, side, obstacle);
-    clearGrass(data, side, obstacle);
-  }
+  shadeAlongWalls(map, field.size, noise);
+  for (const obstacle of obstacles) shadeAround(map, obstacle, noise);
+  castBarnShadow(map, base);
 
-  shadeAlongWalls(data, side, noise);
-  for (const obstacle of field.obstacles) {
-    if (obstacle.kind !== 'post') shadeAround(data, side, obstacle, noise);
-  }
-
-  castBarnShadow(data, side, base);
-  const texture = new THREE.DataTexture(data, side, side, THREE.RGBAFormat, THREE.UnsignedByteType);
-
-  texture.minFilter = texture.magFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
-
-  return texture;
+  return map.createTexture();
 }
 
 // 1 where the field has this terrain, and 0 everywhere else.
@@ -112,92 +101,73 @@ function sampleCells(cells: Float32Array, size: number, x: number, z: number): n
   return top * (1 - fz) + bottom * fz;
 }
 
-function castMoonShadow(data: Uint8Array, side: number, o: Obstacle): void {
+function castMoonShadow(map: PixelMap, o: Obstacle): void {
   const length = shadowLength(o);
   const width = o.kind === 'tree' ? o.r * 0.9 : o.r;
   const steps = Math.max(1, Math.ceil(length * 1.5));
 
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    const x = o.x + SHADOW_X * length * t;
-    const z = o.z + SHADOW_Z * length * t;
-
-    darken(data, side, x, z, width * (1 - t * 0.35) + 0.25, 0.62 * (1 - t * 0.45));
+    const at = { x: o.x + SHADOW_X * length * t, z: o.z + SHADOW_Z * length * t };
+    darken(map, at, width * (1 - t * 0.35) + 0.25, 0.62 * (1 - t * 0.45));
   }
 }
 
 // It is darkest right at the foot of a rock or a trunk. Under a crown lies a wide shade with
 // lighter spots, where the moon comes through the leaves, and the crown throws a second one beside
 // it.
-function shadeAround(data: Uint8Array, side: number, o: Obstacle, noise: NoiseTiles): void {
+function shadeAround(map: PixelMap, o: Obstacle, noise: NoiseTiles): void {
   if (o.kind === 'tree') {
     const away = 2.4 * o.scale;
-    shade(data, side, o.x, o.z, 0.6 * o.scale, 2.7 * o.scale, UNDER_CROWN, noise);
+    const beside = { x: o.x + SHADOW_X * away, z: o.z + SHADOW_Z * away };
+    const under = { full: 0.6 * o.scale, reach: 2.7 * o.scale, amount: UNDER_CROWN };
+    const shadow = { full: 1.2 * o.scale, reach: 2.9 * o.scale, amount: CROWN_SHADOW };
 
-    shade(
-      data,
-      side,
-      o.x + SHADOW_X * away,
-      o.z + SHADOW_Z * away,
-      1.2 * o.scale,
-      2.9 * o.scale,
-      CROWN_SHADOW,
-      noise,
-    );
+    shade(map, o, under, noise);
+    shade(map, beside, shadow, noise);
   }
 
-  shade(data, side, o.x, o.z, o.r * 0.9, o.r + 0.6, AT_FOOT);
+  shade(map, o, { full: o.r * 0.9, reach: o.r + 0.6, amount: AT_FOOT });
 }
 
-function shadeAlongWalls(data: Uint8Array, side: number, noise: NoiseTiles): void {
-  const size = side / DETAIL;
+function shadeAlongWalls(map: PixelMap, size: number, noise: NoiseTiles): void {
   const widest = MOON_SIDE.reach * 1.3;
-  for (let pz = 0; pz < side; pz++) {
-    for (let px = 0; px < side; px++) {
-      const x = (px + 0.5) / DETAIL;
-      const z = (pz + 0.5) / DETAIL;
-      if (Math.min(x, z, size - x, size - z) > widest) continue;
+  map.everywhere((i, x, z) => {
+    if (Math.min(x, z, size - x, size - z) > widest) return;
 
-      const uneven = 0.4 + 0.9 * noise.at(x * 0.05, z * 0.05, 1);
-      const moonSide =
-        MOON_SIDE.amount * (1 - smoothstep(0.3, MOON_SIDE.reach * uneven, Math.min(x, z)));
-      const farSide =
-        FAR_SIDE.amount *
-        (1 - smoothstep(0.3, FAR_SIDE.reach * uneven, Math.min(size - x, size - z)));
+    const uneven = 0.4 + 0.9 * noise.at(x * 0.05, z * 0.05, 1);
+    const taken = (side: { amount: number; reach: number }, away: number) =>
+      side.amount * (1 - smoothstep(0.3, side.reach * uneven, away));
+    const moonSide = taken(MOON_SIDE, Math.min(x, z));
+    const farSide = taken(FAR_SIDE, Math.min(size - x, size - z));
 
-      data[(pz * side + px) * 4 + 2]! *= 1 - Math.max(moonSide, farSide);
-    }
-  }
+    map.data[i + 2]! *= 1 - Math.max(moonSide, farSide);
+  });
+}
+
+// A round shade. It takes the whole amount of light up to one distance from its middle, and nothing
+// any more from the reach on.
+interface Shade {
+  full: number;
+  reach: number;
+  amount: number;
 }
 
 // Takes a share of the light that is there, so shades that overlap get darker together. Noise makes
 // spots in it.
-function shade(
-  data: Uint8Array,
-  side: number,
-  x: number,
-  z: number,
-  full: number,
-  reach: number,
-  amount: number,
-  noise?: NoiseTiles,
-): void {
-  eachPixel(side, x, z, reach, reach, (i, atX, atZ) => {
-    const spots =
-      noise === undefined
-        ? 1
-        : 0.35 + 0.65 * smoothstep(0.3, 0.6, noise.at(atX * 0.09, atZ * 0.09, 0));
-
-    data[i + 2]! *=
-      1 - amount * spots * (1 - smoothstep(full, reach, Math.hypot(atX - x, atZ - z)));
+function shade(map: PixelMap, at: Spot, { full, reach, amount }: Shade, noise?: NoiseTiles): void {
+  map.around(at, reach, reach, (i, x, z) => {
+    const spots = noise ? 0.35 + 0.65 * smoothstep(0.3, 0.6, noise.at(x * 0.09, z * 0.09, 0)) : 1;
+    const away = Math.hypot(x - at.x, z - at.z);
+    map.data[i + 2]! *= 1 - amount * spots * (1 - smoothstep(full, reach, away));
   });
 }
 
 // No grass grows through rocks and tree trunks.
-function clearGrass(data: Uint8Array, side: number, o: Obstacle): void {
+function clearGrass(map: PixelMap, o: Obstacle): void {
   const reach = o.r * 0.95;
-  eachPixel(side, o.x, o.z, reach, reach, (i, atX, atZ) => {
-    if (Math.hypot(atX - o.x, atZ - o.z) < reach) data[i] = 0;
+  map.around(o, reach, reach, (i, x, z) => {
+    if (Math.hypot(x - o.x, z - o.z) < reach) map.data[i] = 0;
   });
 }
 
@@ -206,168 +176,41 @@ function shadowLength(o: Obstacle): number {
 }
 
 // Under the raised floor it is almost black, and the roof throws a wide shadow beside the barn.
-function castBarnShadow(data: Uint8Array, side: number, { pen }: Base): void {
-  darkenBox(data, side, pen.x, pen.z, pen.halfWidth, pen.halfDepth, 0.35, 0.88);
+function castBarnShadow(map: PixelMap, { pen }: Base): void {
   const length = 2.2;
+  const roof = {
+    x: pen.x + SHADOW_X * length,
+    z: pen.z + SHADOW_Z * length,
+    halfWidth: pen.halfWidth + 0.5,
+    halfDepth: pen.halfDepth + 0.5,
+  };
 
-  darkenBox(
-    data,
-    side,
-    pen.x + SHADOW_X * length,
-    pen.z + SHADOW_Z * length,
-    pen.halfWidth + 0.5,
-    pen.halfDepth + 0.5,
-    0.45,
-    0.62,
-  );
+  darkenBox(map, pen, 0.35, 0.88);
+  darkenBox(map, roof, 0.45, 0.62);
 }
 
-function darkenBox(
-  data: Uint8Array,
-  side: number,
-  x: number,
-  z: number,
-  halfWidth: number,
-  halfDepth: number,
-  soft: number,
-  amount: number,
-): void {
-  eachPixel(side, x, z, halfWidth + soft, halfDepth + soft, (i, atX, atZ) => {
-    const outside = Math.max(Math.abs(atX - x) - halfWidth, Math.abs(atZ - z) - halfDepth);
-    keepDarker(data, i + 2, 255 * (1 - amount * (1 - smoothstep(-soft, soft, outside))));
+interface Box extends Spot {
+  halfWidth: number;
+  halfDepth: number;
+}
+
+function darkenBox(map: PixelMap, box: Box, soft: number, amount: number): void {
+  const { halfWidth, halfDepth } = box;
+  map.around(box, halfWidth + soft, halfDepth + soft, (i, x, z) => {
+    const outside = Math.max(Math.abs(x - box.x) - halfWidth, Math.abs(z - box.z) - halfDepth);
+    keepDarker(map, i, 1 - amount * (1 - smoothstep(-soft, soft, outside)));
   });
 }
 
-function darken(
-  data: Uint8Array,
-  side: number,
-  x: number,
-  z: number,
-  radius: number,
-  amount: number,
-): void {
+function darken(map: PixelMap, at: Spot, radius: number, amount: number): void {
   const reach = radius + 0.4;
-  eachPixel(side, x, z, reach, reach, (i, atX, atZ) => {
-    const away = Math.hypot(atX - x, atZ - z);
-    keepDarker(data, i + 2, 255 * (1 - amount * (1 - smoothstep(radius * 0.5, reach, away))));
+  map.around(at, reach, reach, (i, x, z) => {
+    const away = Math.hypot(x - at.x, z - at.z);
+    keepDarker(map, i, 1 - amount * (1 - smoothstep(radius * 0.5, reach, away)));
   });
 }
 
-function keepDarker(data: Uint8Array, i: number, light: number): void {
-  if (light < data[i]!) data[i] = light;
-}
-
-// Goes over the part of the map around a place. It gives the start of every pixel in the data and
-// its middle in metres.
-function eachPixel(
-  side: number,
-  x: number,
-  z: number,
-  reachX: number,
-  reachZ: number,
-  change: (i: number, atX: number, atZ: number) => void,
-): void {
-  const left = Math.max(0, Math.floor((x - reachX) * DETAIL));
-  const right = Math.min(side - 1, Math.ceil((x + reachX) * DETAIL));
-  const top = Math.max(0, Math.floor((z - reachZ) * DETAIL));
-  const bottom = Math.min(side - 1, Math.ceil((z + reachZ) * DETAIL));
-
-  for (let pz = top; pz <= bottom; pz++) {
-    for (let px = left; px <= right; px++) {
-      change((pz * side + px) * 4, (px + 0.5) / DETAIL, (pz + 0.5) / DETAIL);
-    }
-  }
-}
-
-// TILING NOISE
-// Soft random values that repeat without a seam. The same tiles are used on the processor and in
-// shaders.
-export class NoiseTiles {
-  readonly size = 128;
-  readonly values: Uint8Array<ArrayBuffer>;
-  readonly texture: THREE.DataTexture;
-
-  constructor(seed = 7) {
-    const rng = new Rng(seed);
-    const { size } = this;
-
-    this.values = new Uint8Array(size * size * 4);
-    for (let channel = 0; channel < 4; channel++) this.fillChannel(channel, rng);
-
-    this.texture = new THREE.DataTexture(
-      this.values,
-      size,
-      size,
-      THREE.RGBAFormat,
-      THREE.UnsignedByteType,
-    );
-
-    this.texture.wrapS = this.texture.wrapT = THREE.RepeatWrapping;
-    this.texture.magFilter = THREE.LinearFilter;
-
-    // Smaller copies of the texture keep fine noise from shimmering, and are much faster to read.
-    this.texture.minFilter = THREE.LinearMipmapLinearFilter;
-    this.texture.generateMipmaps = true;
-    this.texture.needsUpdate = true;
-  }
-
-  private fillChannel(channel: number, rng: Rng): void {
-    const { size } = this;
-    const sum = new Float32Array(size * size);
-    const octaves = channel === 3 ? [32, 64] : [6, 12, 24, 48];
-    let weight = 1;
-
-    for (const cells of octaves) {
-      const grid = Float32Array.from({ length: cells * cells }, () => rng.next());
-      for (let z = 0; z < size; z++) {
-        for (let x = 0; x < size; x++) {
-          sum[z * size + x]! +=
-            weight * gridValue(grid, cells, (x / size) * cells, (z / size) * cells);
-        }
-      }
-
-      weight *= 0.5;
-    }
-
-    let min = Infinity;
-    let max = -Infinity;
-
-    for (const value of sum) {
-      min = Math.min(min, value);
-      max = Math.max(max, value);
-    }
-
-    for (let i = 0; i < sum.length; i++) {
-      this.values[i * 4 + channel] = ((sum[i]! - min) / (max - min)) * 255;
-    }
-  }
-
-  // Takes a place in tiles, so 1 is one full repeat.
-  at(u: number, v: number, channel: number): number {
-    const mask = this.size - 1;
-    const x = u * this.size;
-    const z = v * this.size;
-    const ix = Math.floor(x);
-    const iz = Math.floor(z);
-    const value = (cx: number, cz: number) =>
-      this.values[((cz & mask) * this.size + (cx & mask)) * 4 + channel]! / 255;
-    const top = value(ix, iz) * (1 - (x - ix)) + value(ix + 1, iz) * (x - ix);
-    const bottom = value(ix, iz + 1) * (1 - (x - ix)) + value(ix + 1, iz + 1) * (x - ix);
-
-    return top * (1 - (z - iz)) + bottom * (z - iz);
-  }
-}
-
-function gridValue(grid: Float32Array, cells: number, x: number, z: number): number {
-  const ix = Math.floor(x);
-  const iz = Math.floor(z);
-  const fx = x - ix;
-  const fz = z - iz;
-  const sx = fx * fx * (3 - 2 * fx);
-  const sz = fz * fz * (3 - 2 * fz);
-  const value = (cx: number, cz: number) => grid[(cz % cells) * cells + (cx % cells)]!;
-  const top = value(ix, iz) * (1 - sx) + value(ix + 1, iz) * sx;
-  const bottom = value(ix, iz + 1) * (1 - sx) + value(ix + 1, iz + 1) * sx;
-
-  return top * (1 - sz) + bottom * sz;
+// Shadows that overlap do not add up. The darkest one counts.
+function keepDarker({ data }: PixelMap, i: number, light: number): void {
+  if (255 * light < data[i + 2]!) data[i + 2] = 255 * light;
 }

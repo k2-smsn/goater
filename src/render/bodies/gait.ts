@@ -5,7 +5,7 @@
 // person, and a leg in the air swings from the hips. All lengths are in metres in the world, and
 // the hips are measured above the ground.
 
-import { clamp, DEG, lerp, smoothstep } from '../../sim/maths.ts';
+import { clamp, DEG, lerp, smoothLine, smoothstep } from '../../sim/maths.ts';
 import * as body from './shepherdBody.ts';
 
 const THIGH = body.THIGH * body.SCALE;
@@ -149,14 +149,10 @@ function along(numbers: readonly number[], at: number): number {
   const from = Math.min(last - 1, Math.floor(place));
   const t = place - from;
 
-  const [a, b, c, d] = [
-    numbers[Math.max(0, from - 1)]!,
-    numbers[from]!,
-    numbers[from + 1]!,
-    numbers[Math.min(last, from + 2)]!,
-  ];
+  const before = numbers[Math.max(0, from - 1)]!;
+  const after = numbers[Math.min(last, from + 2)]!;
 
-  return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+  return smoothLine(before, numbers[from]!, numbers[from + 1]!, after, t);
 }
 
 // Where the ankle of a leg in the air is, measured from its hip, and how far its toes point down.

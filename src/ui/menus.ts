@@ -14,7 +14,34 @@ export interface MenuActions {
   change: (change: Partial<SaveData>) => void;
 }
 
-export type EndInfo = { won: boolean; night: number; seconds: number; best: boolean };
+export interface EndInfo {
+  won: boolean;
+  night: number;
+  seconds: number;
+  best: boolean;
+}
+
+const QUALITY_LABELS: [QualityName, string][] = [
+  ['low', 'Low'],
+  ['medium', 'Medium'],
+  ['high', 'High'],
+];
+
+const TOUCH_CONTROLS = [
+  ['Left thumb', 'Walk. Push further to run'],
+  ['Right thumb', 'Look around'],
+  ['Lamp', 'Flashlight on and off'],
+  ['Crouch', 'Crouch and stand up'],
+] as const;
+
+const KEY_CONTROLS = [
+  ['W A S D', 'Walk'],
+  ['Mouse', 'Look around'],
+  ['Click or F', 'Flashlight on and off'],
+  ['Shift', 'Hold to run'],
+  ['Space or C', 'Hold Space to crouch, or press C to stay down'],
+  ['Esc', 'Pause'],
+] as const;
 
 // The name of the game. The horns belong to its second letter, and a screen reader only hears the
 // word.
@@ -138,10 +165,9 @@ export class Menus {
   }
 
   end(info: EndInfo): void {
-    const time = `${Math.floor(info.seconds / 60)}:${String(Math.floor(info.seconds % 60)).padStart(2, '0')}`;
     const heading = info.won ? 'Everyone is home.' : 'It found you.';
     const text = info.won
-      ? `Night ${info.night} took ${time}${info.best ? ', your best so far' : ''}.`
+      ? `Night ${info.night} took ${minutes(info.seconds)}${info.best ? ', your best so far' : ''}.`
       : 'The night starts again, and the field will not be the same.';
 
     this.show(
@@ -164,110 +190,66 @@ export class Menus {
       this.actions.change(part);
     };
 
-    const levels: [QualityName, string][] = [
-      ['low', 'Low'],
-      ['medium', 'Medium'],
-      ['high', 'High'],
-    ];
-
-    const quality = make('div', 'options');
-    quality.setAttribute('role', 'group');
-    quality.setAttribute('aria-label', 'Picture quality');
-
-    for (const [name, label] of levels) {
-      const option = button(label, () => {
-        for (const other of quality.children) {
-          other.setAttribute('aria-pressed', String(other === option));
-        }
-
-        change({ quality: name });
-      });
-
-      option.setAttribute('aria-pressed', String(this.save.quality === name));
-      quality.append(option);
-    }
-
     const volume = make('input');
-    Object.assign(volume, {
-      type: 'range',
-      min: '0',
-      max: '1',
-      step: '0.05',
-      value: String(this.save.volume),
-      id: 'volume',
-    });
-
+    Object.assign(volume, { type: 'range', min: '0', max: '1', step: '0.05', id: 'volume' });
+    volume.value = String(this.save.volume);
     volume.addEventListener('input', () => change({ volume: Number(volume.value) }));
-    const captions = button(this.save.captions ? 'On' : 'Off', () => {
-      change({ captions: !this.save.captions });
-      captions.textContent = this.save.captions ? 'On' : 'Off';
-      captions.setAttribute('aria-pressed', String(this.save.captions));
-    });
-
-    captions.setAttribute('aria-pressed', String(this.save.captions));
-    captions.setAttribute('aria-label', 'Show sounds on screen');
 
     const volumeLabel = make('label', '', 'Volume');
     volumeLabel.htmlFor = 'volume';
 
+    const captions = button('', () => {
+      change({ captions: !this.save.captions });
+      showCaptions();
+    });
+
+    const showCaptions = () => {
+      captions.textContent = this.save.captions ? 'On' : 'Off';
+      press(captions, this.save.captions);
+    };
+
+    captions.setAttribute('aria-label', 'Show sounds on screen');
+    showCaptions();
+
     const rows = [
-      make('div', 'row', make('span', '', 'Picture quality'), quality),
-      make('div', 'row', volumeLabel, volume),
-      make(
-        'div',
-        'row',
-        make('span', '', 'Show sounds on screen'),
-        make('div', 'options', captions),
-      ),
+      row('Picture quality', this.qualityOptions(change)),
+      row(volumeLabel, volume),
+      row('Show sounds on screen', make('div', 'options', captions)),
     ];
 
     if (document.fullscreenEnabled) {
-      rows.push(
-        make(
-          'div',
-          'row',
-          make('span', '', 'Full screen'),
-          make('div', 'options', button('Switch', toggleFullscreen)),
-        ),
-      );
+      rows.push(row('Full screen', make('div', 'options', button('Switch', toggleFullscreen))));
     }
 
-    this.show(
-      'dim',
-      back,
-      make('h2', '', 'Settings'),
-      ...rows,
-      make('nav', 'choices', button('Back', back)),
-    );
+    this.show('dim', back, make('h2', '', 'Settings'), ...rows, backButton(back));
+  }
+
+  // One button for each quality. The chosen one stays pressed.
+  private qualityOptions(change: (part: Partial<SaveData>) => void): HTMLElement {
+    const options = make('div', 'options');
+    options.setAttribute('role', 'group');
+    options.setAttribute('aria-label', 'Picture quality');
+
+    for (const [name, label] of QUALITY_LABELS) {
+      const option = button(label, () => {
+        for (const other of options.children) press(other, other === option);
+        change({ quality: name });
+      });
+
+      press(option, this.save.quality === name);
+      options.append(option);
+    }
+
+    return options;
   }
 
   private controls(back: () => void): void {
-    const keys: [string, string][] = this.touch
-      ? [
-          ['Left thumb', 'Walk. Push further to run'],
-          ['Right thumb', 'Look around'],
-          ['Lamp', 'Flashlight on and off'],
-          ['Crouch', 'Crouch and stand up'],
-        ]
-      : [
-          ['W A S D', 'Walk'],
-          ['Mouse', 'Look around'],
-          ['Click or F', 'Flashlight on and off'],
-          ['Shift', 'Hold to run'],
-          ['Space or C', 'Hold Space to crouch, or press C to stay down'],
-          ['Esc', 'Pause'],
-        ];
-
     const list = make('dl', 'keys');
-    for (const [key, use] of keys) list.append(make('dt', '', key), make('dd', '', use));
+    for (const [key, use] of this.touch ? TOUCH_CONTROLS : KEY_CONTROLS) {
+      list.append(make('dt', '', key), make('dd', '', use));
+    }
 
-    this.show(
-      'dim',
-      back,
-      make('h2', '', 'Controls'),
-      list,
-      make('nav', 'choices', button('Back', back)),
-    );
+    this.show('dim', back, make('h2', '', 'Controls'), list, backButton(back));
   }
 
   private moveFocus(event: KeyboardEvent): void {
@@ -282,7 +264,30 @@ export class Menus {
   }
 }
 
+// One line of the settings, with its name on the left.
+function row(name: HTMLElement | string, setting: HTMLElement): HTMLElement {
+  return make('div', 'row', typeof name === 'string' ? make('span', '', name) : name, setting);
+}
+
+function backButton(back: () => void): HTMLElement {
+  return make('nav', 'choices', button('Back', back));
+}
+
+function press(element: Element, pressed: boolean): void {
+  element.setAttribute('aria-pressed', String(pressed));
+}
+
+function minutes(seconds: number): string {
+  const rest = String(Math.floor(seconds % 60)).padStart(2, '0');
+  return `${Math.floor(seconds / 60)}:${rest}`;
+}
+
+// A browser may refuse to change to the full screen. The game then stays as it is.
 function toggleFullscreen(): void {
-  if (document.fullscreenElement === null) void document.documentElement.requestFullscreen();
-  else void document.exitFullscreen();
+  const changed =
+    document.fullscreenElement === null
+      ? document.documentElement.requestFullscreen()
+      : document.exitFullscreen();
+
+  changed.catch(() => {});
 }

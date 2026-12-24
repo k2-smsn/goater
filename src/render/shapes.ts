@@ -182,15 +182,7 @@ export function skin(
     }
   });
 
-  const faces: number[] = [];
-  for (let i = 0; i < rings.length - 1; i++) {
-    for (let side = 0; side < sides; side++) {
-      const a = i * sides + side;
-      const b = i * sides + ((side + 1) % sides);
-      faces.push(a, b, a + sides, b, b + sides, a + sides);
-    }
-  }
-
+  const faces = facesBetween(rings.length, sides);
   const close = (ring: number, flip: boolean) => {
     const middle = places.length / 3;
     places.push(...rings[ring]!.at);
@@ -209,8 +201,7 @@ export function skin(
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(places), 3));
   geometry.setAttribute('shade', new THREE.BufferAttribute(new Float32Array(shades), 1));
-  geometry.setIndex(faces);
-  turnOutwards(geometry, rings);
+  geometry.setIndex([...facingOut(places, faces, rings[Math.floor(rings.length / 2)]!.at)]);
   geometry.computeVertexNormals();
 
   const smooth = paint(geometry.toNonIndexed(), color, bone);
@@ -226,32 +217,41 @@ export function skin(
   return smooth;
 }
 
+// The faces of a surface through several rings, which all have the same number of corners.
+export function facesBetween(rings: number, sides: number): number[] {
+  const faces: number[] = [];
+  for (let i = 0; i < rings - 1; i++) {
+    for (let side = 0; side < sides; side++) {
+      const a = i * sides + side;
+      const b = i * sides + ((side + 1) % sides);
+      faces.push(a, b, a + sides, b, b + sides, a + sides);
+    }
+  }
+
+  return faces;
+}
+
 // The order of the corners decides which side of a face is drawn. It depends on the way the rings
-// run, so it is checked on the widest part of the first stretch and turned around when it is wrong.
-function turnOutwards(geometry: THREE.BufferGeometry, rings: readonly Ring[]): void {
-  const position = geometry.getAttribute('position');
-  const index = geometry.getIndex()!;
-  const corner = (i: number) => new THREE.Vector3().fromBufferAttribute(position, index.getX(i));
-  let outward = 0;
+// run, so the faces are turned around when they point inwards. The volume below every face, seen
+// from a point inside, adds up to more than 0 when they point outwards.
+export function facingOut(
+  places: readonly number[],
+  faces: readonly number[],
+  inside: Vec,
+): readonly number[] {
+  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const middle = new THREE.Vector3(...inside);
+  const corner = (into: THREE.Vector3, i: number) =>
+    into.fromArray(places, faces[i]! * 3).sub(middle);
+  let volume = 0;
 
-  for (let i = 0; i < index.count; i += 3) {
-    const a = corner(i);
-    const normal = corner(i + 1)
-      .sub(a)
-      .cross(corner(i + 2).sub(a));
-
-    // The volume below every face, seen from the middle of the skin, is positive when the faces
-    // point outwards.
-    outward += normal.dot(a.sub(new THREE.Vector3(...rings[Math.floor(rings.length / 2)]!.at)));
+  for (let i = 0; i < faces.length; i += 3) {
+    volume += corner(a, i).dot(corner(b, i + 1).cross(corner(c, i + 2)));
   }
 
-  if (outward >= 0) return;
+  if (volume >= 0) return faces;
 
-  for (let i = 0; i < index.count; i += 3) {
-    const kept = index.getX(i + 1);
-    index.setX(i + 1, index.getX(i + 2));
-    index.setX(i + 2, kept);
-  }
+  return faces.map((_, i) => faces[i % 3 === 0 ? i : i % 3 === 1 ? i + 1 : i - 1]!);
 }
 
 // Moves every corner of a shape and gives it its own brightness, which the callback returns. The

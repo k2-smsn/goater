@@ -4,8 +4,8 @@
 // rings are worked out between them.
 
 import * as THREE from 'three';
-import { clamp, lerp } from '../../sim/maths.ts';
-import type { Rgb, Vec } from '../shapes.ts';
+import { clamp, lerp, smoothLine } from '../../sim/maths.ts';
+import { facesBetween, facingOut, type Rgb, type Vec } from '../shapes.ts';
 import type { BoneSpec } from './rig.ts';
 
 export interface SoftRing {
@@ -58,11 +58,6 @@ export function restPlaces(bones: readonly BoneSpec[]): Vec[] {
   return bones.map(place);
 }
 
-// A smooth line through four numbers, between the second and the third.
-function through(a: number, b: number, c: number, d: number, t: number): number {
-  return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
-}
-
 function fill(rings: readonly SoftRing[], steps: number): Required<SoftRing>[] {
   const filled: Required<SoftRing>[] = [];
   const last = rings.length - 1;
@@ -71,26 +66,19 @@ function fill(rings: readonly SoftRing[], steps: number): Required<SoftRing>[] {
     const from = Math.min(last - 1, Math.floor(i / steps));
     const t = i / steps - from;
 
-    const [a, b, c, d] = [-1, 0, 1, 2].map((shift) => rings[clamp(from + shift, 0, last)]!) as [
-      SoftRing,
-      SoftRing,
-      SoftRing,
-      SoftRing,
-    ];
+    const near = (shift: number) => rings[clamp(from + shift, 0, last)]!;
+    const [a, b, c, d] = [near(-1), near(0), near(1), near(2)];
 
     const blend = (read: (ring: SoftRing) => number) =>
-      through(read(a), read(b), read(c), read(d), t);
+      smoothLine(read(a), read(b), read(c), read(d), t);
+
+    const wide = blend((ring) => ring.wide);
+    const deep = blend((ring) => ring.deep);
 
     filled.push({
       at: [blend((ring) => ring.at[0]), blend((ring) => ring.at[1]), blend((ring) => ring.at[2])],
-      wide: Math.max(
-        0.001,
-        blend((ring) => ring.wide),
-      ),
-      deep: Math.max(
-        0.001,
-        blend((ring) => ring.deep),
-      ),
+      wide: Math.max(0.001, wide),
+      deep: Math.max(0.001, deep),
       light: lerp(b.light ?? 1, c.light ?? 1, t),
       follows: lerp(b.follows ?? 0, c.follows ?? 0, t),
       round: lerp(b.round ?? 1, c.round ?? 1, t),
@@ -149,15 +137,7 @@ export function softSkin(
     }
   });
 
-  const faces: number[] = [];
-  for (let i = 0; i < rings.length - 1; i++) {
-    for (let side = 0; side < sides; side++) {
-      const a = i * sides + side;
-      const b = i * sides + ((side + 1) % sides);
-      faces.push(a, b, a + sides, b, b + sides, a + sides);
-    }
-  }
-
+  const faces = facesBetween(rings.length, sides);
   const surface = places.length / 3;
 
   // Both ends are closed with corners of their own, so they do not round off the edge.
@@ -183,59 +163,28 @@ export function softSkin(
     }
   }
 
-  return dress(
-    places,
-    turnedOut(places, faces),
-    lights,
-    follows,
-    hollow ? surface : Infinity,
-    color,
-    chain,
-    rest,
-  );
-}
-
-// The order of the corners decides which side of a face is drawn. The volume inside a closed skin
-// is positive when its faces point outwards.
-function turnedOut(places: readonly number[], faces: readonly number[]): number[] {
-  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  let volume = 0;
-
-  for (let i = 0; i < faces.length; i += 3) {
-    volume += a
-      .fromArray(places, faces[i]! * 3)
-      .dot(b.fromArray(places, faces[i + 1]! * 3).cross(c.fromArray(places, faces[i + 2]! * 3)));
-  }
-
-  return volume >= 0
-    ? [...faces]
-    : faces.map((_, i) => faces[i % 3 === 0 ? i : i % 3 === 1 ? i + 1 : i - 1]!);
-}
-
-// Corners from the given one on belong to a hollow end. They face down, so the moon never lights
-// the edge of a collar.
-function dress(
-  places: number[],
-  faces: number[],
-  lights: number[],
-  follows: number[],
-  hollowFrom: number,
-  color: Rgb,
-  chain: readonly number[],
-  rest: readonly Vec[],
-): THREE.BufferGeometry {
   const smooth = new THREE.BufferGeometry();
   smooth.setAttribute('position', new THREE.BufferAttribute(new Float32Array(places), 3));
   smooth.setAttribute('light', new THREE.BufferAttribute(new Float32Array(lights), 1));
   smooth.setAttribute('follows', new THREE.BufferAttribute(new Float32Array(follows), 1));
-  smooth.setIndex(faces);
+  smooth.setIndex([...facingOut(places, faces, [0, 0, 0])]);
   smooth.computeVertexNormals();
 
-  for (let i = hollowFrom; i < places.length / 3; i++) {
+  // The corners of a hollow end face down, so the moon never lights the edge of a collar.
+  for (let i = hollow ? surface : Infinity; i < places.length / 3; i++) {
     smooth.getAttribute('normal').setXYZ(i, 0, -1, 0);
   }
 
-  const geometry = smooth.toNonIndexed();
+  return followBones(smooth.toNonIndexed(), color, chain, rest);
+}
+
+// Turns what every corner follows into the two bones that the shader needs, and paints it.
+function followBones(
+  geometry: THREE.BufferGeometry,
+  color: Rgb,
+  chain: readonly number[],
+  rest: readonly Vec[],
+): THREE.BufferGeometry {
   const position = geometry.getAttribute('position');
   const { count } = position;
   const colors = new Float32Array(count * 3);

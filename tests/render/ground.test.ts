@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createDetailTile, createWearMap } from '../../src/render/land/groundDetail.ts';
-import { NoiseTiles } from '../../src/render/land/terrainMap.ts';
+import { createDetailTile } from '../../src/render/land/detailTile.ts';
+import { NoiseTiles } from '../../src/render/land/noiseTiles.ts';
+import { createWearMap } from '../../src/render/land/wearMap.ts';
 import { MUD } from '../../src/sim/field.ts';
 import { createLayout } from '../../src/sim/layout/layout.ts';
 

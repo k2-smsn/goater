@@ -6,11 +6,13 @@ import { CONFIG } from '../config.ts';
 import type { CameraRig } from '../render/cameraRig.ts';
 import type { Simulation } from '../sim/simulation.ts';
 import type { EventKind, GameEvent } from '../sim/types.ts';
+import { make } from './elements.ts';
 import { nextHint, nightIntro } from './hints.ts';
 
 const HINT_SECONDS = 6.5;
 const INTRO_SECONDS = 4.5;
 const CAPTION_SECONDS = 1.6;
+const MOST_CAPTIONS = 6;
 
 // Which sounds get a caption, and how far away they can be.
 const CAPTIONS: Partial<Record<EventKind, { text: string; reach: number; threat?: boolean }>> = {
@@ -27,8 +29,8 @@ interface Caption {
 }
 
 export class Hud {
-  private readonly hint = document.createElement('p');
-  private readonly intro = document.createElement('div');
+  private readonly hint = make('p', 'hint');
+  private readonly intro = make('div', 'intro');
   private readonly captions: Caption[] = [];
   private hintLeft = 0;
   private urgent = false;
@@ -38,14 +40,11 @@ export class Hud {
   showCaptions = false;
 
   constructor(parent: HTMLElement) {
-    this.hint.className = 'hint';
     this.hint.setAttribute('role', 'status');
-    this.intro.className = 'intro';
     parent.append(this.intro, this.hint);
 
-    for (let i = 0; i < 6; i++) {
-      const element = document.createElement('span');
-      element.className = 'caption';
+    for (let i = 0; i < MOST_CAPTIONS; i++) {
+      const element = make('span', 'caption');
       parent.append(element);
       this.captions.push({ element, left: 0 });
     }
@@ -53,13 +52,10 @@ export class Hud {
 
   startNight(sim: Simulation): void {
     const { night, goats } = sim.rules;
-    const heading = document.createElement('h2');
-
-    heading.textContent = `Night ${night}`;
-    const line = document.createElement('p');
-
-    line.textContent = nightIntro(night, goats);
-    this.intro.replaceChildren(heading, line);
+    this.intro.replaceChildren(
+      make('h2', '', `Night ${night}`),
+      make('p', '', nightIntro(night, goats)),
+    );
     this.intro.classList.add('on');
     this.introLeft = INTRO_SECONDS;
     this.quiet = INTRO_SECONDS;

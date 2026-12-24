@@ -6,8 +6,9 @@
 import type * as THREE from 'three';
 import type { Field } from '../../sim/field.ts';
 import type { Base } from '../../sim/layout/base.ts';
-import { createWearMap } from './groundDetail.ts';
-import { createTerrainMap, type NoiseTiles } from './terrainMap.ts';
+import type { NoiseTiles } from './noiseTiles.ts';
+import { createTerrainMap } from './terrainMap.ts';
+import { createWearMap } from './wearMap.ts';
 
 export interface LandUniforms {
   [name: string]: THREE.IUniform;

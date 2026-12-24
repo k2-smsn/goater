@@ -17,6 +17,11 @@ export function smoothstep(a: number, b: number, value: number): number {
   return t * t * (3 - 2 * t);
 }
 
+// A smooth line through four numbers, between the second and the third.
+export function smoothLine(a: number, b: number, c: number, d: number, t: number): number {
+  return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+}
+
 // Moves a value towards a target by at most the given amount.
 export function approach(value: number, target: number, amount: number): number {
   if (value < target) return Math.min(value + amount, target);

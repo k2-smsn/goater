@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createTerrainMap, NoiseTiles } from '../../src/render/land/terrainMap.ts';
+import { NoiseTiles } from '../../src/render/land/noiseTiles.ts';
+import { createTerrainMap } from '../../src/render/land/terrainMap.ts';
 import { feetLight } from '../../src/render/light/nightShader.ts';
 import { createLayout } from '../../src/sim/layout/layout.ts';
 
