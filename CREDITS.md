@@ -2,11 +2,11 @@
 
 Everything in Goater is made in code, except the recordings below. Each licence was read on the page of the sound itself, on the date in the last column.
 
-All files are in `src/audio/recordings`. They were cut from the preview files on Freesound, filtered to remove rumble, brought to a similar loudness, and saved again as mono MP3. Each step in mud was put together from two recordings: the press of a foot on an air mattress, and the air that is squeezed out of a wet sponge. Both were made lower and softer. The voice of the monster was put together from the four animals listed for it, played at about half their speed. The sound of the mauling was put together from that voice, one of the steps in mud, and the three sounds listed for it.
+All files are in `src/audio/recordings`. They were cut from the preview files on Freesound, filtered to remove rumble, brought to a similar loudness, and saved again as mono MP3. Each step in mud was put together from two recordings: the press of a foot on an air mattress, and the air that is squeezed out of a wet sponge. Both were made lower and softer. The voice of the monster was put together from the four animals listed for it, played at about half their speed. The growl also has the first goat in it, played at about two thirds of its speed. The sound of the mauling was put together from that voice, one of the steps in mud, and the three sounds listed for it.
 
 | Files | Recording | Author | Licence | Checked |
 |---|---|---|---|---|
-| `goat-bleat-1`, `goat-bleat-2` | [Single Goat Bleating 2x](https://freesound.org/people/Kinoton/sounds/581240/) | Kinoton | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 2026-12-23 |
+| `goat-bleat-1`, `goat-bleat-2`, `monster-growl-1`, `monster-growl-2` | [Single Goat Bleating 2x](https://freesound.org/people/Kinoton/sounds/581240/) | Kinoton | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 2026-12-23 |
 | `goat-fright-1`, `goat-fright-2` | [Happy Goat](https://freesound.org/people/poodaddy69/sounds/495688/) | poodaddy69 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 2026-12-23 |
 | `monster-roar-1`, `monster-roar-2`, `monster-roar-short-1`, `monster-roar-short-2` | [Bovines - Cattle; Loud Bellow from Hereford Bull](https://freesound.org/people/TheKingOfGeeks360/sounds/827111/) | TheKingOfGeeks360 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 2026-12-24 |
 | `monster-roar-1`, `monster-roar-2`, `monster-roar-short-1`, `monster-roar-short-2`, `monster-growl-1`, `monster-growl-2` | [Lion loud.mp3](https://freesound.org/people/Bidone/sounds/69570/) | Bidone | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 2026-12-24 |
