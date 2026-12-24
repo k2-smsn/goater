@@ -564,10 +564,11 @@ export class Footwork {
     this.findWay(foot, body);
     way.x += (aside * cos + along * sin) * share;
     way.z += (along * cos - aside * sin) * share;
-    // The step is shorter, so a foot that lands on its toes has its heel lower.
+    // The step is shorter, so a foot that lands on its toes has its heel lower, unless it was about to land already.
     const tip = Math.max(0, gait.pitch(foot.backwards ? gait.grounded : 0));
-    way.y += (ankleUp(tip * TIPTOE) - ankleUp(tip)) * done;
-    foot.fly(way, swing.pitch + tip * (TIPTOE - 1) * done, place.yaw, before, dt, joint);
+    const lower = tip * lerp(1, TIPTOE, Math.min(1, (1 - foot.ended) * 2));
+    way.y += (ankleUp(lower) - ankleUp(tip)) * done;
+    foot.fly(way, swing.pitch + (lower - tip) * done, place.yaw, before, dt, joint);
     if (foot.swing === 1) foot.land();
   }
 

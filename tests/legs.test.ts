@@ -80,8 +80,14 @@ describe('the legs of somebody who walks', () => {
     expect(Math.max(...hips) - Math.min(...hips)).toBeGreaterThan(0.03);
   });
 
-  it.each([['a walk', AHEAD, 0.02, 25], ['a run', RUN, 0.02, 30], ['a walk backwards', { moveX: -1 }, 0.025, 30], ['a walk to the side', { moveZ: 1 }, 0.025, 30]] as const)('never jerk while the shepherd starts, keeps on and stops %s', (_, keys, most, turn) => {
-    for (const seconds of [0.15, 0.4, 0.8, 0.9, 1, 1.1, 1.2]) {
+  it.each([
+    ['a walk', AHEAD, 0.02, 25],
+    ['a run', RUN, 0.02, 27],
+    ['a walk backwards', { moveX: -1 }, 0.025, 25],
+    ['a run backwards', { moveX: -1, run: true }, 0.027, 25],
+    ['a walk to the side', { moveZ: 1 }, 0.025, 25],
+  ] as const)('never jerk while the shepherd starts, keeps on and stops %s', (_, keys, most, turn) => {
+    for (const seconds of [0.15, 0.32, 0.4, 0.8, 0.9, 1, 1.1, 1.2]) {
       const play = played();
       play(0.5);
       const pictures = [...play(seconds, keys), ...play(1)];
