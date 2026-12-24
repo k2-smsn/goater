@@ -1,10 +1,14 @@
 // A REAL BROWSER FOR CHECKS
 // Opens the game in the installed Chrome with the real graphics card and collects everything that
-// goes wrong.
+// goes wrong. The game has to be running already. `GOATER_URL` sets its address, which is the one of
+// the dev server otherwise.
 
 import { type Browser, chromium, type Page } from 'playwright-core';
 
-export const GAME_URL = process.env.GOATER_URL ?? 'http://localhost:5199/';
+export const GAME_URL = process.env.GOATER_URL ?? 'http://localhost:5173/';
+
+// On Windows, this makes Chrome draw with the graphics card even without a window.
+const GRAPHICS = process.platform === 'win32' ? ['--use-angle=d3d11'] : [];
 
 export interface GamePage {
   browser: Browser;
@@ -21,7 +25,7 @@ export async function openGame(
     channel: 'chrome',
     headless,
     args: [
-      '--use-angle=d3d11',
+      ...GRAPHICS,
       '--ignore-gpu-blocklist',
       '--autoplay-policy=no-user-gesture-required',
       '--mute-audio',

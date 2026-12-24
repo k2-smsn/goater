@@ -2,6 +2,7 @@
   "name": "goater",
   "private": true,
   "version": "1.0.0",
+  "description": "A short 3D horror game for the browser about a shepherd, a flashlight and a goat that will not move.",
   "type": "module",
   "engines": {
     "node": ">=24"
