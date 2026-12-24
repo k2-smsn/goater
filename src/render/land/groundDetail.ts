@@ -5,10 +5,11 @@
 
 import * as THREE from 'three';
 import { type Field, MUD } from '../../sim/field.ts';
-import type { Base, Spot } from '../../sim/layout/layout.ts';
+import type { Base } from '../../sim/layout/base.ts';
 import { pathGap, pathsFrom } from '../../sim/layout/paths.ts';
 import { clamp, lerp, smoothstep } from '../../sim/maths.ts';
 import { Rng } from '../../sim/rng.ts';
+import type { Spot } from '../../sim/types.ts';
 import type { NoiseTiles } from './terrainMap.ts';
 
 // WEAR

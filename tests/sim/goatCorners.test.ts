@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { CONFIG } from '../../src/config.ts';
-import { createLayout, type Layout, type Spot } from '../../src/sim/layout/layout.ts';
+import { createLayout, type Layout } from '../../src/sim/layout/layout.ts';
 import { Simulation } from '../../src/sim/simulation.ts';
-import { idleInput } from '../../src/sim/types.ts';
+import { idleInput, type Spot } from '../../src/sim/types.ts';
 import { parkMonster } from '../scene.ts';
 
 // Follows the way home from one point like a goat would, pushed aside by everything solid.

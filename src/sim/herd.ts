@@ -5,7 +5,6 @@
 
 import { CONFIG } from '../config.ts';
 import { MUD } from './field.ts';
-import type { Spot } from './layout/layout.ts';
 import {
   angleDelta,
   clamp,
@@ -17,6 +16,7 @@ import {
   turnTowards,
 } from './maths.ts';
 import type { Simulation } from './simulation.ts';
+import type { Spot } from './types.ts';
 
 export type HerdState = 'frozen' | 'waking' | 'walking' | 'lost' | 'bolting' | 'home';
 

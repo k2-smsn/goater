@@ -4,8 +4,8 @@
 // their back, and the flashlight and the hat roll away. It crouches beside them, strikes, claws and
 // bites, slams them on the ground, and drags them off as it gets dark. There is no blood.
 
-import type { Spot } from '../../sim/layout/layout.ts';
 import { clamp, DEG, headingOf, lerp, smoothstep } from '../../sim/maths.ts';
+import type { Spot } from '../../sim/types.ts';
 
 // When each strike lands, in seconds after the catch, and which hand it is. The sound has its blows
 // at the same times.

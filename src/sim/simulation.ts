@@ -5,13 +5,13 @@
 import { CONFIG } from '../config.ts';
 import { type Field, TALL } from './field.ts';
 import { createGoat, type Goat, Herd } from './herd.ts';
-import { createLayout, type Layout, type Spot } from './layout/layout.ts';
+import { createLayout, type Layout } from './layout/layout.ts';
 import { angleDelta, DEG, distance, headingOf } from './maths.ts';
 import { Monster } from './monster.ts';
 import type { NightRules } from './nights.ts';
 import { Player } from './player.ts';
 import { mixSeed, Rng } from './rng.ts';
-import type { EventKind, GameEvent, Input, Status } from './types.ts';
+import type { EventKind, GameEvent, Input, Spot, Status } from './types.ts';
 
 export class Simulation {
   readonly layout: Layout;

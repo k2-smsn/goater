@@ -3,7 +3,7 @@
 // are and how high they are, for whatever has to look or sound like it.
 
 import { clamp } from '../maths.ts';
-import type { Base } from './layout.ts';
+import type { Base } from './base.ts';
 
 // The height of the floor above the ground, and how far the ramp reaches out in front of the gate,
 // in metres.

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../../src/config.ts';
 import { barnFrame, barnRoof, isUnderRoof, lampPlace } from '../../src/render/land/barn.ts';
+import { gateLeaf } from '../../src/sim/layout/base.ts';
 import { FLOOR, floorAt } from '../../src/sim/layout/boards.ts';
-import { createLayout, gateLeaf } from '../../src/sim/layout/layout.ts';
+import { createLayout } from '../../src/sim/layout/layout.ts';
 import { distance, lerp } from '../../src/sim/maths.ts';
 import { scene } from '../scene.ts';
 

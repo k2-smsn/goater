@@ -3,8 +3,8 @@
 // steel sheets.
 
 import type * as THREE from 'three';
+import { type Base, gateLeaf } from '../../sim/layout/base.ts';
 import { FLOOR, floorAt, RAMP_LENGTH } from '../../sim/layout/boards.ts';
-import { type Base, gateLeaf } from '../../sim/layout/layout.ts';
 import { lerp } from '../../sim/maths.ts';
 import { Rng } from '../../sim/rng.ts';
 import { box, curve, limb, lump, merge, mixed, type Rgb, shaded, type Vec } from '../shapes.ts';

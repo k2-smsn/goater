@@ -5,8 +5,8 @@
 
 import type * as THREE from 'three';
 import type { Field } from '../sim/field.ts';
+import type { Base } from '../sim/layout/base.ts';
 import { FLOOR } from '../sim/layout/boards.ts';
-import type { Base } from '../sim/layout/layout.ts';
 import { smoothstep } from '../sim/maths.ts';
 import type { Simulation } from '../sim/simulation.ts';
 import { BodyShadows, type Shape } from './bodies/bodyShadows.ts';

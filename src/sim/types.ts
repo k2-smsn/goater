@@ -2,6 +2,12 @@
 
 import type { Terrain } from './field.ts';
 
+// A place in the field, in metres.
+export interface Spot {
+  x: number;
+  z: number;
+}
+
 // What the player wants to do during one step. Movement is in field directions, not screen
 // directions.
 export interface Input {

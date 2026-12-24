@@ -3,7 +3,8 @@
 // soil there, and no tall grass grows on it near the barn.
 
 import { clamp } from '../maths.ts';
-import type { Base, Spot } from './layout.ts';
+import type { Spot } from '../types.ts';
+import type { Base } from './base.ts';
 
 // Paths start at the foot of the ramp, this far from the wall of the barn.
 const RAMP = 2.6;

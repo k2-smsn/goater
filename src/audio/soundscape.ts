@@ -4,8 +4,8 @@
 
 import { monsterDread } from '../sim/dread.ts';
 import { MUD, TALL } from '../sim/field.ts';
+import type { Base } from '../sim/layout/base.ts';
 import { floorAt } from '../sim/layout/boards.ts';
-import type { Base, Spot } from '../sim/layout/layout.ts';
 import {
   angleDelta,
   approach,
@@ -17,7 +17,7 @@ import {
 } from '../sim/maths.ts';
 import { Rng } from '../sim/rng.ts';
 import type { Simulation } from '../sim/simulation.ts';
-import type { GameEvent } from '../sim/types.ts';
+import type { GameEvent, Spot } from '../sim/types.ts';
 import { Insects } from './insects.ts';
 import {
   breathLevel,

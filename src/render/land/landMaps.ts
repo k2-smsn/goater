@@ -5,7 +5,7 @@
 
 import type * as THREE from 'three';
 import type { Field } from '../../sim/field.ts';
-import type { Base } from '../../sim/layout/layout.ts';
+import type { Base } from '../../sim/layout/base.ts';
 import { createWearMap } from './groundDetail.ts';
 import { createTerrainMap, type NoiseTiles } from './terrainMap.ts';
 

@@ -4,8 +4,8 @@
 // sight fan. All of them are one draw call.
 
 import * as THREE from 'three';
+import type { Base } from '../../sim/layout/base.ts';
 import { floorAt } from '../../sim/layout/boards.ts';
-import type { Base } from '../../sim/layout/layout.ts';
 import { SHADOW_X, SHADOW_Z } from '../land/terrainMap.ts';
 
 const MAX_SHADOWS = 12;

@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import type { Field } from '../../sim/field.ts';
-import type { Base } from '../../sim/layout/layout.ts';
+import type { Base } from '../../sim/layout/base.ts';
 import { createSceneryMaterial, type SharedUniforms } from '../light/materials.ts';
 import { barnFrame, barnRoof } from './barn.ts';
 import { Boundary } from './boundary.ts';

@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { type Field, MUD, type Obstacle, TALL, type Terrain } from '../../sim/field.ts';
-import type { Base } from '../../sim/layout/layout.ts';
+import type { Base } from '../../sim/layout/base.ts';
 import { clamp, smoothstep } from '../../sim/maths.ts';
 import { Rng } from '../../sim/rng.ts';
 

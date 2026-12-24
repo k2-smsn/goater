@@ -5,8 +5,7 @@
 
 import * as THREE from 'three';
 import { Rng } from '../../sim/rng.ts';
-import type { SharedUniforms } from '../light/materials.ts';
-import { createSceneryMaterial } from '../light/materials.ts';
+import { createSceneryMaterial, type SharedUniforms } from '../light/materials.ts';
 import { box, leaf, merge, mixed, type Rgb, shaded, type Vec } from '../shapes.ts';
 import {
   bambooGeometry,
