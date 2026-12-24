@@ -2,3 +2,6 @@ node_modules
 dist
 playtest
 *.log
+.claude
+CONTEXT.md
+PLAN.md
