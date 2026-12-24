@@ -7,8 +7,8 @@ import type { Simulation } from './simulation.ts';
 // of the picture all follow it.
 export function monsterDread(sim: Simulation, away: number): number {
   const near = 1 - smoothstep(4, 24, away);
-  const { state, warns } = sim.monster;
-  if (state === 'chase' || warns) return Math.max(0.6, near);
+  const { state, isAfterPlayer } = sim.monster;
+  if (isAfterPlayer) return Math.max(0.6, near);
   if (state === 'search') return near * 0.85;
   return state === 'investigate' ? near * 0.7 : near * 0.45;
 }

@@ -161,9 +161,9 @@ export class Soundscape {
     this.play(name, level * fade, clamp((x - this.earX) / 13, -0.92, 0.92), dull, rate, echo * (0.4 + away / reach));
   }
 
-  // Plays the call of an animal, which stays clear over a longer way than other sounds and gives a direction. The sound can
-  // be another version of the same call.
-  private call(name: CallName, x: number, z: number, amount: number, echo: number, sound: SoundName = name): void {
+  // Plays the call of an animal, which stays clear over a longer way than other sounds and gives a direction. The name says how
+  // loud it is, and the sound is what is played.
+  private call(name: CallName, x: number, z: number, amount: number, echo: number, sound: SoundName): void {
     const away = distance(x, z, this.earX, this.earZ);
     const turn = angleDelta(this.earHeading, headingOf(x - this.earX, z - this.earZ));
     const pan = clamp((x - this.earX) / 13, -0.92, 0.92);
@@ -229,19 +229,19 @@ export class Soundscape {
       case 'batteryEmpty':
         return this.playHere('clack', 0.7, 0.6);
       case 'bleat':
-        return this.call('bleat', x, z, amount, 0.4);
+        return this.call('bleat', x, z, amount, 0.4, 'bleat');
       case 'goatStep':
         if (onBoards) return this.playAt('wood', x, z, (0.15 + amount * 0.55) * HOOF_ON_WOOD_LEVEL, 20, HOOF_ON_WOOD_RATE);
         if (event.terrain === MUD) return this.playAt('mud', x, z, (0.15 + amount * 0.55) * MUD_LEVEL, 20, GOAT_STEP_RATE);
         return this.playAt('hoof', x, z, 0.15 + amount * 0.55, 20);
       case 'bolt':
-        return this.call('fright', x, z, 1, 0.4);
+        return this.call('fright', x, z, 1, 0.4, 'fright');
       case 'monsterStep':
         return this.playAt(groundName(event), x, z, (0.25 + amount * 0.85) * (event.terrain === MUD ? MUD_LEVEL : 1), event.terrain === TALL ? 26 : 17, MONSTER_STEP_RATE);
       case 'notice':
-        return this.call('growl', x, z, amount, 0.6);
-      case 'roar':
-        return this.call('roar', x, z, 0.4 + amount * 0.6, 0.5, amount < 1 ? 'roarShort' : 'roar');
+        return this.call('growl', x, z, amount, 0.6, 'growl');
+      case 'growl':
+        return this.call('attack', x, z, amount, 0.5, 'growl');
       case 'giveUp':
         return this.playAt('throat', x, z, 0.35, 30, 0.7, 0.4);
       case 'caught':

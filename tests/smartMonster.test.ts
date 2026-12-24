@@ -25,15 +25,16 @@ describe('mimicry', () => {
     run(sim, 1, { toggleLight: true, aim: HEADING_SOUTH });
     expect(sim.monster.state).toBe('mimic');
     expect(sim.monster.lit).toBe(true);
-    const events = run(sim, 1.2, { aim: HEADING_SOUTH });
-    expect(kinds(events)).toContain('roar');
+    run(sim, 1.2, { aim: HEADING_SOUTH });
+    expect(sim.monster.state).toBe('stare');
+    expect(kinds(run(sim, 1.2, { aim: HEADING_SOUTH }))).toContain('growl');
     expect(sim.monster.state).toBe('chase');
   });
 
   it('breaks when the player comes too close', () => {
     const sim = mimicAt(CONFIG.smart.mimicBreakRadius + 2);
     run(sim, 1.2, { moveZ: 1 });
-    expect(sim.monster.state).toBe('chase');
+    expect(sim.monster.state).toBe('stare');
   });
 
   it('ends by itself after a while', () => {

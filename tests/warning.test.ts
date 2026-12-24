@@ -4,6 +4,7 @@ import { warningLevel } from '../src/render/lens.ts';
 describe('the warning at the edge of the screen', () => {
   it('shows while the monster comes to look, and more clearly while it chases', () => {
     expect(warningLevel('investigate', 15)).toBeGreaterThan(0.2);
+    expect(warningLevel('stare', 15)).toBeGreaterThan(0.2);
     expect(warningLevel('chase', 15)).toBeGreaterThan(warningLevel('investigate', 15) * 1.3);
   });
 

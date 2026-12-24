@@ -91,7 +91,7 @@ describe('the monster', () => {
     const sim = scene({ player: { x: 50, z: 50 }, monster: { x: 50, z: 57 } });
     sim.monster.heading = Math.PI;
     const events = run(sim, 6);
-    expect(kinds(events)).toContain('roar');
+    expect(kinds(events)).toContain('growl');
     expect(sim.status).toBe('caught');
   });
 
@@ -106,7 +106,7 @@ describe('the monster', () => {
     expect(sim.monster.bobPhase).toBe(0);
     const chase = scene({ player: { x: 50, z: 50 }, monster: { x: 50, z: 58 } });
     chase.monster.heading = Math.PI;
-    run(chase, 2, { moveZ: -1, run: true });
+    run(chase, 2.8, { toggleLight: true, moveZ: -1, run: true });
     expect(chase.monster.state).toBe('chase');
     expect(chase.monster.bobPhase).toBeGreaterThan(0.5);
   });
@@ -127,7 +127,7 @@ describe('the monster', () => {
   it('never enters the base and gives up on a player who reaches it', () => {
     const sim = scene({ player: { x: 50, z: 21.5 }, monster: { x: 50, z: 30 } });
     sim.monster.heading = Math.PI;
-    run(sim, 1);
+    run(sim, CONFIG.monster.stareSeconds + 0.2);
     expect(sim.monster.state).toBe('chase');
     const seen = states(sim, 8, { moveZ: -1, run: true });
     expect(seen).toContain('wander');

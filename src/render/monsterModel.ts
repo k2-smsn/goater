@@ -1,7 +1,7 @@
 // THE MONSTER MODEL
 // A thin human who moves in ways a person should not be able to. Long black hair hangs over the face, the arms are too
 // long, and the back bends too far. It is almost black, so even the flashlight only picks out some hair, a shoulder or a
-// hand. It crawls on hands and feet, gets up to run, and stands up straight to roar.
+// hand. It crawls on hands and feet, gets up to run, and stands up straight to stare and to growl.
 
 import * as THREE from 'three';
 import { angleDelta, approach, clamp, headingOf, lerp, smoothstep } from '../sim/maths.ts';
@@ -339,6 +339,9 @@ const GROUNDED = [0.62, 0.36, 0.5] as const;
 // When each hand and foot takes its turn. Crawling, a hand moves with the foot of the other side. Hunting, it gallops.
 const TURN_CRAWL = [0, 0.5, 0.5, 1] as const;
 const TURN_HUNT = [0, 0.13, 0.5, 0.62] as const;
+// How long it takes to stand up for a stare, and to bend down into a run, in seconds.
+const GETS_UP = 0.6;
+const BENDS = 0.22;
 // How much of its movement the hair makes by itself. The rest it takes over from the head.
 const HANGS = 0.82;
 
@@ -358,8 +361,8 @@ export class MonsterModel {
   readonly rig: Rig;
   // The height of the highest point, which decides whether it shows above the grass.
   rise = 0;
-  // How loud it roars right now in the picture, from 0 to 1.
-  roaring = 0;
+  // How loud it growls right now in the picture, from 0 to 1.
+  growling = 0;
   // How far its eyes have turned red, from 0 to 1. They do as long as it knows of the shepherd.
   glare = 0;
   private readonly now: Shape = new Float32Array(NUMBERS);
@@ -377,9 +380,10 @@ export class MonsterModel {
   private attacking = 0;
   private roll = 0;
   private look = 0;
-  private lastRoar = 0;
-  private roarTotal = 1;
-  private sinceRoar = 99;
+  // How far it has stood up like a person, from 0 to 1.
+  private stood = 0;
+  private lastGrowl = 0;
+  private growlTotal = 1;
   // How far the hair swings back and to the side, in radians.
   private hairBack = 0;
   private hairSide = 0;
@@ -417,7 +421,7 @@ export class MonsterModel {
     const red = monster.hunts || attack !== null;
     this.glare = approach(this.glare, red ? 1 : 0, dt * (red ? 3.5 : 0.8));
 
-    const aware = attack !== null || chasing || monster.warns || this.sinceRoar < 2.2;
+    const aware = attack !== null || (monster.isAfterPlayer && monster.seesPlayer);
     const towards = clamp(angleDelta(heading, headingOf(player.x - x, player.z - z)), -1.15, 1.15);
     this.look = lerp(this.look, aware && attack === null ? towards : 0, 1 - Math.exp(-dt * 7));
 
@@ -462,19 +466,17 @@ export class MonsterModel {
     return lerp(lerp(crawl, fast, this.haste), hunt, this.hunt);
   }
 
-  // How far it has stood up for a roar, from 0 to 1. The jaw opens a moment after that, and it bends down again at the end.
+  // How far it has stood up, from 0 to 1. It gets up slowly to stare, throws its head back for the growl, and bends down to run
+  // while the growl ends.
   private rearing(monster: Monster, dt: number): number {
-    if (monster.roar > this.lastRoar + 0.01) this.roarTotal = monster.roar;
-    this.lastRoar = monster.roar;
-    if (monster.roar <= 0) {
-      this.sinceRoar += dt;
-      this.roaring = approach(this.roaring, 0, dt * 6);
-      return 0;
-    }
-    this.sinceRoar = 0;
-    const passed = this.roarTotal - monster.roar;
-    this.roaring = smoothstep(0.08, 0.3, passed) * smoothstep(0.05, 0.4, monster.roar);
-    return smoothstep(0, 0.26, passed) * smoothstep(0, 0.24, monster.roar);
+    if (monster.growl > this.lastGrowl + 0.01) this.growlTotal = monster.growl;
+    this.lastGrowl = monster.growl;
+    const stands = monster.state === 'stare' || monster.growl > BENDS;
+    this.stood = approach(this.stood, stands ? 1 : 0, dt / (stands ? GETS_UP : BENDS));
+    const passed = this.growlTotal - monster.growl;
+    const growls = monster.growl > 0 ? smoothstep(0, 0.14, passed) : 0;
+    this.growling = growls > this.growling ? growls : approach(this.growling, growls, dt * 3);
+    return smoothstep(0, 1, this.stood);
   }
 
   // On hands and feet, from a slow crawl to a gallop. The back sags between the hips and the shoulders.
@@ -495,7 +497,7 @@ export class MonsterModel {
     s[LOOKS_TO] = scan * (1 - hunt) * (1 - Math.min(1, Math.abs(this.look) * 4)) + this.look;
     // The head hangs to one side and jerks upright now and then.
     s[TILT] = (0.24 + Math.sin(time * 0.6) * 0.2) * (1 - hunt) * smoothstep(-0.96, -0.8, Math.sin(time * 1.13)) + sniff * Math.sin(time * 1.1) * 0.15;
-    s[OPEN] = 0.05 + hunt * 0.25 + this.roaring * 0.75;
+    s[OPEN] = 0.05 + hunt * 0.25 + this.growling * 0.75;
     s[BREATH] = Math.sin(time * lerp(2.1, 8, hunt)) * 0.5;
     const round = this.stride(ROUND);
     const grounded = this.stride(GROUNDED);
@@ -530,18 +532,18 @@ export class MonsterModel {
     }
   }
 
-  // It stands up straight like a person, bends back and roars. The hands hang open beside it.
+  // It stands up straight like a person and stares, with its hands hanging open beside it. For the growl it bends back.
   private standUp(s: Shape, time: number): void {
-    const { roaring } = this;
-    const shake = Math.sin(time * 43) * roaring;
-    setBody(s, 0.872, -0.02, -1.26, -0.16 - roaring * 0.08, -0.1 - roaring * 0.14, 0.42 - roaring * 0.1, 1.06 - roaring * 0.22);
-    s[LOOKS_TO] = this.look + shake * 0.08 + Math.sin(time * 5.3) * 0.12 * roaring;
-    s[TILT] = 0.16 + Math.sin(time * 37 + 1) * 0.06 * roaring;
-    s[OPEN] = 0.1 + roaring * 0.95;
-    s[BREATH] = 1.3 - roaring * 0.9;
+    const { growling } = this;
+    const shake = Math.sin(time * 43) * growling;
+    setBody(s, 0.872, -0.02, -1.26, -0.16 - growling * 0.08, -0.1 - growling * 0.14, 0.42 - growling * 0.1, 1.06 - growling * 0.22);
+    s[LOOKS_TO] = this.look + shake * 0.08 + Math.sin(time * 5.3) * 0.12 * growling;
+    s[TILT] = 0.16 + Math.sin(time * 37 + 1) * 0.06 * growling;
+    s[OPEN] = 0.1 + growling * 0.95;
+    s[BREATH] = 1.3 - growling * 0.9;
     for (const side of [1, -1]) {
-      const tremble = Math.sin(time * 39 + side) * 0.012 * roaring;
-      setEnd(s, side > 0 ? 0 : 1, side * (0.3 + roaring * 0.16), 0.7 + roaring * 0.08 + tremble, 0.06 + roaring * 0.1 + tremble, 1.25 - roaring * 0.45);
+      const tremble = Math.sin(time * 39 + side) * 0.012 * growling;
+      setEnd(s, side > 0 ? 0 : 1, side * (0.3 + growling * 0.16), 0.7 + growling * 0.08 + tremble, 0.06 + growling * 0.1 + tremble, 1.25 - growling * 0.45);
       setEnd(s, side > 0 ? 2 : 3, side * 0.12, ANKLE, 0.02 + side * 0.05, 0);
     }
   }
@@ -617,7 +619,7 @@ export class MonsterModel {
     const { rig, now: s, toParent } = this;
     toParent.copy(rig.bone(HEAD).matrixWorld).invert().multiply(rig.root.matrixWorld);
     this.turned.setFromRotationMatrix(this.unscaled.extractRotation(toParent));
-    const jerk = Math.sin(time * 41) * 0.05 * this.roaring;
+    const jerk = Math.sin(time * 41) * 0.05 * this.growling;
     const ease = 1 - Math.exp(-dt * 14);
     for (const bone of [HAIR_FRONT, HAIR_BACK]) {
       const front = bone === HAIR_FRONT;

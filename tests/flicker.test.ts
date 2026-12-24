@@ -88,11 +88,11 @@ describe('the flicker of the flashlight', () => {
     expect(failures(watch(aimedAt({ away: 12, rocks: [{ x: 56, z: 50, r: 1 }] }), 5))).toHaveLength(0);
   });
 
-  it('does not come with the roar or in a chase when the light points somewhere else', () => {
+  it('does not come with the growl or in a chase when the light points somewhere else', () => {
     for (const state of ['chase', 'investigate', 'search'] as const) {
       const sim = aimedAt({ state });
       sim.player.facing = AWAY;
-      sim.monster.roar = 1.3;
+      sim.monster.growl = 0.5;
       expect(watch(sim, 10).every((light) => light === 1)).toBe(true);
     }
   });

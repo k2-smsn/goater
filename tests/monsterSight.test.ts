@@ -9,9 +9,11 @@ import { HEADING_EAST, HEADING_SOUTH, run, scene, type Patch, type SceneOptions 
 // The monster stands still 8 metres away and looks straight at the shepherd, who stands in the open.
 function isSeen(lightOn: boolean, extra: SceneOptions): boolean {
   const sim = scene({ player: { x: 50, z: 50 }, monster: { x: 50, z: 58 }, ...extra });
+  sim.player.facing = HEADING_EAST;
   sim.monster.heading = Math.PI;
   sim.monster.move = () => {};
-  run(sim, 0.2, { toggleLight: lightOn, aim: HEADING_EAST });
+  // The monster thinks once in this time. After that it stares, and goes by the light alone.
+  run(sim, 0.1, { toggleLight: lightOn, aim: HEADING_EAST });
   return sim.monster.seesPlayer;
 }
 

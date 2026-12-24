@@ -130,33 +130,38 @@ export const CONFIG = {
     sightLit: 20,
     sightBehind: 3.5,
     sightHalfAngle: 100,
+    // The flashlight is aimed at it up to this distance, which is how far its white and its red eyes can be seen. That also
+    // counts beyond the end of the beam, because the player only sees that the light points at the eyes. It then stands up,
+    // stares and attacks.
+    aimedAtWhite: 14,
+    aimedAtRed: 20,
+    // Once it stares or chases, it follows the light. Without one it only sees the shepherd from this close, so they can turn
+    // the light off and go another way.
+    sightChase: 3,
     // It sees the shepherd through this much tall grass, and through more of it when the flashlight is on.
     sightGrassDepth: 2,
     sightLitGrassDepth: 3.2,
-    // A hidden player is found at once when touched. Inside the wider radius the monster slowly notices them,
+    // A hidden player is noticed at once when touched. Inside the wider radius the monster slowly notices them,
     // much sooner when they move. The seconds are for a monster standing right beside them.
     touchRadius: 0.6,
     noticeHiddenRadius: 1.8,
     noticeStillSeconds: 1.5,
     noticeMovingSeconds: 0.45,
-    catchRadius: 0.9,
-    // It stands still while it roars before a chase, which gives the player a head start of about 7 metres. When it has
-    // just lost the player and finds them again, it only takes this share of the time.
-    roarSeconds: 1.3,
-    roarAgain: 0.6,
-    // It rears up for longer over a hidden player it has just found, which is the last chance to run.
-    foundSeconds: 1.6,
-    // Within these seconds of a roar, the next one is a short one.
-    shortRoarWithin: 12,
-    // Once a night, it roars as a warning when the player sees it first. The player has to see it for a moment, then it
-    // roars, and after that it still leaves them alone for a while.
-    warnAfterSeconds: 0.25,
-    warnSeconds: 1.8,
-    warnPauseSeconds: 1.5,
-    loseSightSeconds: 2.6,
-    // It loses somebody who hides after this time, and then searches about this many metres beside them.
-    loseHiddenSeconds: 0.7,
-    hiddenGuess: 4,
+    // A monster that sees the player or is after them, faces them and is this close has them, also while it stares or growls.
+    // The distance is from the middle of one body to the middle of the other, and the angle is to each side.
+    catchRadius: 1,
+    catchHalfAngle: 60,
+    // It stands up and stares before a chase, and then stands still for the start of its growl. Together they give a player
+    // who runs a head start of about 9 metres. This soon after a chase, it only stares for the given share of the time.
+    stareSeconds: 1.3,
+    stareAgain: 0.6,
+    stareAgainWithin: 12,
+    growlSeconds: 0.5,
+    // When the light goes out, it runs to where it last saw it. If it has not got there after this time, it searches from
+    // where it is.
+    loseSightSeconds: 6,
+    // How much of its sight in the dark and of its hearing is left while it searches.
+    searchSenses: 0.35,
     lookSeconds: 1.4,
     searchSeconds: 8,
     searchRadius: 9,
@@ -180,8 +185,6 @@ export const CONFIG = {
     mimicFar: 24,
     mimicBreakRadius: 4.5,
     mimicLitSeconds: 1.7,
-    // It rears up for this long when the disguise breaks, before it runs.
-    mimicBreakSeconds: 1.3,
     searchSeconds: 14,
     searchRadius: 9,
     // How strongly tall grass is preferred when it picks a place to check. The basic monster has no preference.

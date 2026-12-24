@@ -3,6 +3,7 @@
 // when the first night is started from the title.
 
 import { distance } from '../sim/maths.ts';
+import { shepherdSees } from '../sim/sight.ts';
 import type { Simulation } from '../sim/simulation.ts';
 
 export interface Hint {
@@ -20,6 +21,12 @@ const nearestGoat = (sim: Simulation) =>
 // The order matters. When several hints are useful at once, the first one is shown.
 export const HINTS: readonly Hint[] = [
   {
+    id: 'lose',
+    text: 'It goes after your light. Turn it off and run another way.',
+    urgent: true,
+    when: (sim) => sim.monster.isAfterPlayer && sim.player.lightOn,
+  },
+  {
     id: 'hide',
     text: 'It is coming. Go dark and crouch in the tall grass with Space or C.',
     touchText: 'It is coming. Go dark and crouch in the tall grass.',
@@ -27,10 +34,10 @@ export const HINTS: readonly Hint[] = [
     when: (sim) => sim.monster.state === 'investigate' || sim.monster.state === 'chase',
   },
   {
-    id: 'warned',
-    text: 'That is not a goat. It has not seen you yet. Keep your light off and stay away from it.',
+    id: 'unnoticed',
+    text: 'That is not a goat, and it has not noticed you. Keep your light off it and stay away.',
     urgent: true,
-    when: (sim) => sim.monster.warns,
+    when: (sim) => sim.monster.state === 'wander' && shepherdSees(sim, sim.monster.x, sim.monster.z),
   },
   {
     id: 'still',

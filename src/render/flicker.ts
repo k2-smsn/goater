@@ -5,7 +5,7 @@
 // same.
 
 import { CONFIG } from '../config.ts';
-import { angleDelta, approach, DEG, distance, headingOf, lerp, smoothstep } from '../sim/maths.ts';
+import { approach, distance, lerp, smoothstep } from '../sim/maths.ts';
 import { Rng } from '../sim/rng.ts';
 import type { Simulation } from '../sim/simulation.ts';
 
@@ -30,10 +30,6 @@ const WEAKEST = 0.65;
 // The pauses are shortest when the monster is this close, and longest from the second distance on, in metres.
 const CLOSE = 5;
 const FAR = 18;
-// The light also fails at a monster that it does not reach, as long as the shepherd can see the eyes it is aimed at. That
-// ends a little outside the screen for red eyes. White ones are too faint to be noticed before that.
-const SEEN_RED = 20;
-const SEEN_WHITE = 14;
 // How fast the light gets steady again when it no longer points at the monster, as a share per second.
 const RECOVERS = 3;
 
@@ -80,7 +76,9 @@ export class Flicker {
   update(sim: Simulation, time: number, dt: number, gentle: boolean): number {
     const { monster, player } = sim;
     const playing = sim.status === 'playing';
-    const aimed = playing && pointsAtMonster(sim);
+    // It also fails at a monster that it does not reach, as long as the shepherd can see the eyes it is aimed at. A light that
+    // fails at a goat would give the mimic away.
+    const aimed = playing && monster.state !== 'mimic' && monster.isAimedAt(sim);
     if (aimed && !this.aimed) {
       this.first = true;
       this.until = 0;
@@ -145,17 +143,6 @@ export class Flicker {
     this.length = length;
     this.until = Math.max(LEAST_GAP, length + pause);
   }
-}
-
-// Whether the flashlight points at a monster whose eyes can be seen. A light that fails at a goat would give the mimic away.
-function pointsAtMonster(sim: Simulation): boolean {
-  const { monster, player, field } = sim;
-  if (!player.lightOn || monster.state === 'mimic') return false;
-  const away = distance(player.x, player.z, monster.x, monster.z);
-  if (away > (monster.hunts ? SEEN_RED : SEEN_WHITE)) return false;
-  const half = CONFIG.light.halfAngle * DEG + Math.atan2(CONFIG.monster.radius, Math.max(away, 0.1));
-  const turn = angleDelta(player.facing, headingOf(monster.x - player.x, monster.z - player.z));
-  return Math.abs(turn) <= half && field.lightBetween(player.x, player.z, monster.x, monster.z) > 0;
 }
 
 // A tired battery dims the light.

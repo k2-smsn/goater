@@ -16,7 +16,6 @@ const LIMIT = 55_000;
 
 interface Snapshot extends Omit<BotView, 'field' | 'layout'> {
   status: string;
-  monster: BotView['monster'] & { warns: boolean };
   mouse: { x: number; y: number };
   frame: { fps: number; p95: number };
   calls: number;
@@ -33,7 +32,7 @@ function readGame(aim: number): Snapshot {
     status: sim.status,
     rules: { battery: sim.rules.battery },
     player: { x: player.x, z: player.z, facing: player.facing, lightOn: player.lightOn, hidden: player.hidden, battery: player.battery },
-    monster: { x: monster.x, z: monster.z, state: monster.state, speed: monster.speed, warns: monster.warns },
+    monster: { x: monster.x, z: monster.z, state: monster.state, speed: monster.speed },
     herds: sim.herds.map((herd: any) => ({
       bar: herd.bar,
       awake: herd.awake,
@@ -92,7 +91,7 @@ while (now.status === 'playing' && Date.now() - started < LIMIT) {
   now = await page.evaluate(readGame, aim);
   await page.mouse.move(now.mouse.x, now.mouse.y);
   worstCalls = Math.max(worstCalls, now.calls);
-  const scene = `${now.monster.warns ? 'warns' : now.monster.state}-${now.herds[0]?.state}`;
+  const scene = `${now.monster.state}-${now.herds[0]?.state}`;
   if (folder !== '' && scene !== lastShot && shots < 14) {
     lastShot = scene;
     shots++;

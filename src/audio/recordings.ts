@@ -13,18 +13,9 @@ export const RECORDINGS = {
     new URL('./recordings/goat-fright-1.mp3', import.meta.url).href,
     new URL('./recordings/goat-fright-2.mp3', import.meta.url).href,
   ],
-  // The voice of the monster, put together from a bull, a lion and two tigers, all played much lower. The roar means that
-  // it is after the shepherd, and the short one that it is after them again. The growl means that it comes to look. It is
-  // the goat of the bleats, a lion and a tiger, so it sounds like an angry bleat from a rough throat. It stays far below a
-  // real bleat, because the shepherd finds the goat by that.
-  roar: [
-    new URL('./recordings/monster-roar-1.mp3', import.meta.url).href,
-    new URL('./recordings/monster-roar-2.mp3', import.meta.url).href,
-  ],
-  roarShort: [
-    new URL('./recordings/monster-roar-short-1.mp3', import.meta.url).href,
-    new URL('./recordings/monster-roar-short-2.mp3', import.meta.url).href,
-  ],
+  // The voice of the monster, which it uses when it comes to look and when it begins a chase. It is the goat of the bleats, a
+  // lion and a tiger, all played much lower, so it sounds like an angry bleat from a rough throat. It stays far below a real
+  // bleat, because the shepherd finds the goat by that.
   growl: [
     new URL('./recordings/monster-growl-1.mp3', import.meta.url).href,
     new URL('./recordings/monster-growl-2.mp3', import.meta.url).href,

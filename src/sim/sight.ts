@@ -1,6 +1,5 @@
 // WHAT THE SHEPHERD SEES
-// The picture fades animals in and out softly. The rules need a plain yes or no from the same numbers, so that the
-// monster knows when it has been seen.
+// The picture fades animals in and out softly. The hints need a plain yes or no from the same numbers.
 
 import { CONFIG } from '../config.ts';
 import { angleDelta, DEG, distance, headingOf } from './maths.ts';

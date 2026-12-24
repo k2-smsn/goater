@@ -82,9 +82,7 @@ export class Simulation {
 
   private checkEnd(): void {
     const { player, monster } = this;
-    const away = distance(player.x, player.z, monster.x, monster.z);
-    const caught = monster.state === 'chase' && monster.roar <= 0 && away < CONFIG.monster.catchRadius;
-    if (caught && !this.isPlayerSafe()) {
+    if (monster.catches(this) && !this.isPlayerSafe()) {
       this.status = 'caught';
       this.emit('caught', player.x, player.z, 1);
     } else if (this.herds.every((herd) => herd.state === 'home') && this.isPlayerHome()) {
@@ -115,15 +113,20 @@ export class Simulation {
 
   // How well the beam works on something round at this place, from 0 to 1. Light that is too faint counts as none.
   beamOn(x: number, z: number, radius: number): number {
+    const light = this.aimedLight(x, z, radius, CONFIG.light.range + radius);
+    return light < CONFIG.light.weakest ? 0 : Math.min(1, light / CONFIG.light.strong);
+  }
+
+  // How much light the way to something round leaves, from 0 to 1, when the flashlight is aimed at it from within the range.
+  // The range may be longer than the beam.
+  aimedLight(x: number, z: number, radius: number, range: number): number {
     const { player } = this;
     if (!player.lightOn) return 0;
     const away = distance(player.x, player.z, x, z);
-    if (away > CONFIG.light.range + radius) return 0;
+    if (away > range) return 0;
     const half = CONFIG.light.halfAngle * DEG + Math.atan2(radius, Math.max(away, 0.1));
     const turn = angleDelta(player.facing, headingOf(x - player.x, z - player.z));
-    if (Math.abs(turn) > half) return 0;
-    const light = this.field.lightBetween(player.x, player.z, x, z);
-    return light < CONFIG.light.weakest ? 0 : Math.min(1, light / CONFIG.light.strong);
+    return Math.abs(turn) > half ? 0 : this.field.lightBetween(player.x, player.z, x, z);
   }
 
   isTall(x: number, z: number): boolean {

@@ -1,5 +1,5 @@
 // THE MONSTER IN THE PICTURE
-// Draws its body, its eyes and its roar. While it pretends to be a goat, a real goat is drawn in its place.
+// Draws its body, its eyes and its growl. While it pretends to be a goat, a real goat is drawn in its place.
 
 import * as THREE from 'three';
 import { CONFIG } from '../config.ts';
@@ -33,7 +33,7 @@ interface Place {
 
 export class MonsterView {
   readonly group = new THREE.Group();
-  // How much the shepherd starts at a roar that begins in this picture, from 0 to 1. It is 0 when none begins.
+  // How much the shepherd starts at a growl that begins in this picture, from 0 to 1. It is 0 when none begins.
   startles = 0;
   private readonly model: MonsterModel;
   private readonly eyesight: Eyesight;
@@ -47,7 +47,7 @@ export class MonsterView {
   // How far the empty bar over the goat has appeared, from 0 to 1.
   private bar = 0;
   private eyes = new DarkEyes();
-  // Whether the shepherd has heard the roar that is going on.
+  // Whether the shepherd has heard the growl that is going on.
   private heard = false;
   private readonly face = createFace();
   private readonly goatFace = createFace();
@@ -93,7 +93,7 @@ export class MonsterView {
     this.addEyes(moment, place);
     around.trail.push(x, z, 0.75, 0.95);
     around.grass.openFor(x, z, this.fade);
-    this.showRoar(moment, place);
+    this.showGrowl(moment, place);
     eyesight.castShadow(x, z, 0.4, this.fade);
   }
 
@@ -126,17 +126,17 @@ export class MonsterView {
     this.eyes.draw(around.eyeGlows, face, { x, z }, onlooker, model.glare, eyesight.beamAt(sim.field, x, z), dt);
   }
 
-  // The roar shows in the air, bends the grass around the monster, and shakes the picture when it is close.
-  private showRoar({ sim, dt, time }: Moment, { x, z, heading }: Place): void {
-    const { roaring } = this.model;
+  // The growl that begins a chase shows in the air, bends the grass around the monster, and shakes the picture when it is close.
+  private showGrowl({ sim, dt, time }: Moment, { x, z, heading }: Place): void {
+    const { growling } = this.model;
     const { trail, breath } = this.around;
     const away = Math.hypot(x - sim.player.x, z - sim.player.z);
-    const roars = roaring >= 0.1;
-    this.startles = roars && !this.heard ? 1 - smoothstep(10, 45, away) * 0.7 : 0;
-    this.heard = roars;
-    if (!roars) return;
-    this.camera.bump(roaring * 0.3 * (1 - smoothstep(6, 26, away)));
-    trail.push(x + Math.sin(heading) * 1.1, z + Math.cos(heading) * 1.1, 2.2 * roaring, 0.7 + 0.2 * Math.sin(time * 31));
-    if (this.fade > 0.5) breath.blow(this.model.mouth(this.mouth), heading, 3.2, 0.16 * roaring, 22, dt);
+    const growls = growling >= 0.1;
+    this.startles = growls && !this.heard ? 1 - smoothstep(10, 45, away) * 0.7 : 0;
+    this.heard = growls;
+    if (!growls) return;
+    this.camera.bump(growling * 0.3 * (1 - smoothstep(6, 26, away)));
+    trail.push(x + Math.sin(heading) * 1.1, z + Math.cos(heading) * 1.1, 2.2 * growling, 0.7 + 0.2 * Math.sin(time * 31));
+    if (this.fade > 0.5) breath.blow(this.model.mouth(this.mouth), heading, 3.2, 0.16 * growling, 22, dt);
   }
 }

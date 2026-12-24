@@ -15,14 +15,14 @@ const FRAME = 1 / 60;
 // A monster that goes north from 50, 50, with a function that moves it on by one frame.
 function walking(changes: Partial<Monster>, footing: Footing = 'open') {
   const { monster } = scene();
-  Object.assign(monster, { x: 50, z: 50, prevX: 50, prevZ: 50, heading: Math.PI, prevHeading: Math.PI, walked: 0, speed: 0, roar: 0, ...changes });
+  Object.assign(monster, { x: 50, z: 50, prevX: 50, prevZ: 50, heading: Math.PI, prevHeading: Math.PI, walked: 0, speed: 0, growl: 0, ...changes });
   const model = new MonsterModel({ night: createNightUniforms(), uFrameSeed: { value: 0 } });
   let time = 0;
   const step = () => {
     time += FRAME;
     monster.walked += monster.speed * FRAME;
     monster.z -= monster.speed * FRAME;
-    monster.roar = Math.max(0, monster.roar - FRAME);
+    monster.growl = Math.max(0, monster.growl - FRAME);
     model.pose(monster, monster.x, monster.z, Math.PI, 1, time, FRAME, { x: 50, z: 20 }, footing);
   };
   const run = (seconds: number) => {
@@ -108,19 +108,21 @@ describe('the body of the monster', () => {
     expect(lowest).toBeLessThan(0.08);
   });
 
-  it('stands up like a person to roar, opens its jaw, and bends down again when it is over', () => {
-    const { model, step, place } = walking({ state: 'chase', roar: 1.3 });
+  it('stands up like a person to stare with its mouth shut, opens its jaw to growl, and bends down again to run', () => {
+    const { model, monster, step, run, place } = walking({ state: 'stare' });
     const jaw = () => model.rig.bone(JAW).rotation.x;
+    run(1.3);
+    expect(place(HEAD).y).toBeGreaterThan(1.75);
+    expect(jaw()).toBeLessThan(0.2);
+    Object.assign(monster, { state: 'chase', growl: 0.5 });
     let widest = 0;
-    let highest = 0;
-    for (let i = 0; i < 78; i++) {
+    for (let i = 0; i < 30; i++) {
       step();
       widest = Math.max(widest, jaw());
-      highest = Math.max(highest, place(HEAD).y);
     }
     expect(widest).toBeGreaterThan(0.9);
-    expect(highest).toBeGreaterThan(1.75);
-    for (let i = 0; i < 15; i++) step();
+    monster.speed = 7;
+    run(0.4);
     expect(jaw()).toBeLessThan(0.6);
     expect(place(HEAD).y).toBeLessThan(1.6);
   });
@@ -131,24 +133,20 @@ describe('the body of the monster', () => {
     expect(model.glare).toBe(0);
   });
 
-  it.each(['investigate', 'chase', 'search'] as const)('has red eyes in %s', (state) => {
+  it.each(['investigate', 'stare', 'chase', 'search'] as const)('has red eyes in %s', (state) => {
     const { model, run } = walking({ state, speed: 1 });
     run(0.4);
     expect(model.glare).toBe(1);
   });
 
-  it('has red eyes when it sees the shepherd or roars at them, whatever it was doing', () => {
+  it('has red eyes when it sees the shepherd, whatever it was doing', () => {
     const sees = walking({ state: 'wander', seesPlayer: true });
     sees.run(0.4);
     expect(sees.model.glare).toBe(1);
-    const roars = walking({ state: 'wander', roar: 1.5 });
-    Object.assign(roars.monster, { warning: 3 });
-    roars.run(0.4);
-    expect(roars.model.glare).toBe(1);
   });
 
   it('keeps its eyes red while it searches, and white again when it goes back to roaming', () => {
-    const { model, monster, run } = walking({ state: 'chase', roar: 1.3 });
+    const { model, monster, run } = walking({ state: 'stare' });
     run(0.4);
     monster.state = 'search';
     run(3);
@@ -161,8 +159,8 @@ describe('the body of the monster', () => {
     expect(model.glare).toBe(0);
   });
 
-  it.each([['wander', 0], ['search', 0], ['chase', 1.3]] as const)('lets its hair hang down in %s, however it holds its head', (state, roar) => {
-    const { model, run } = walking({ state, roar });
+  it.each([['wander', 0], ['search', 0], ['stare', 0], ['chase', 1.3]] as const)('lets its hair hang down in %s, however it holds its head', (state, growl) => {
+    const { model, run } = walking({ state, growl });
     run(0.7);
     for (const bone of HAIR) {
       const down = new THREE.Vector3(0, -1, 0).transformDirection(model.rig.bone(bone).matrixWorld);

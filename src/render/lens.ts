@@ -12,7 +12,7 @@ import type { Moment } from './surroundings.ts';
 // How strong the red warning is, from 0 to 1. It only shows while the monster is on its way to the shepherd. A mimic
 // or a monster that has lost the trail must not be given away.
 export function warningLevel(state: MonsterState, away: number): number {
-  if (state !== 'chase' && state !== 'investigate') return 0;
+  if (state !== 'chase' && state !== 'stare' && state !== 'investigate') return 0;
   return (state === 'chase' ? 1 : 0.7) * lerp(1, 0.5, smoothstep(6, 34, away));
 }
 

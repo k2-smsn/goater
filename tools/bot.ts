@@ -35,6 +35,8 @@ type Goal = 'search' | 'light' | 'hide' | 'home';
 
 // It keeps this far behind a goat that it leads, so the middle of the light is ahead of the goat.
 const BEHIND = 3.5;
+// The monster searches around the last place where it saw the light, so the bot goes at least this far from there to hide.
+const FROM_LIGHT = 11;
 const way = { x: 0, z: 0 };
 
 export class Bot {
@@ -42,11 +44,12 @@ export class Bot {
   private readonly skill: BotSkill;
   private recharging = false;
   private lastGoat: { x: number; z: number } | null = null;
+  private lastLight = { x: -99, z: -99 };
   private dangerFor = 0;
   private safeFor = 0;
   private hideSpot: { x: number; z: number } | null = null;
   private crawlUntil = 0;
-  private sawChase = false;
+  private sawAttack = false;
   private sweep: { x: number; z: number }[] = [];
   private stuckFor = 0;
   private lastX = 0;
@@ -72,22 +75,24 @@ export class Bot {
   private watchMonster(view: BotView, dt: number): void {
     if (!this.skill.hides) return;
     const { monster, player } = view;
+    if (player.lightOn) this.lastLight = { x: player.x, z: player.z };
     const away = distance(monster.x, monster.z, player.x, player.z);
     const hunting = monster.state !== 'wander';
-    const near = away < this.skill.caution * (monster.state === 'chase' ? 1.6 : 1) && (hunting || away < 11);
+    const attacks = monster.state === 'stare' || monster.state === 'chase';
+    const near = away < this.skill.caution * (attacks ? 1.6 : 1) && (hunting || away < 11);
     this.dangerFor = near ? this.dangerFor + dt : 0;
     this.safeFor = near ? 0 : this.safeFor + dt;
     const atBase = distance(player.x, player.z, view.layout.base.x, view.layout.base.z) < 9;
     if (this.goal !== 'hide' && this.dangerFor > this.skill.reaction && !atBase) {
       this.goal = 'hide';
-      this.hideSpot = pickHidingPlace(view);
+      this.hideSpot = pickHidingPlace(view, this.lastLight);
       this.crawlUntil = 0;
     }
     // Being found again means the hiding place is no good any more.
-    const found = monster.state === 'chase' && !this.sawChase && this.goal === 'hide';
-    this.sawChase = monster.state === 'chase';
+    const found = attacks && !this.sawAttack && this.goal === 'hide';
+    this.sawAttack = attacks;
     if (found) {
-      this.hideSpot = pickHidingPlace(view);
+      this.hideSpot = pickHidingPlace(view, this.lastLight);
       this.crawlUntil = 0;
     }
     const clear = this.safeFor > 1.6 && away > 15;
@@ -98,7 +103,7 @@ export class Bot {
     const { player, monster } = view;
     if (player.lightOn) input.toggleLight = true;
     input.aim = headingOf(monster.x - player.x, monster.z - player.z);
-    if (this.hideSpot === null) this.hideSpot = pickHidingPlace(view);
+    if (this.hideSpot === null) this.hideSpot = pickHidingPlace(view, this.lastLight);
     const spot = this.hideSpot;
     const left = distance(player.x, player.z, spot.x, spot.z);
     const inGrass = view.field.terrainAt(player.x, player.z) === TALL;
@@ -257,8 +262,8 @@ function sweepPoints(size: number): { x: number; z: number }[] {
   return points;
 }
 
-// Prefers grass that is near, deep and not towards the monster.
-function pickHidingPlace(view: BotView): { x: number; z: number } {
+// Prefers grass that is near and deep, not towards the monster, and away from the last light.
+function pickHidingPlace(view: BotView, lastLight: { x: number; z: number }): { x: number; z: number } {
   const { player, monster, field } = view;
   let best = { x: player.x, z: player.z };
   let bestScore = Infinity;
@@ -274,7 +279,8 @@ function pickHidingPlace(view: BotView): { x: number; z: number } {
         if (field.terrainAt(x + ox, z + oz) === TALL) depth++;
       }
       const tooNear = fromMonster < 9 ? 12 : 0;
-      const score = away - fromMonster * 0.55 - depth * 1.4 + tooNear;
+      const searched = Math.max(0, FROM_LIGHT - distance(lastLight.x, lastLight.z, x, z)) * 1.6;
+      const score = away - fromMonster * 0.55 - depth * 1.4 + tooNear + searched;
       if (score >= bestScore) continue;
       bestScore = score;
       best = { x, z };

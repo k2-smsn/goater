@@ -5,10 +5,9 @@
 import { CONFIG } from '../config.ts';
 import { MUD, TALL } from './field.ts';
 import { angleDelta, clamp, DEG, distance, headingOf, lerp, smoothstep, turnTowards } from './maths.ts';
-import { shepherdSees } from './sight.ts';
 import type { Simulation } from './simulation.ts';
 
-export type MonsterState = 'wander' | 'mimic' | 'investigate' | 'chase' | 'search';
+export type MonsterState = 'wander' | 'mimic' | 'investigate' | 'stare' | 'chase' | 'search';
 
 export class Monster {
   x: number;
@@ -25,16 +24,18 @@ export class Monster {
   // Where it is in the rise and drop of the chase, counted in full cycles.
   bobPhase = 0;
   prevBobPhase = 0;
-  // Seconds left of the roar. It stands still for that long.
-  roar = 0;
+  // Seconds left of the growl that begins a chase. It stands still for that long.
+  growl = 0;
   seesPlayer = false;
   // How well the beam works on it, from 0 to 1.
   light = 0;
   targetX: number;
   targetZ: number;
+  // Where the shepherd was when it last saw them or their light.
   private lastSeenX = 0;
   private lastSeenZ = 0;
   private sinceSeen = 0;
+  private stareLeft = 0;
   private stateTime = 0;
   private lookLeft = 0;
   private calm = 0;
@@ -42,12 +43,6 @@ export class Monster {
   private sinceStep = 0;
   private searchLeft = 0;
   private sinceChase = 99;
-  private sinceRoar = 99;
-  // How long the player has been looking at it, and whether they know it by now.
-  private watched = 0;
-  private known = false;
-  // Seconds left of a warning, with the pause after the roar.
-  private warning = 0;
   private suspicion = 0;
   private wantsToMimic = false;
   private leaving = false;
@@ -64,15 +59,31 @@ export class Monster {
     return this.light > 0;
   }
 
-  // True while it roars to warn a player it has not noticed.
-  get warns(): boolean {
-    return this.roar > 0 && this.warning > 0;
+  // True as long as it knows of the shepherd: when it has noticed light or noise, sees them, stares at them, chases them or
+  // searches for them. Otherwise it roams, or pretends to be a goat.
+  get hunts(): boolean {
+    return this.seesPlayer || (this.state !== 'wander' && this.state !== 'mimic');
   }
 
-  // True as long as it knows of the shepherd: when it has noticed light or noise, sees them, chases them, searches for them
-  // or roars at them. Otherwise it roams, or pretends to be a goat.
-  get hunts(): boolean {
-    return this.warns || this.seesPlayer || (this.state !== 'wander' && this.state !== 'mimic');
+  // True once it has picked out the shepherd and stares at them or chases them. From then on it goes by the flashlight.
+  get isAfterPlayer(): boolean {
+    return this.state === 'stare' || this.state === 'chase';
+  }
+
+  // Whether the flashlight is aimed at it. That counts for as far as its eyes can be seen, also where the light has ended.
+  isAimedAt(sim: Simulation): boolean {
+    const { radius, aimedAtRed, aimedAtWhite } = CONFIG.monster;
+    return sim.aimedLight(this.x, this.z, radius, this.hunts ? aimedAtRed : aimedAtWhite) > 0;
+  }
+
+  // Whether it gets the shepherd. It has to see them or be after them, and to face them. Somebody who hides is safe from a
+  // monster that only searches, until it notices them.
+  catches({ player }: Simulation): boolean {
+    const { catchRadius, catchHalfAngle, touchRadius } = CONFIG.monster;
+    const away = distance(this.x, this.z, player.x, player.z);
+    if ((!this.seesPlayer && !this.isAfterPlayer) || away > catchRadius) return false;
+    const turn = angleDelta(this.heading, headingOf(player.x - this.x, player.z - this.z));
+    return Math.abs(turn) < catchHalfAngle * DEG || away < touchRadius / 2;
   }
 
   // THINKING
@@ -80,24 +91,22 @@ export class Monster {
   think(sim: Simulation, dt: number): void {
     this.stateTime += dt;
     this.sinceChase += dt;
-    this.sinceRoar += dt;
-    this.warning = Math.max(0, this.warning - dt);
     this.calm = Math.max(0, this.calm - dt);
     this.light = sim.beamOn(this.x, this.z, CONFIG.monster.radius);
     if (this.state === 'mimic') {
       this.mimic(sim, dt);
       return;
     }
-    if (this.warns) return;
     this.senseHidden(sim, dt);
     this.seesPlayer = this.canSee(sim);
-    if (this.seesPlayer) this.rememberPlayer(sim);
+    const found = this.seesPlayer || this.isAimedAt(sim);
+    if (found) this.rememberPlayer(sim);
     else this.sinceSeen += dt;
-    if (this.warnPlayer(sim, dt)) return;
-    if (this.seesPlayer && this.state !== 'chase' && this.warning <= 0) this.startChase(sim);
+    if (found && !this.isAfterPlayer) this.startStare();
     this.noticeLight(sim, dt);
     if (this.state === 'wander') this.wander(sim);
     else if (this.state === 'investigate') this.investigate(sim, dt);
+    else if (this.state === 'stare') this.stare(sim, dt);
     else if (this.state === 'chase') this.chase(sim);
     else this.search(sim, dt);
     if (this.state === 'chase' || this.speed > 1) this.scareGoats(sim);
@@ -107,29 +116,6 @@ export class Monster {
     this.lastSeenX = sim.player.x;
     this.lastSeenZ = sim.player.z;
     this.sinceSeen = 0;
-  }
-
-  // WARNING
-  // The first time the player sees it before it has noticed them, it roars at them instead of attacking, so they know
-  // that it is dangerous. Somebody who hides is left alone, because a roar at them would mean that hiding failed.
-  private warnPlayer(sim: Simulation, dt: number): boolean {
-    if (this.known) return false;
-    this.watched = shepherdSees(sim, this.x, this.z) ? this.watched + dt : 0;
-    if (this.watched < CONFIG.monster.warnAfterSeconds) return false;
-    if (this.state === 'chase') this.known = true;
-    const unaware = this.state === 'wander' || this.state === 'search';
-    if (!unaware || this.seesPlayer || sim.player.hidden) return false;
-    this.known = true;
-    this.warning = CONFIG.monster.warnSeconds + CONFIG.monster.warnPauseSeconds;
-    this.startRoar(sim, CONFIG.monster.warnSeconds);
-    return true;
-  }
-
-  private startRoar(sim: Simulation, seconds: number): void {
-    const short = this.sinceRoar < CONFIG.monster.shortRoarWithin;
-    this.roar = seconds;
-    this.sinceRoar = 0;
-    sim.emit('roar', this.x, this.z, short ? 0.6 : 1);
   }
 
   // Standing close to a hidden player slowly gives them away.
@@ -152,20 +138,24 @@ export class Monster {
     if (sim.isPlayerSafe()) return false;
     const away = distance(this.x, this.z, player.x, player.z);
     if (away < m.touchRadius || this.suspicion >= 1) return true;
+    // Once it is after the shepherd, it follows their light through grass and around rocks.
+    if (this.isAfterPlayer && player.lightOn) return away < m.lightRange;
     if (player.hidden || away > this.sightRange(sim)) return false;
     const turn = Math.abs(angleDelta(this.heading, headingOf(player.x - this.x, player.z - this.z)));
-    if (turn > m.sightHalfAngle * DEG && away > m.sightBehind && this.state !== 'chase') return false;
+    if (turn > m.sightHalfAngle * DEG && away > m.sightBehind) return false;
     const depth = player.lightOn ? m.sightLitGrassDepth : m.sightGrassDepth;
     return sim.field.clearLine(this.x, this.z, player.x, player.z, depth);
   }
 
+  // Once it is after the shepherd, it goes by their light, so without one they are only seen from close by. That is how they
+  // get away.
   private sightRange(sim: Simulation): number {
     const m = CONFIG.monster;
     const { player } = sim;
-    const chasing = this.state === 'chase' ? 1.35 : 1;
-    if (player.lightOn) return m.sightLit * chasing;
-    if (player.gait === 'run') return m.sightRun * chasing;
-    return (player.crouching ? m.sightCrouch : m.sightWalk) * chasing;
+    if (this.isAfterPlayer) return m.sightChase;
+    if (player.lightOn) return m.sightLit;
+    const dark = player.gait === 'run' ? m.sightRun : player.crouching ? m.sightCrouch : m.sightWalk;
+    return this.state === 'search' ? dark * m.searchSenses : dark;
   }
 
   private noticeLight(sim: Simulation, dt: number): void {
@@ -180,20 +170,15 @@ export class Monster {
     const senses = (this.calm > 0 ? m.calmSenses : 1) / sim.rules.calm;
     const dazzled = lerp(1, 2.5, this.light);
     this.alert = Math.min(1, this.alert + (dt / seconds) * senses * dazzled);
-    if (this.alert >= 1 && this.state !== 'chase') this.goAndLook(sim, player.x, player.z);
+    if (this.alert >= 1 && !this.isAfterPlayer) this.goAndLook(sim, player.x, player.z);
   }
 
+  // Noise does not lead it in a chase, and draws it less while it searches, or running away in the dark would be useless.
   hear(sim: Simulation, x: number, z: number, radius: number): void {
-    if (this.state === 'mimic' || this.warns) return;
+    if (this.state === 'mimic' || this.isAfterPlayer) return;
     const senses = (this.calm > 0 ? 0.6 : 1) / Math.sqrt(sim.rules.calm);
-    const away = distance(this.x, this.z, x, z);
-    if (away > radius * senses) return;
-    if (this.state === 'chase') {
-      this.lastSeenX = x;
-      this.lastSeenZ = z;
-      return;
-    }
-    this.goAndLook(sim, x, z);
+    const searching = this.state === 'search' ? CONFIG.monster.searchSenses : 1;
+    if (distance(this.x, this.z, x, z) <= radius * senses * searching) this.goAndLook(sim, x, z);
   }
 
   private goAndLook(sim: Simulation, x: number, z: number): void {
@@ -288,8 +273,7 @@ export class Monster {
     const exposed = this.litFor > smart.mimicLitSeconds || (close && !player.hidden);
     if (exposed && !sim.isPlayerSafe()) {
       this.rememberPlayer(sim);
-      this.startChase(sim);
-      this.roar = smart.mimicBreakSeconds;
+      this.startStare();
     } else if (this.mimicLeft <= 0) {
       this.enter('wander');
       this.pickRoamPoint(sim, CONFIG.monster.roamNear, CONFIG.monster.roamFar);
@@ -319,16 +303,33 @@ export class Monster {
     this.startSearch(sim, this.x, this.z, 0.65);
   }
 
-  // CHASE
-  private startChase(sim: Simulation): void {
+  // STARE
+  // Before a chase it stands up and looks at the shepherd without a sound, which gives them a moment to get away.
+  private startStare(): void {
     const m = CONFIG.monster;
-    const again = this.sinceChase < m.shortRoarWithin;
-    const found = this.suspicion >= 1 || sim.player.hidden;
-    this.enter('chase');
+    this.enter('stare');
     this.suspicion = 0;
+    this.stareLeft = m.stareSeconds * (this.sinceChase < m.stareAgainWithin ? m.stareAgain : 1);
+  }
+
+  private stare(sim: Simulation, dt: number): void {
+    this.targetX = this.lastSeenX;
+    this.targetZ = this.lastSeenZ;
+    this.stareLeft -= dt;
+    if (this.stareLeft > 0) return;
+    if (!sim.isPlayerSafe()) this.startChase(sim);
+    // It cannot come into the light of the base, so it looks at the shepherd from outside for as long as they light it up.
+    else if (!this.isAimedAt(sim)) this.giveUp(sim);
+  }
+
+  // CHASE
+  // It runs to the light of the shepherd. When that goes out, it runs to where it last saw it and searches around there.
+  private startChase(sim: Simulation): void {
+    this.enter('chase');
     this.bobPhase = 0;
     this.prevBobPhase = 0;
-    this.startRoar(sim, found ? m.foundSeconds : m.roarSeconds * (again ? m.roarAgain : 1));
+    this.growl = CONFIG.monster.growlSeconds;
+    sim.emit('growl', this.x, this.z, 1);
   }
 
   private chase(sim: Simulation): void {
@@ -339,23 +340,9 @@ export class Monster {
       this.giveUp(sim);
       return;
     }
-    // Somebody who hides is lost much sooner than somebody who only got out of sight.
-    if (sim.player.hidden && this.sinceSeen > CONFIG.monster.loseHiddenSeconds) {
-      this.loseTrack(sim);
-      return;
-    }
-    const lost = this.sinceSeen > CONFIG.monster.loseSightSeconds;
-    const arrived = this.sinceSeen > 0.6 && this.atTarget(0.8);
-    if (lost || arrived) this.startSearch(sim, this.lastSeenX, this.lastSeenZ, 1);
-  }
-
-  // It no longer knows where the shepherd is, and runs past them on one side to search there.
-  private loseTrack(sim: Simulation): void {
-    const { hiddenGuess } = CONFIG.monster;
-    const side = sim.rng.chance(0.5) ? 1 : -1;
-    const way = headingOf(this.lastSeenX - this.x, this.lastSeenZ - this.z) + side * sim.rng.range(0.9, 1.7);
-    const off = sim.rng.range(0.8, 1.2) * hiddenGuess;
-    this.startSearch(sim, this.lastSeenX + Math.sin(way) * off, this.lastSeenZ + Math.cos(way) * off, 1);
+    const arrived = this.sinceSeen > 0 && this.atTarget(0.8);
+    const stopped = this.sinceSeen > CONFIG.monster.loseSightSeconds || (this.sinceSeen > 0 && this.stuck > 0.8);
+    if (arrived || stopped) this.startSearch(sim, this.lastSeenX, this.lastSeenZ, 1);
   }
 
   // SEARCH
@@ -433,8 +420,8 @@ export class Monster {
     this.prevZ = this.z;
     this.prevHeading = this.heading;
     this.prevBobPhase = this.bobPhase;
-    this.roar = Math.max(0, this.roar - dt);
-    if (this.state === 'chase' && this.roar <= 0) this.bobPhase += dt / CONFIG.monster.bobSeconds;
+    this.growl = Math.max(0, this.growl - dt);
+    if (this.state === 'chase' && this.growl <= 0) this.bobPhase += dt / CONFIG.monster.bobSeconds;
     this.steer(sim, dt);
     this.x += Math.sin(this.heading) * this.speed * dt;
     this.z += Math.cos(this.heading) * this.speed * dt;
@@ -444,24 +431,18 @@ export class Monster {
   }
 
   private steer(sim: Simulation, dt: number): void {
-    if (this.warns) {
-      this.speed = Math.max(0, this.speed - 16 * dt);
-      const heading = headingOf(sim.player.x - this.x, sim.player.z - this.z);
-      this.heading = turnTowards(this.heading, heading, CONFIG.monster.turnSpeed * DEG * dt);
-      return;
-    }
     const away = distance(this.x, this.z, this.targetX, this.targetZ);
     const wanted = this.wantedSpeed(sim, away);
     this.speed += clamp(wanted - this.speed, -16 * dt, 11 * dt);
     if (away < 0.05 || this.state === 'mimic') return;
     const wish = headingOf(this.targetX - this.x, this.targetZ - this.z);
-    const heading = sim.field.openHeading(this.x, this.z, wish, away, CONFIG.monster.radius);
+    const heading = this.state === 'stare' ? wish : sim.field.openHeading(this.x, this.z, wish, away, CONFIG.monster.radius);
     this.heading = turnTowards(this.heading, heading, CONFIG.monster.turnSpeed * DEG * dt);
   }
 
   private wantedSpeed(sim: Simulation, away: number): number {
     const m = CONFIG.monster;
-    if (this.roar > 0 || this.state === 'mimic') return 0;
+    if (this.growl > 0 || this.state === 'stare' || this.state === 'mimic') return 0;
     const terrain = sim.field.terrainAt(this.x, this.z);
     const ground = terrain === TALL ? m.grassFactor : terrain === MUD ? m.mudFactor : 1;
     const arriving = this.state === 'chase' ? 1 : smoothstep(0.2, 1.2, away);
