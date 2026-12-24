@@ -440,7 +440,7 @@ export class MonsterModel {
     const chasing = monster.state === 'chase';
     this.hunt = approach(this.hunt, chasing ? 1 : 0, dt * 4);
     this.sniff = approach(this.sniff, monster.state === 'search' ? 1 : 0, dt * 2.5);
-    this.attacking = approach(this.attacking, attacks ? 1 : 0, dt * 11);
+    this.attacking = approach(this.attacking, attacks ? 1 : 0, dt * 9);
     this.going = approach(this.going, clamp(monster.speed / 1.3, 0, 1), dt * 5);
     this.haste = approach(this.haste, chasing ? 0 : smoothstep(2.4, 4.2, monster.speed), dt * 4);
     this.phase += clamp(monster.walked - this.lastWalked, 0, 1) / this.stride(ROUND);

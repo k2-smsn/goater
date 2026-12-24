@@ -30,7 +30,7 @@ type Mode = 'title' | 'playing' | 'paused' | 'over';
 
 // How long the picture goes on after the end of a night, in seconds. Being caught shows the mauling first, which can be
 // skipped with any key or tap after a moment.
-const END_PAUSE = { won: 1.6, caught: 2.4 };
+const END_PAUSE = { won: 1.6, caught: 2.9 };
 const SKIP_AFTER = 1;
 
 export class Game {
