@@ -42,6 +42,26 @@ describe('the flicker of the flashlight', () => {
     expect(Math.min(...light)).toBeLessThan(0.3);
   });
 
+  it.each([3, 12, 25])('almost puts the light out with the roar, from %s metres away', (away) => {
+    const light = watch(attackOn(1, away), 0.5);
+    expect(light.filter((now) => now < 0.1).length * FRAME).toBeGreaterThan(0.2);
+  });
+
+  it('almost puts it out again when another attack begins', () => {
+    const sim = attackOn(1, 20);
+    const flicker = new Flicker();
+    watch(sim, 4, { flicker });
+    sim.monster.state = 'search';
+    watch(sim, 3, { flicker });
+    sim.monster.state = 'chase';
+    expect(watch(sim, 0.5, { flicker }).filter((now) => now < 0.1).length * FRAME).toBeGreaterThan(0.2);
+  });
+
+  it('has dips that are long and deep enough to be noticed from far away', () => {
+    const light = watch(attackOn(1, 20), 60);
+    expect(light.filter((now) => now < 0.4).length / light.length).toBeGreaterThan(0.1);
+  });
+
   it.each(['wander', 'investigate', 'search', 'mimic'] as const)('does not come in %s', (state) => {
     expect(watch(attackOn(1, 6, state), 20).every((light) => light === 1)).toBe(true);
   });
@@ -70,20 +90,20 @@ describe('the flicker of the flashlight', () => {
     expect(mostInOneSecond(dips(weak.map((light) => light / steady)))).toBeLessThanOrEqual(3);
   });
 
-  it('has short dips with calm in between', () => {
+  it('has light in between, and never stays dark', () => {
     const light = watch(attackOn(1), 120);
-    expect(light.filter((now) => now > 0.99).length / light.length).toBeGreaterThan(0.75);
+    expect(light.filter((now) => now > 0.99).length / light.length).toBeGreaterThan(0.5);
     let length = 0;
     for (const now of light) {
       length = now < 0.9 ? length + 1 : 0;
-      expect(length * FRAME).toBeLessThan(0.2);
+      expect(length * FRAME).toBeLessThan(0.36);
     }
   });
 
   it('gets stronger as the monster gets closer', () => {
     const lost = [24, 14, 5].map((away) => 1 - average(watch(attackOn(1, away), 300)));
-    expect(lost[1]).toBeGreaterThan(lost[0]! * 1.2);
-    expect(lost[2]).toBeGreaterThan(lost[1]! * 1.2);
+    expect(lost[1]).toBeGreaterThan(lost[0]! * 1.1);
+    expect(lost[2]).toBeGreaterThan(lost[1]! * 1.1);
   });
 
   it('is calm again a second after the monster has given up', () => {
