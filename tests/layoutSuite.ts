@@ -6,8 +6,9 @@ import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config.ts';
 import { MUD, TALL } from '../src/sim/field.ts';
 import { createLayout, type Layout } from '../src/sim/layout.ts';
-import { checkLayout } from '../src/sim/layoutChecks.ts';
+import { checkLayout, mostGap } from '../src/sim/layoutChecks.ts';
 import { distance } from '../src/sim/maths.ts';
+import { pathGap, pathsFrom } from '../src/sim/paths.ts';
 
 export function layoutSuite(firstSeed: number, count: number): void {
   const layouts: Layout[] = [];
@@ -31,13 +32,46 @@ export function layoutSuite(firstSeed: number, count: number): void {
       }
     });
 
-    it('keep cover close everywhere away from the base', () => {
+    it('keep cover close everywhere outside the light of the lantern', () => {
       for (const layout of layouts) {
-        for (let z = 4; z < layout.field.size - 4; z += 5) {
-          for (let x = 4; x < layout.field.size - 4; x += 5) {
-            if (distance(x, z, layout.base.x, layout.base.z) < CONFIG.layout.openAroundBase + 1) continue;
-            if (layout.field.isBlocked(x, z, 0.4)) continue;
-            expect(hasCover(layout, x, z), `${name(layout)} at ${x}, ${z}`).toBe(true);
+        const { field, base } = layout;
+        const check = (x: number, z: number) => {
+          const away = distance(x, z, base.x, base.z);
+          if (away < CONFIG.monster.baseRadius + 1 || field.isBlocked(x, z, 0.4)) return;
+          expect(hasCover(layout, x, z, mostGap(away) + 1), `${name(layout)} at ${x}, ${z}`).toBe(true);
+        };
+        for (let z = 4; z < field.size - 4; z += 5) {
+          for (let x = 4; x < field.size - 4; x += 5) check(x, z);
+        }
+        for (let z = 2; z < base.z + 20; z += 2) {
+          for (let x = base.x - 20; x <= base.x + 20; x += 2) check(x, z);
+        }
+      }
+    });
+
+    it('keep the yard, the walls of the barn and the paths beside it free of tall grass', () => {
+      for (const { field, base, seed } of layouts) {
+        const { pen } = base;
+        const paths = pathsFrom(base);
+        for (let z = 0.5; z < base.z + 18; z++) {
+          for (let x = base.x - 17.5; x < base.x + 18; x++) {
+            const away = distance(x, z, base.x, base.z);
+            const byWall = Math.abs(x - pen.x) < pen.halfWidth + 1 && Math.abs(z - pen.z) < pen.halfDepth + 1;
+            const onPath = away < 18 && pathGap(paths, x, z) < 1;
+            if (away < 8.5 || byWall || onPath) expect(field.terrainAt(x, z), `seed ${seed} at ${x}, ${z}`).not.toBe(TALL);
+          }
+        }
+      }
+    });
+
+    it('leave no tuft beside the yard that is too small to hide in', () => {
+      for (const { field, base, seed } of layouts) {
+        const isTall = (x: number, z: number) => field.terrainAt(x, z) === TALL;
+        for (let z = 1.5; z < base.z + 18; z++) {
+          for (let x = base.x - 17.5; x < base.x + 18; x++) {
+            if (!isTall(x, z) || distance(x, z, base.x, base.z) > 18) continue;
+            const beside = isTall(x + 1, z) || isTall(x - 1, z) || isTall(x, z + 1) || isTall(x, z - 1);
+            expect(beside, `seed ${seed} at ${x}, ${z}`).toBe(true);
           }
         }
       }
@@ -88,10 +122,10 @@ function walkFrom(layout: Layout): Set<number> {
   return reached;
 }
 
-function hasCover(layout: Layout, x: number, z: number): boolean {
-  const reach = CONFIG.layout.maxGrassGap + 1;
-  for (let dz = -reach; dz <= reach; dz++) {
-    for (let dx = -reach; dx <= reach; dx++) {
+function hasCover(layout: Layout, x: number, z: number, reach: number): boolean {
+  const most = Math.ceil(reach);
+  for (let dz = -most; dz <= most; dz++) {
+    for (let dx = -most; dx <= most; dx++) {
       if (Math.hypot(dx, dz) <= reach && layout.field.terrainAt(x + dx, z + dz) === TALL) {
         const inside = x + dx >= 0 && z + dz >= 0 && x + dx < layout.field.size && z + dz < layout.field.size;
         if (inside) return true;

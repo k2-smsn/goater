@@ -204,9 +204,18 @@ export const CONFIG = {
     mudShare: 0.06,
     grassPatchScale: 13,
     mudPatchScale: 10,
-    // Tall grass is never further than this from any open spot, except this close to the base.
+    // Tall grass is never further than this from any open spot. This close to the base it is nearer, because somebody who
+    // comes home with a goat cannot run far. The light of the lantern needs no cover, because the monster stays out of it.
     maxGrassGap: 11,
-    openAroundBase: 20,
+    nearBase: 20,
+    maxGapNearBase: 7,
+    // The yard stays free of tall grass this far from the base, and so does a strip along the walls of the barn. The
+    // worn paths stay open near the base, this far to each side.
+    yard: 9,
+    besideBarn: 1.5,
+    besidePath: 1.8,
+    // Patches near the base with fewer cells than this are taken away, because they are too small to hide in.
+    smallestPatch: 8,
     // The closest a goat may start to the base after the first night, as a share of the field size.
     goatMinHome: 0.46,
     goatMinApart: 20,

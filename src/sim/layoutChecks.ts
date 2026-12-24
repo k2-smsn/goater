@@ -36,12 +36,17 @@ function checkCover(layout: Layout): string[] {
   for (let z = 0; z < field.size; z++) {
     for (let x = 0; x < field.size; x++) {
       const cell = z * field.size + x;
-      if (gaps[cell]! <= CONFIG.layout.maxGrassGap || home.walkable[cell] === 0) continue;
-      if (distance(x + 0.5, z + 0.5, base.x, base.z) < CONFIG.layout.openAroundBase) continue;
-      return [`no cover within ${CONFIG.layout.maxGrassGap} m of ${x}, ${z}`];
+      const most = mostGap(distance(x + 0.5, z + 0.5, base.x, base.z));
+      if (gaps[cell]! > most && home.walkable[cell] === 1) return [`no cover within ${most} m of ${x}, ${z}`];
     }
   }
   return [];
+}
+
+// How far the nearest tall grass may be from a place, which depends on how far that place is from the base.
+export function mostGap(fromBase: number): number {
+  if (fromBase < CONFIG.monster.baseRadius) return Infinity;
+  return fromBase < CONFIG.layout.nearBase ? CONFIG.layout.maxGapNearBase : CONFIG.layout.maxGrassGap;
 }
 
 function checkGoatDistances(layout: Layout): string[] {

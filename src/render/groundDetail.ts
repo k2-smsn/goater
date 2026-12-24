@@ -4,15 +4,14 @@
 
 import * as THREE from 'three';
 import { MUD, type Field } from '../sim/field.ts';
-import type { Base } from '../sim/layout.ts';
+import type { Base, Spot } from '../sim/layout.ts';
 import { clamp, lerp, smoothstep } from '../sim/maths.ts';
+import { pathGap, pathsFrom } from '../sim/paths.ts';
 import { Rng } from '../sim/rng.ts';
 import type { NoiseTiles } from './terrainMap.ts';
 
 // WEAR
 const PER_METRE = 2;
-// Paths start at the foot of the ramp, this far from the wall of the barn.
-const RAMP = 2.6;
 const PATH_WIDTH = 0.75;
 // The paths have faded out this far from the barn, and the worn ground around it ends sooner.
 const PATHS_END = 26;
@@ -51,20 +50,6 @@ export function createWearMap(field: Field, base: Base, noise: NoiseTiles): THRE
   return texture;
 }
 
-type Spot = readonly [number, number];
-
-// Feet and hooves have worn one path from the ramp into the field, which soon splits.
-function pathsFrom({ pen }: Base): Spot[][] {
-  const x = pen.x;
-  const z = pen.z + pen.halfDepth + RAMP;
-  const fork: Spot = [x + 1.2, z + 5];
-  return [
-    [[x, z - 1.5], [x + 0.2, z + 2], fork],
-    [fork, [x + 4.5, z + 9], [x + 11, z + 12], [x + 17, z + 17]],
-    [fork, [x - 1.5, z + 10], [x - 6, z + 15], [x - 9, z + 22]],
-  ];
-}
-
 function onPath(paths: Spot[][], { pen }: Base, x: number, z: number, noise: NoiseTiles): number {
   const start = Math.hypot(x - pen.x, z - pen.z - pen.halfDepth);
   const outside = Math.max(Math.abs(x - pen.x) - pen.halfWidth, Math.abs(z - pen.z) - pen.halfDepth);
@@ -72,20 +57,10 @@ function onPath(paths: Spot[][], { pen }: Base, x: number, z: number, noise: Noi
   if (start >= PATHS_END && outside >= WORN_AROUND) return 0;
   const wx = x + (noise.at(x * 0.05, z * 0.05, 0) - 0.5) * 3;
   const wz = z + (noise.at(x * 0.05, z * 0.05, 1) - 0.5) * 3;
-  let gap = Infinity;
-  for (const path of paths) {
-    for (let i = 0; i + 1 < path.length; i++) gap = Math.min(gap, toLine(wx, wz, path[i]!, path[i + 1]!));
-  }
+  const gap = pathGap(paths, wx, wz);
   const path = (1 - smoothstep(PATH_WIDTH * 0.5, PATH_WIDTH * 1.5, gap)) * (1 - smoothstep(8, PATHS_END, start));
   // The ground around the barn is worn as well.
   return Math.max(path, (1 - smoothstep(0.2, WORN_AROUND, outside)) * 0.8);
-}
-
-function toLine(x: number, z: number, a: Spot, b: Spot): number {
-  const dx = b[0] - a[0];
-  const dz = b[1] - a[1];
-  const t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz), 0, 1);
-  return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
 }
 
 // How deep inside a patch of mud a place is, from 0 to 1.
