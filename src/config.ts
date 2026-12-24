@@ -155,6 +155,9 @@ export const CONFIG = {
     warnSeconds: 1.8,
     warnPauseSeconds: 1.5,
     loseSightSeconds: 2.6,
+    // It loses somebody who hides after this time, and then searches about this many metres beside them.
+    loseHiddenSeconds: 0.7,
+    hiddenGuess: 4,
     lookSeconds: 1.4,
     searchSeconds: 8,
     searchRadius: 9,

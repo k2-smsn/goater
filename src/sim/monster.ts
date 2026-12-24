@@ -349,9 +349,23 @@ export class Monster {
       this.giveUp(sim);
       return;
     }
+    // Somebody who hides is lost much sooner than somebody who only got out of sight.
+    if (sim.player.hidden && this.sinceSeen > CONFIG.monster.loseHiddenSeconds) {
+      this.loseTrack(sim);
+      return;
+    }
     const lost = this.sinceSeen > CONFIG.monster.loseSightSeconds;
     const arrived = this.sinceSeen > 0.6 && this.atTarget(0.8);
     if (lost || arrived) this.startSearch(sim, this.lastSeenX, this.lastSeenZ, 1);
+  }
+
+  // It no longer knows where the shepherd is, and runs past them on one side to search there.
+  private loseTrack(sim: Simulation): void {
+    const { hiddenGuess } = CONFIG.monster;
+    const side = sim.rng.chance(0.5) ? 1 : -1;
+    const way = headingOf(this.lastSeenX - this.x, this.lastSeenZ - this.z) + side * sim.rng.range(0.9, 1.7);
+    const off = sim.rng.range(0.8, 1.2) * hiddenGuess;
+    this.startSearch(sim, this.lastSeenX + Math.sin(way) * off, this.lastSeenZ + Math.cos(way) * off, 1);
   }
 
   // SEARCH
