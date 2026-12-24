@@ -46,6 +46,11 @@ function readGame(aim: number): Snapshot {
   };
 }
 
+// The game needs a moment to react to the light switch. Without a pause, the bot would press it twice and be back where it
+// started, for example with the light on while it hides.
+const SWITCH_PAUSE = 200;
+let switched = 0;
+
 const held = new Set<string>();
 
 async function press(page: Page, input: Input): Promise<void> {
@@ -61,7 +66,9 @@ async function press(page: Page, input: Input): Promise<void> {
   for (const key of wanted) if (!held.has(key)) await page.keyboard.down(key);
   held.clear();
   for (const key of wanted) held.add(key);
-  if (input.toggleLight) await page.keyboard.press('KeyF');
+  if (!input.toggleLight || Date.now() - switched < SWITCH_PAUSE) return;
+  switched = Date.now();
+  await page.keyboard.press('KeyF');
 }
 
 const layout = createLayout(Number(seed), Number(night));
@@ -79,7 +86,6 @@ const started = Date.now();
 while (now.status === 'playing' && Date.now() - started < LIMIT) {
   const view: BotView = { ...now, field: layout.field, layout };
   const input = bot.decide(view, Math.max(0.001, now.time - lastTime));
-  // The game needs a moment to react to a light switch, so the same press is not sent twice.
   lastTime = now.time;
   aim = input.aim;
   await press(page, input);
