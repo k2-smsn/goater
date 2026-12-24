@@ -6,12 +6,12 @@ import { Soundscape } from './audio/soundscape.ts';
 import { CONFIG } from './config.ts';
 import { Controls } from './input.ts';
 import type { GameOptions } from './options.ts';
+import { FrameStats } from './render/frameStats.ts';
 import { AdaptiveResolution, pixelRatio, QUALITY } from './render/quality.ts';
 import { View } from './render/view.ts';
 import { browserStorage, readSave, writeSave, type SaveData } from './save.ts';
-import { randomSeed } from './sim/rng.ts';
 import { Simulation } from './sim/simulation.ts';
-import { DebugOverlay, FrameStats } from './ui/debug.ts';
+import { DebugOverlay } from './ui/debug.ts';
 import { Hud } from './ui/hud.ts';
 import { Menus } from './ui/menus.ts';
 import { TouchControls } from './ui/touch.ts';
@@ -22,6 +22,8 @@ type Mode = 'title' | 'playing' | 'paused' | 'over';
 // skipped with any key or tap after a moment.
 const END_PAUSE = { won: 1.6, caught: 2.9 };
 const SKIP_AFTER = 1;
+// Every night is played on one of this many fields.
+const FIELDS = 1_000_000;
 
 export class Game {
   sim: Simulation;
@@ -77,7 +79,7 @@ export class Game {
   }
 
   private createNight(): Simulation {
-    const sim = new Simulation(this.options.seed ?? randomSeed(), this.options.night ?? this.save.night);
+    const sim = new Simulation(this.options.seed ?? Math.floor(Math.random() * FIELDS), this.options.night ?? this.save.night);
     this.view.load(sim);
     this.resize();
     this.behind = 0;

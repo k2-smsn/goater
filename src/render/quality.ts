@@ -1,7 +1,7 @@
 // QUALITY LEVELS
 // Each level sets how many blades of grass are drawn, whether edges are smoothed, and how sharp the picture is.
 
-import type { FrameStats } from '../ui/debug.ts';
+import type { FrameStats } from './frameStats.ts';
 
 export type QualityName = 'low' | 'medium' | 'high';
 

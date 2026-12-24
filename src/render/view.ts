@@ -10,7 +10,7 @@ import type { Simulation } from '../sim/simulation.ts';
 import { FLOOR, floorAt } from '../sim/boards.ts';
 import type { Goat } from '../sim/herd.ts';
 import type { Player } from '../sim/player.ts';
-import { monsterDread } from '../audio/soundscape.ts';
+import { monsterDread } from '../sim/dread.ts';
 import { gustAt } from '../wind.ts';
 import { isUnderRoof, lampPlace } from './barn.ts';
 import { Beam } from './beam.ts';

@@ -3,7 +3,7 @@
 // recordings. Where each one comes from and its licence are listed in `CREDITS.md`. Every address is written out in full,
 // because the build only finds files that way.
 
-export const RECORDINGS: Record<string, string[]> = {
+export const RECORDINGS = {
   // Both bleats come from the same animal, so a goat does not change its voice between calls.
   bleat: [
     new URL('./recordings/goat-bleat-1.mp3', import.meta.url).href,
@@ -66,4 +66,4 @@ export const RECORDINGS: Record<string, string[]> = {
     new URL('./recordings/cricket-3b.mp3', import.meta.url).href,
   ],
   gecko: [new URL('./recordings/tokay-gecko.mp3', import.meta.url).href],
-};
+} satisfies Record<string, string[]>;

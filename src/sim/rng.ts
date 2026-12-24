@@ -38,7 +38,3 @@ export function mixSeed(a: number, b: number): number {
   h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
   return (h ^ (h >>> 15)) >>> 0;
 }
-
-export function randomSeed(): number {
-  return Math.floor(Math.random() * 1_000_000);
-}
