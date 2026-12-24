@@ -9,6 +9,7 @@ const CELLS = 96;
 export const TRAIL_SIZE = 32;
 const CELL = TRAIL_SIZE / CELLS;
 const SPRING_BACK = 0.55;
+const CLOSES = 2.2;
 
 export class TrailMap {
   readonly texture: THREE.DataTexture;
@@ -64,6 +65,21 @@ export class TrailMap {
         if (this.pushX[i]! ** 2 + this.pushZ[i]! ** 2 > force * force) continue;
         this.pushX[i] = (ox / (away + 0.05)) * force;
         this.pushZ[i] = (oz / (away + 0.05)) * force;
+      }
+    }
+  }
+
+  // Lets the grass around a place stand up much sooner, so it closes over somebody who keeps still.
+  close(x: number, z: number, radius: number, dt: number): void {
+    const keep = Math.exp(-dt * CLOSES);
+    const reach = Math.ceil(radius / CELL);
+    const cx = Math.floor(x / CELL);
+    const cz = Math.floor(z / CELL);
+    for (let dz = -reach; dz <= reach; dz++) {
+      for (let dx = -reach; dx <= reach; dx++) {
+        const i = wrap(cz + dz) * CELLS + wrap(cx + dx);
+        this.pushX[i]! *= keep;
+        this.pushZ[i]! *= keep;
       }
     }
   }

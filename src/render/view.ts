@@ -8,6 +8,7 @@ import { angleDelta, approach, clamp, DEG, lerp, smoothstep } from '../sim/maths
 import type { Simulation } from '../sim/simulation.ts';
 import { FLOOR, floorAt } from '../sim/boards.ts';
 import type { Goat } from '../sim/herd.ts';
+import type { Player } from '../sim/player.ts';
 import { monsterDread } from '../audio/soundscape.ts';
 import { gustAt } from '../wind.ts';
 import { isUnderRoof, lampPlace } from './barn.ts';
@@ -84,6 +85,8 @@ export class View {
   private time = 0;
   private lightMix = 0;
   private crouchMix = 0;
+  // How far the grass has closed over the shepherd, from 0 to 1.
+  private covered = 0;
   // Only exists after the monster has caught the shepherd.
   private mauling: Mauling | null = null;
   // Whether the shepherd has heard the roar that is going on.
@@ -198,7 +201,10 @@ export class View {
     const heading = lies ? this.shepherd.rig.root.rotation.y : facing;
     this.shadows.add(sim.layout.base, x, z, heading, this.shepherd.rig.lift, lies ? LYING_SHADOW : SHEPHERD_SHADOW, 1, this.moonAt(this.shepherd.rig));
     this.trail.follow(x, z);
-    if (player.speed > 0.2 || player.crouching) this.trail.push(x, z, player.crouching ? 0.75 : 0.62, 1);
+    this.partGrass(player, x, z, dt);
+    this.covered = approach(this.covered, player.hidden ? (player.speed > 0.2 ? 0.35 : 1) : 0, dt * 1.6);
+    this.grass.closeOver(x + Math.sin(facing) * 0.2, z + Math.cos(facing) * 0.2, smoothstep(0, 1, this.covered));
+    this.grass.closeAll();
     this.drawMonster(sim, alpha, dt);
     this.drawGoats(sim, x, z, alpha, dt);
     this.shadows.end();
@@ -216,6 +222,13 @@ export class View {
     this.grass.update(this.cameraRig.camera, this.cameraRig.focus.x, this.cameraRig.focus.z);
     this.renderer.info.reset();
     this.renderer.render(this.scene, this.cameraRig.camera);
+  }
+
+  // Somebody who walks upright leaves a path. In a crouch they only part the blades a little, and the grass closes over them
+  // when they keep still.
+  private partGrass(player: Player, x: number, z: number, dt: number): void {
+    if (player.speed > 0.2) this.trail.push(x, z, player.crouching ? 0.55 : 0.62, player.crouching ? 0.4 : 1);
+    else if (player.crouching) this.trail.close(x, z, 1, dt);
   }
 
   // How strong the wind blows right now, from 0 to 1.
@@ -420,6 +433,7 @@ export class View {
     this.monster.pose(monster, x, z, heading, alpha, this.time, dt, sim.player, mauling && { lift: mauling.monster.y, strikes: mauling.strikes });
     this.shadows.add(sim.layout.base, x, z, heading, 0, MONSTER_SHADOW, this.monsterFade, this.moonAt(this.monster.rig));
     this.trail.push(x, z, 0.75, 0.95);
+    this.grass.openFor(x, z, this.monsterFade);
     this.showRoar(sim, x, z, heading, dt);
     const eye = this.shared.night.uEye.value;
     if (this.castsShadow(this.monsterFade)) this.sight.addShadow(x, z, eye.x, eye.y, 0.4);
@@ -455,6 +469,7 @@ export class View {
         this.shadows.add(sim.layout.base, x, z, heading, model.rig.lift, GOAT_SHADOW, fade, this.moonAt(model.rig));
         this.addEyeShine(sim, model, fade);
         if (goat.speed > 0.2) this.trail.push(x, z, 0.55, 0.8);
+        if (!goat.home) this.grass.openFor(x, z, fade);
         if (goat.home) continue;
         if (this.castsShadow(fade)) this.sight.addShadow(x, z, eyeX, eyeZ, 0.3);
         const wanted = herd.awake || goat.lit || herd.bar > 0.02 ? 1 : 0;

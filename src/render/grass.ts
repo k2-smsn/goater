@@ -18,6 +18,8 @@ const FAR_SHARE = 0.55;
 // The share of the light that reaches the roots. Tall grass keeps most of it out, and the ground below it gets as little.
 const AT_ROOTS_TALL = 0.3;
 const AT_ROOTS_SHORT = 0.9;
+// The tallest blade there is, in metres, with some room for the wind.
+const TALLEST = 2;
 const POOL = 64;
 // Short grass grows in tufts of this many blades.
 const TUFT = 4;
@@ -29,6 +31,10 @@ export interface GrassQuality {
 
 type Kind = 'tall' | 'short';
 
+// Animals that can be seen thin out the grass in front of them, or the tall blades would hide them. This is how many there
+// can be at once, which is every goat and the monster.
+const ANIMALS = 4;
+
 export class Grass {
   readonly group = new THREE.Group();
   private readonly layers: GrassLayer[];
@@ -36,11 +42,16 @@ export class Grass {
   private readonly matrix = new THREE.Matrix4();
   private readonly box = new THREE.Box3();
   private readonly focus = { value: new THREE.Vector2() };
+  // The place of each animal and how well it can be seen, from 0 to 1.
+  private readonly animals = { value: Array.from({ length: ANIMALS }, () => new THREE.Vector3()) };
+  private animalCount = 0;
+  // Where somebody hides, and how far the grass has closed over them, from 0 to 1.
+  private readonly hiding = { value: new THREE.Vector3() };
   private tallChunks = new Uint8Array(0);
   private perSide = 0;
 
   constructor(terrain: THREE.IUniform, size: THREE.IUniform, wear: THREE.IUniform, trail: THREE.IUniform, shared: SharedUniforms, quality: GrassQuality) {
-    const uniforms = { ...shared.night, uFrameSeed: shared.uFrameSeed, uTerrain: terrain, uWear: wear, uSize: size, uTrail: trail, uFocus: this.focus };
+    const uniforms = { ...shared.night, uFrameSeed: shared.uFrameSeed, uTerrain: terrain, uWear: wear, uSize: size, uTrail: trail, uFocus: this.focus, uAnimals: this.animals, uHiding: this.hiding };
     this.layers = [
       new GrassLayer('tall', quality.tallPerMetre, uniforms),
       new GrassLayer('short', quality.shortPerMetre, uniforms),
@@ -56,6 +67,20 @@ export class Grass {
         this.tallChunks[cz * this.perSide + cx] = hasTallGrass(field, cx * CHUNK, cz * CHUNK) ? 1 : 0;
       }
     }
+  }
+
+  // Call this at the start of a frame, and then openFor once for each animal.
+  closeAll(): void {
+    for (const animal of this.animals.value) animal.z = 0;
+    this.animalCount = 0;
+  }
+
+  openFor(x: number, z: number, seen: number): void {
+    this.animals.value[this.animalCount++]?.set(x, z, seen);
+  }
+
+  closeOver(x: number, z: number, closed: number): void {
+    this.hiding.value.set(x, z, closed);
   }
 
   // Picks the chunks the camera can see and gives each one a mesh from the pool.
@@ -77,7 +102,7 @@ export class Grass {
     const x = cx * CHUNK;
     const z = cz * CHUNK;
     this.box.min.set(x - 0.5, 0, z - 0.5);
-    this.box.max.set(x + CHUNK + 0.5, 1.6, z + CHUNK + 0.5);
+    this.box.max.set(x + CHUNK + 0.5, TALLEST, z + CHUNK + 0.5);
     if (!this.frustum.intersectsBox(this.box)) return;
     const far = Math.hypot(x + CHUNK / 2 - focusX, z + CHUNK / 2 - focusZ) > DETAIL_CHUNK;
     if (this.tallChunks[cz * this.perSide + cx] === 1) this.layers[0]!.add(x, z, far);
@@ -206,6 +231,8 @@ function createGrassMaterial(kind: Kind, uniforms: Record<string, THREE.IUniform
       uniform sampler2D uWear;
       uniform float uSize;
       uniform vec2 uFocus;
+      uniform vec3 uAnimals[${ANIMALS}];
+      uniform vec3 uHiding;
       uniform float uGust;
       varying vec3 vColor;
 
@@ -217,15 +244,26 @@ function createGrassMaterial(kind: Kind, uniforms: Record<string, THREE.IUniform
         #ifdef TALL_GRASS
           float grown = smoothstep(0.12, 0.6, land.r);
           // Towards the edge of a patch there are fewer blades, not only lower ones.
-          float height = grown * mix(0.85, 1.5, other) * (0.85 + 0.3 * land.a) * step(fract(random * 91.7), grown * 1.3 + 0.12);
-          float width = 0.045;
+          float height = grown * mix(1.3, 1.75, other) * (0.94 + 0.12 * land.a) * step(fract(random * 91.7), grown * 1.3 + 0.12);
+          float width = 0.06;
+          // Most blades that stand between the camera and an animal in view are low, so it can be found.
+          float inFront = 0.0;
+          for (int i = 0; i < ${ANIMALS}; i++) {
+            if (uAnimals[i].z <= 0.0) continue;
+            vec2 from = root - uAnimals[i].xy;
+            vec2 toCamera = normalize(cameraPosition.xz - uAnimals[i].xy);
+            float near = dot(from, toCamera);
+            float side = abs(from.x * toCamera.y - from.y * toCamera.x);
+            inFront = max(inFront, uAnimals[i].z * smoothstep(-0.5, 0.0, near) * (1.0 - smoothstep(1.1, 1.9, near)) * (1.0 - smoothstep(0.6, 1.0, side)));
+          }
+          height *= 1.0 - 0.66 * inFront * step(fract(random * 37.3), 0.8);
         #else
           float grown = (1.0 - smoothstep(0.25, 0.6, land.g)) * (1.0 - 0.8 * land.r);
           // All blades of a tuft are about as tall, and hardly any grow where the soil is bare.
           float tuft = fract(floor(blade.w * float(TUFTS)) * 0.618);
           grown *= 1.0 - 0.9 * smoothstep(0.25, 0.55, textureLod(uWear, root / uSize, 0.0).r + tuft * 0.2 - 0.1);
-          float height = grown * mix(0.13, 0.42, tuft * tuft) * mix(0.6, 1.15, other) * (0.7 + 0.7 * land.a);
-          float width = 0.024;
+          float height = min(0.5, grown * mix(0.23, 0.52, tuft * tuft) * mix(0.65, 1.15, other) * (0.75 + 0.5 * land.a));
+          float width = 0.03;
         #endif
         // Extra blades shrink away before their chunk changes to the simpler kind, so nothing pops.
         float fromFocus = distance(root, uFocus);
@@ -257,6 +295,14 @@ function createGrassMaterial(kind: Kind, uniforms: Record<string, THREE.IUniform
         pushed *= inTrail;
         float press = min(1.0, length(pushed));
         lean = mix(lean, pushed * 1.45, min(1.0, press * 1.6));
+
+        #ifdef TALL_GRASS
+          // Many of the blades around somebody who hides lean over them, each towards a place of its own.
+          vec2 toHiding = uHiding.xy + (vec2(fract(random * 17.3), fract(random * 71.9)) - 0.5) * 1.1 - root;
+          float over = uHiding.z * (1.0 - smoothstep(0.8, 1.4, length(toHiding)));
+          lean = mix(lean, normalize(toHiding) * mix(0.1, 0.6, other), over * 0.8 * step(fract(random * 23.9), 0.7));
+          width *= 1.0 + 0.35 * over;
+        #endif
 
         float amount = length(lean);
         vec2 way = lean / max(amount, 0.001);

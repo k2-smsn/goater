@@ -77,7 +77,10 @@ const MOST_TWIST = 1.75;
 const ROUND_RATE = 7;
 const ROUND_SLOWEST = 4;
 // How far the hips move back in a crouch, so the shepherd stays above the feet.
-const SIT_BACK = 0.12;
+const SIT_BACK = 0.2;
+// How much of the brightness is left without the flashlight, in the open and while hidden deep in the grass.
+const IN_DARK = 0.42;
+const HIDDEN = 0.1;
 
 function shirt(): THREE.BufferGeometry[] {
   const front = (y: number) => lerp(0.142, 0.128, clamp((y + 0.1) / 0.5, 0, 1));
@@ -276,6 +279,7 @@ export class ShepherdModel {
   private running = 0;
   private inGrass = 0;
   private whistling = 0;
+  private hidden = 0;
   // How much out of breath the shepherd is, from 0 to 1, and where they are in a breath.
   private tired = 0;
   private breath = 0;
@@ -310,7 +314,6 @@ export class ShepherdModel {
     this.rig = new Rig(BONES, createGeometry(), shared);
     this.rig.uniforms.uRim.value = 0.3;
     this.rig.uniforms.uHaze.value = 0.35;
-    this.rig.uniforms.uInDark.value = 0.42;
     this.rig.root.scale.setScalar(1.08);
     // The chest turns first and bends after that, so the shepherd bends towards where they look, wherever the hips point.
     this.rig.bone(CHEST).rotation.order = 'YXZ';
@@ -329,6 +332,8 @@ export class ShepherdModel {
     this.aimed = lerp(this.aimed, player.lightOn ? 1 : 0, ease);
     this.inGrass = lerp(this.inGrass, grass > 0.5 && speed > 0.3 ? 1 : 0, ease * 0.5);
     this.whistling = lerp(this.whistling, player.whistling ? 1 : 0, ease);
+    this.hidden = lerp(this.hidden, player.hidden ? 1 : 0, ease * 0.4);
+    rig.uniforms.uInDark.value = lerp(IN_DARK, HIDDEN, this.hidden);
     this.tired = clamp(this.tired + (run > 0 ? dt / 4 : -dt / 5), 0, 1);
     this.breath += dt * lerp(1.9, 7.5, this.tired);
     this.fright = Math.max(0, this.fright - dt * 1.6);
@@ -382,9 +387,9 @@ export class ShepherdModel {
       // The knee bends while the foot is in the air, which is when the leg moves forward.
       const inAir = Math.max(0, Math.cos(at));
       const fold = inAir * (lerp(0.95, 1.65, running) * stride + 0.75 * shuffle) + 0.1 * stride;
-      const squat = side > 0 ? 1.45 : 1.1;
+      const squat = side > 0 ? 1.62 : 1.2;
       const thigh = -forward - fold * 0.35 - c * squat;
-      const shank = thigh + fold * (1 - c * 0.5) + c * (side > 0 ? 1.9 : 2);
+      const shank = thigh + fold * (1 - c * 0.5) + c * (side > 0 ? 2.1 : 2.45);
       // The foot is flat while it carries the shepherd. The toes point up before it lands and down when it pushes off, and
       // the back foot of a crouch stands on its toes.
       const tip = (Math.max(0, -Math.sin(at)) * 0.55 - Math.max(0, Math.sin(at)) * 0.22) * stride * way * (1 - c) + c * (side > 0 ? 0 : 0.7);
@@ -410,8 +415,8 @@ export class ShepherdModel {
     const search = smoothstep(2.5, 4, this.waited) * (1 - this.aimed) * (1 - duck) * Math.sin(time * 0.53) * Math.sin(time * 0.29) * 0.9;
     // The shoulders turn against the hips. With the light on they are held still, so the beam does not swing.
     const twist = Math.sin(phase) * 0.1 * stride * (1 - this.aimed) * (1 - c);
-    rig.turn(CHEST, this.lean + c * 0.75 + heave + duck * 0.2, twist - yaw, Math.sin(phase) * 0.03 * stride);
-    rig.turn(HEAD, -this.lean * 0.6 - c * 0.6 - heave * 0.6 + duck * 0.22, -twist * 0.8 + search, 0);
+    rig.turn(CHEST, this.lean + c * 1.2 + heave + duck * 0.2, twist - yaw, Math.sin(phase) * 0.03 * stride);
+    rig.turn(HEAD, -this.lean * 0.6 - c * 0.95 - heave * 0.6 + duck * 0.22, -twist * 0.8 + search, 0);
   }
 
   // How far the chest moves with the breath. It gets deeper after a run.
@@ -439,14 +444,14 @@ export class ShepherdModel {
     const swing = Math.sin(phase) * lerp(0.42, 0.2, running) * stride * (1 - c * 0.7);
     // The arm that holds the flashlight. The forearm makes up for everything the body does, so the flashlight always points
     // along its light.
-    rig.turn(ARM_R, lerp(0.05 - swing * 0.9 - c * 0.6 - running * 0.1, -0.62 - c * 0.55, aimed), 0, -0.14);
-    rig.turn(FORE_R, -0.25 - running * 1 - c * 0.7, 0, 0);
+    rig.turn(ARM_R, lerp(0.05 - swing * 0.9 - c * 1.3 - running * 0.1, -0.62 - c * 1.65, aimed), 0, -0.14);
+    rig.turn(FORE_R, -0.25 - running * 1 - c * 1.1, 0, 0);
     this.held.identity();
     for (const bone of [HIPS, CHEST, ARM_R]) this.held.multiply(rig.bone(bone).quaternion);
     this.turn.setFromEuler(this.angles.set(POINTS_DOWN - Math.PI / 2, POINTS_IN, 0));
     rig.bone(FORE_R).quaternion.slerp(this.turn.premultiply(this.held.invert()), aimed);
     // The free arm swings. It holds the hat while running, pushes the grass aside, and goes to the mouth for a whistle.
-    rig.turn(ARM_L, 0.02 + swing - c * 0.75 - duck * 0.7, 0, 0.13 + duck * 0.2);
+    rig.turn(ARM_L, 0.02 + swing - c * 1.45 - duck * 0.7, 0, 0.13 + duck * 0.2);
     rig.turn(FORE_L, -0.22 - Math.max(0, -swing) * 0.6 - c * 0.45 - duck * 1.3, 0, 0);
     this.reachWith(running * (1 - this.whistling), 0.09, 0.33, 0.16, 0.8, 0.1, -0.35);
     const sweep = Math.sin(phase * 0.5) * 0.12;

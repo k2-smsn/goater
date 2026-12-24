@@ -70,6 +70,7 @@ describe('the flashlight in the hand', () => {
 
 const HIPS = 0;
 const HEAD = 2;
+const HAT = 11;
 const TORCH = 12;
 const FEET = [13, 14];
 const FRAME = 1 / 60;
@@ -132,6 +133,25 @@ describe('the way the body leans', () => {
       }
     }
     expect(furthest).toBeLessThan(0.05);
+  });
+
+  it('gets lower than the tall grass in a crouch, and stays above it while standing', () => {
+    const top = (crouching: boolean) => {
+      const { step, model } = body({ crouching });
+      step(0, 90);
+      return new THREE.Vector3(0, 0.17, 0).applyMatrix4(model.rig.bone(HAT).matrixWorld).y;
+    };
+    expect(top(true)).toBeLessThan(1.2);
+    expect(top(false)).toBeGreaterThan(1.9);
+  });
+
+  it('gets darker while hidden', () => {
+    const { player, model, step } = body({ crouching: true });
+    step(0, 90);
+    const open = model.rig.uniforms.uInDark.value;
+    Object.assign(player, { hidden: true });
+    step(0, 90);
+    expect(model.rig.uniforms.uInDark.value).toBeLessThan(open * 0.5);
   });
 
   it('bends forward in a crouch, also when the hips point another way', () => {
