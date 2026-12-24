@@ -124,3 +124,11 @@ export class Rig {
     (this.mesh.material as THREE.Material).dispose();
   }
 }
+
+const TURN_FIRST = new THREE.Euler(0, 0, 0, 'XYZ');
+
+// Turns first and leans after that, so a body always leans the way it looks, wherever its hips
+// point.
+export function tilt(result: THREE.Quaternion, pitch: number, yaw: number, roll: number): void {
+  result.setFromEuler(TURN_FIRST.set(pitch, yaw, roll));
+}
