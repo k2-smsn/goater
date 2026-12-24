@@ -33,7 +33,7 @@ const LAMP_AHEAD = 0.3;
 // Goats that are home can be seen from this close, in metres to the middle of the barn.
 const ROOF_OPENS_WITHIN = 10;
 // How large the dark ground under the shepherd is, and how tall they are, in metres.
-const SHEPHERD_SHADOW = { halfWidth: 0.46, halfLength: 0.44, height: 1.75 };
+const SHEPHERD_SHADOW = { halfWidth: 0.38, halfLength: 0.36, height: 1.75 };
 const LYING_SHADOW = { halfWidth: 0.42, halfLength: 1, height: 0.35 };
 
 export class View {

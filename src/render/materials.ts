@@ -169,8 +169,9 @@ export interface BodyUniforms {
   uInDark: THREE.IUniform<number>;
 }
 
-// Bodies made of stiff parts. Each corner follows one bone, so a whole animal is a single draw call.
-export function createBodyMaterial(shared: SharedUniforms): THREE.ShaderMaterial & { uniforms: BodyUniforms } {
+// Bodies made of stiff parts. Each corner follows one bone, so a whole animal is a single draw call. In a soft body, a corner
+// near a joint follows two bones.
+export function createBodyMaterial(shared: SharedUniforms, soft = false): THREE.ShaderMaterial & { uniforms: BodyUniforms } {
   const own: BodyUniforms = {
     uBones: { value: Array.from({ length: MAX_BONES }, () => new THREE.Matrix4()) },
     uFade: { value: 1 },
@@ -183,11 +184,18 @@ export function createBodyMaterial(shared: SharedUniforms): THREE.ShaderMaterial
     // How much of its brightness a body keeps while the flashlight is off, from 0 to 1.
     uInDark: { value: 0.06 },
   };
+  const defines: Record<string, number> = soft ? { SOFT: 1 } : {};
   return new THREE.ShaderMaterial({
+    defines,
     uniforms: { ...shared.night, uFrameSeed: shared.uFrameSeed, ...own },
     vertexShader: `
       attribute vec3 color;
       attribute float bone;
+      #ifdef SOFT
+        // The place measured from the second bone, the number of that bone, and how much the corner follows it.
+        attribute vec3 second;
+        attribute vec2 blend;
+      #endif
       uniform mat4 uBones[${MAX_BONES}];
       varying vec3 vColor;
       varying vec3 vPlace;
@@ -195,8 +203,20 @@ export function createBodyMaterial(shared: SharedUniforms): THREE.ShaderMaterial
       void main() {
         mat4 world = uBones[int(bone + 0.5)];
         vec4 place = world * vec4(position, 1.0);
+        vec3 turned = mat3(world) * normal;
+        #ifdef SOFT
+          // The second bone turns around its own joint. Keeping the distance to that joint keeps a bent knee as thick as a
+          // straight one.
+          mat4 other = uBones[int(blend.x + 0.5)];
+          vec3 joint = other[3].xyz;
+          vec3 one = place.xyz - joint;
+          vec3 two = (other * vec4(second, 1.0)).xyz - joint;
+          vec3 between = mix(one, two, blend.y);
+          place.xyz = joint + between * (mix(length(one), length(two), blend.y) / max(length(between), 0.001));
+          turned = mix(turned, mat3(other) * normal, blend.y);
+        #endif
         vPlace = place.xyz;
-        vNormal = normalize(mat3(world) * normal);
+        vNormal = normalize(turned);
         vColor = color;
         gl_Position = projectionMatrix * viewMatrix * place;
       }`,

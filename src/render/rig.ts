@@ -37,7 +37,7 @@ export class Rig {
       return bone;
     });
     specs.forEach((spec, i) => (spec.parent < 0 ? this.root : this.bones[spec.parent]!).add(this.bones[i]!));
-    const material = createBodyMaterial(shared);
+    const material = createBodyMaterial(shared, geometry.hasAttribute('blend'));
     this.uniforms = material.uniforms;
     this.mesh = new THREE.Mesh(geometry, material);
     this.mesh.frustumCulled = false;
