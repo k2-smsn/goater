@@ -38,7 +38,7 @@ export class DebugOverlay {
       `monster ${monster.state}, ${away.toFixed(1)} m away, alert ${monster.alert.toFixed(2)}`,
       `herds   ${herds.map((herd) => `${herd.goats.length} ${herd.state} ${herd.bar.toFixed(2)}`).join(' | ')}`,
       `player  ${player.gait}${player.hidden ? ', hidden' : ''}, battery ${player.battery.toFixed(2)}, time ${sim.time.toFixed(0)} s`,
-      `F3 close, R reveal the map${view.reveal ? ' (on)' : ''}`,
+      `F3 close, R reveal the map${view.eyesight.reveal ? ' (on)' : ''}`,
     ].join('\n');
   }
 }

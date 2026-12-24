@@ -4,6 +4,7 @@
 // blade corner instead of per pixel, because there are far fewer corners than pixels.
 
 import * as THREE from 'three';
+import { CONFIG } from '../config.ts';
 import { TALL, type Field } from '../sim/field.ts';
 import { Rng } from '../sim/rng.ts';
 import type { LandUniforms } from './landMaps.ts';
@@ -34,7 +35,7 @@ type Kind = 'tall' | 'short';
 
 // Animals that can be seen thin out the grass in front of them, or the tall blades would hide them. This is how many there
 // can be at once, which is every goat and the monster.
-const ANIMALS = 4;
+const ANIMALS = CONFIG.nights.maxGoats + 1;
 
 export class Grass {
   readonly group = new THREE.Group();

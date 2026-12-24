@@ -110,7 +110,7 @@ export class Game {
       else if (this.mode === 'paused') this.resume();
     }
     if (code === 'F3') this.debug.toggle();
-    if (code === 'KeyR' && this.debug.open) this.view.reveal = !this.view.reveal;
+    if (code === 'KeyR' && this.debug.open) this.view.eyesight.reveal = !this.view.eyesight.reveal;
   }
 
   private menuActions() {

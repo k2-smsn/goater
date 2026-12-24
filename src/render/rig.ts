@@ -3,6 +3,7 @@
 // bones, then sync copies their places to the shader.
 
 import * as THREE from 'three';
+import { approach } from '../sim/maths.ts';
 import { createBodyMaterial, type BodyUniforms, type SharedUniforms } from './materials.ts';
 
 export interface BoneSpec {
@@ -72,6 +73,18 @@ export class Rig {
     const cosInner = (upperLength ** 2 + lowerLength ** 2 - gap ** 2) / (2 * upperLength * lowerLength);
     const fold = Math.PI - Math.acos(Math.min(1, Math.max(-1, cosInner)));
     second.rotation.set(folds === 'elbow' ? -fold : fold, 0, 0);
+  }
+
+  // Raises the feet to the height of the ramp or the floor. It takes a moment, so a step up from the side does not look like
+  // a jump.
+  standOn(floor: number, dt: number): void {
+    this.lift = approach(this.lift, floor, dt * 3);
+  }
+
+  // Visible goes from 0 to 1.
+  show(visible: number): void {
+    this.mesh.visible = visible > 0.02;
+    this.uniforms.uFade.value = visible;
   }
 
   sync(): void {

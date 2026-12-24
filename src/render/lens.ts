@@ -4,8 +4,10 @@
 // over the finished picture, not a second drawing pass.
 
 import * as THREE from 'three';
-import { lerp, smoothstep } from '../sim/maths.ts';
+import { monsterDread } from '../sim/dread.ts';
+import { approach, lerp, smoothstep } from '../sim/maths.ts';
 import type { MonsterState } from '../sim/monster.ts';
+import type { Moment } from './surroundings.ts';
 
 // How strong the red warning is, from 0 to 1. It only shows while the monster is on its way to the shepherd. A mimic
 // or a monster that has lost the trail must not be given away.
@@ -72,5 +74,35 @@ export class Lens {
     this.mesh = new THREE.Mesh(geometry, material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 100;
+  }
+
+  reset(): void {
+    this.uniforms.uCaught.value = 0;
+    this.uniforms.uThreat.value.z = 0;
+  }
+
+  get dread(): number {
+    return this.uniforms.uDread.value;
+  }
+
+  // Focus is the place in the middle of the picture.
+  update({ sim, dt, time, onlooker, mauling }: Moment, focus: { x: number; z: number }): void {
+    const { uDread, uHidden, uHome, uThreat, uCaught, uPulse } = this.uniforms;
+    const playing = sim.status === 'playing';
+    const toMonsterX = sim.monster.x - onlooker.shepherd.x;
+    const toMonsterZ = sim.monster.z - onlooker.shepherd.z;
+    const away = Math.hypot(toMonsterX, toMonsterZ);
+    const warning = playing ? warningLevel(sim.monster.state, away) : 0;
+    uThreat.value.set(toMonsterX / Math.max(away, 0.01), -toMonsterZ / Math.max(away, 0.01), approach(uThreat.value.z, warning, dt * 1.4));
+    uDread.value = approach(uDread.value, playing ? monsterDread(sim, away) : 0, dt * 0.9);
+    uHidden.value = approach(uHidden.value, sim.player.hidden ? 1 : 0, dt * 2.5);
+    uCaught.value = mauling === null ? approach(uCaught.value, 0, dt * 9) : mauling.dark * 0.95;
+    uPulse.value = Math.sin(time * 6.5) ** 2;
+    // The base is far away on most of the field, so its light is hinted at from the edge of the screen.
+    const { base } = sim.layout;
+    const dx = base.x - focus.x;
+    const dz = base.z - focus.z;
+    const gap = Math.hypot(dx, dz);
+    uHome.value.set(dx / gap, -dz / gap, smoothstep(13, 22, gap) * lerp(0.3, 0.13, smoothstep(30, 110, gap)));
   }
 }
