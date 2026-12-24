@@ -125,17 +125,35 @@ describe('the body of the monster', () => {
     expect(place(HEAD).y).toBeLessThan(1.6);
   });
 
-  it.each(['wander', 'search', 'investigate', 'mimic'] as const)('keeps its eyes calm in %s', (state) => {
+  it.each(['wander', 'mimic'] as const)('keeps its eyes white in %s', (state) => {
     const { model, run } = walking({ state, speed: 1 });
     run(1);
     expect(model.glare).toBe(0);
   });
 
-  it('turns its eyes red with the roar, and calm again when it gives up', () => {
-    const { model, monster, run } = walking({ state: 'chase', roar: 1.3 });
+  it.each(['investigate', 'chase', 'search'] as const)('has red eyes in %s', (state) => {
+    const { model, run } = walking({ state, speed: 1 });
     run(0.4);
     expect(model.glare).toBe(1);
+  });
+
+  it('has red eyes when it sees the shepherd or roars at them, whatever it was doing', () => {
+    const sees = walking({ state: 'wander', seesPlayer: true });
+    sees.run(0.4);
+    expect(sees.model.glare).toBe(1);
+    const roars = walking({ state: 'wander', roar: 1.5 });
+    Object.assign(roars.monster, { warning: 3 });
+    roars.run(0.4);
+    expect(roars.model.glare).toBe(1);
+  });
+
+  it('keeps its eyes red while it searches, and white again when it goes back to roaming', () => {
+    const { model, monster, run } = walking({ state: 'chase', roar: 1.3 });
+    run(0.4);
     monster.state = 'search';
+    run(3);
+    expect(model.glare).toBe(1);
+    monster.state = 'wander';
     run(0.4);
     expect(model.glare).toBeGreaterThan(0.3);
     expect(model.glare).toBeLessThan(1);

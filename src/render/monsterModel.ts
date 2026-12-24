@@ -360,7 +360,7 @@ export class MonsterModel {
   rise = 0;
   // How loud it roars right now in the picture, from 0 to 1.
   roaring = 0;
-  // How far its eyes have turned red, from 0 to 1. They only do while it is after the shepherd.
+  // How far its eyes have turned red, from 0 to 1. They do as long as it knows of the shepherd.
   glare = 0;
   private readonly now: Shape = new Float32Array(NUMBERS);
   private readonly other: Shape = new Float32Array(NUMBERS);
@@ -414,7 +414,8 @@ export class MonsterModel {
     const wanted = attack !== null || rear > 0.4 ? 1.25 : chasing ? bob : monster.state === 'search' ? 0.12 : lerp(0.34, 0, this.haste);
     this.rise = lerp(this.rise, wanted, 1 - Math.exp(-dt * (chasing ? 16 : 4)));
     this.upright = lerp(this.upright, chasing && footing !== 'mud' ? smoothstep(0.15, 0.6, bob) : 0, 1 - Math.exp(-dt * (chasing ? 13 : 5)));
-    this.glare = approach(this.glare, chasing || attack !== null ? 1 : 0, dt * (chasing ? 3.5 : 0.8));
+    const red = monster.hunts || attack !== null;
+    this.glare = approach(this.glare, red ? 1 : 0, dt * (red ? 3.5 : 0.8));
 
     const aware = attack !== null || chasing || monster.warns || this.sinceRoar < 2.2;
     const towards = clamp(angleDelta(heading, headingOf(player.x - x, player.z - z)), -1.15, 1.15);

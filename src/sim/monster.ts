@@ -71,6 +71,12 @@ export class Monster {
     return this.roar > 0 && this.warning > 0;
   }
 
+  // True as long as it knows of the shepherd: when it has noticed light or noise, sees them, chases them, searches for them
+  // or roars at them. Otherwise it roams, or pretends to be a goat.
+  get hunts(): boolean {
+    return this.warns || this.seesPlayer || (this.state !== 'wander' && this.state !== 'mimic');
+  }
+
   // THINKING
 
   think(sim: Simulation, dt: number): void {

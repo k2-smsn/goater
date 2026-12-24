@@ -1,7 +1,7 @@
 // EYES IN THE DARK
 // The eyes of the goats and of the monster are two small points of light wherever it is dark, also where the shepherd does
-// not look. As long as the monster does not chase anybody, its eyes look exactly like those of a goat, so the player only
-// knows that something is there. In a chase they turn red and get much clearer.
+// not look. As long as the monster roams or pretends to be a goat, its eyes look exactly like those of a goat, so the player
+// only knows that something is there. Once it has noticed the shepherd, they are red and much clearer, until it roams again.
 
 import * as THREE from 'three';
 import { CONFIG } from '../config.ts';
@@ -18,11 +18,11 @@ const RED: Rgb = [1, 0.05, 0.03];
 // CALM EYES
 // How bright they are, how large each point is in metres, and how far each one lies from the middle of the face. They are
 // clear up to the first distance from the shepherd and gone at the second one.
-const CALM = { power: 0.6, size: 0.24, apart: 0.08, near: 5, far: 17 };
+const CALM = { power: 1, size: 0.28, apart: 0.08, near: 5, far: 17 };
 // What is left of them in the flashlight, where only the eyes of a goat shine back.
-const CALM_LIT = 0.4;
+const CALM_LIT = 0.24;
 
-// EYES IN A CHASE
+// RED EYES
 // They are weaker in the flashlight, where the monster itself can be seen, and lie where its eyes really are. In the dark they
 // are as far apart as calm ones, or they would run into one point. From far away they keep a part of their light.
 const HUNTING = { power: 3.2, size: 0.25, near: 10, far: 45, left: 0.5 };

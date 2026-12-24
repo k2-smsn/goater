@@ -62,10 +62,10 @@ function plainFace(x: number, z: number, heading: number): Face {
 const brightest = (dots: Dot[]) => dots[0]?.power ?? 0;
 
 describe('eyes in the dark', () => {
-  it.each(['wander', 'search', 'investigate'] as const)('look the same for a goat and for a monster in %s', (state) => {
+  it('look the same for a goat and for a monster that roams', () => {
     const at = { x: 42, z: 50 };
     const goat = dotsOf(goatFace(at.x, at.z, TO_CAMERA), at);
-    const { face, red } = monsterIn(state, at.x, at.z, TO_CAMERA);
+    const { face, red } = monsterIn('wander', at.x, at.z, TO_CAMERA);
     const monster = dotsOf(face, at, { red });
     expect(goat).toHaveLength(2);
     expect(monster).toHaveLength(2);
@@ -86,9 +86,9 @@ describe('eyes in the dark', () => {
     expect(pretends).toEqual(dotsOf(goatFace(at.x, at.z, TO_CAMERA), at));
   });
 
-  it('are red only in a chase, and clearer then', () => {
+  it.each(['investigate', 'chase', 'search'] as const)('are red and clearer in %s', (state) => {
     const at = { x: 42, z: 50 };
-    const { face, red } = monsterIn('chase', at.x, at.z, TO_CAMERA);
+    const { face, red } = monsterIn(state, at.x, at.z, TO_CAMERA);
     const chasing = dotsOf(face, at, { red });
     for (const dot of chasing) {
       expect(dot.color[0]).toBeGreaterThan(0.9);
@@ -105,7 +105,7 @@ describe('eyes in the dark', () => {
     }
   });
 
-  it('get fainter with the distance, and are gone from far away unless it hunts', () => {
+  it('get fainter with the distance, and are gone from far away unless they are red', () => {
     const power = (away: number, red = 0) => brightest(dotsOf(plainFace(50 - away, 50, TO_CAMERA), { x: 50 - away, z: 50 }, { red }));
     expect(power(5)).toBeGreaterThan(power(10));
     expect(power(10)).toBeGreaterThan(power(14));
@@ -113,7 +113,7 @@ describe('eyes in the dark', () => {
     expect(power(20, 1)).toBeGreaterThan(power(5));
   });
 
-  it('are hidden when the face is turned away from the camera, but not in a chase', () => {
+  it('are hidden when the face is turned away from the camera, but not when they are red', () => {
     const at = { x: 42, z: 50 };
     expect(dotsOf(plainFace(at.x, at.z, FROM_CAMERA), at)).toHaveLength(0);
     expect(dotsOf(plainFace(at.x, at.z, FROM_CAMERA), at, { red: 1 })).toHaveLength(2);
