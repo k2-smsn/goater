@@ -1,6 +1,7 @@
 // THE WAY HOME
-// Distances from every cell to the pen, so goats can walk home around rocks, fences and mud without searching for
-// a path themselves. Tall grass and mud count as longer than they are, so goats prefer open ground.
+// Distances from every cell to the pen, so goats in the light of the lantern can walk into the barn around everything
+// solid without searching for a path themselves. The layout uses it as well, to check that every goat can be brought home.
+// Tall grass and mud count as longer than they are, so the route prefers open ground.
 
 import { Field, MUD, TALL } from './field.ts';
 

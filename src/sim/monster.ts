@@ -10,8 +10,6 @@ import type { Simulation } from './simulation.ts';
 
 export type MonsterState = 'wander' | 'mimic' | 'investigate' | 'chase' | 'search';
 
-const TURNS = [0, 25, -25, 50, -50, 80, -80, 115, -115];
-
 export class Monster {
   x: number;
   z: number;
@@ -456,7 +454,8 @@ export class Monster {
     const wanted = this.wantedSpeed(sim, away);
     this.speed += clamp(wanted - this.speed, -16 * dt, 11 * dt);
     if (away < 0.05 || this.state === 'mimic') return;
-    const heading = this.openHeading(sim, headingOf(this.targetX - this.x, this.targetZ - this.z), away);
+    const wish = headingOf(this.targetX - this.x, this.targetZ - this.z);
+    const heading = sim.field.openHeading(this.x, this.z, wish, away, CONFIG.monster.radius);
     this.heading = turnTowards(this.heading, heading, CONFIG.monster.turnSpeed * DEG * dt);
   }
 
@@ -476,20 +475,6 @@ export class Monster {
     if (this.state === 'search') return m.searchSpeed;
     if (inOpen) return m.openWanderSpeed;
     return this.leaving ? m.investigateSpeed : m.wanderSpeed;
-  }
-
-  // Looks a short way ahead and turns aside when something solid is in the way.
-  private openHeading(sim: Simulation, wanted: number, away: number): number {
-    const look = Math.min(2.2, away);
-    for (const turn of TURNS) {
-      const heading = wanted + turn * DEG;
-      const ux = Math.sin(heading);
-      const uz = Math.cos(heading);
-      const near = sim.field.isBlocked(this.x + ux * look * 0.5, this.z + uz * look * 0.5, CONFIG.monster.radius);
-      if (near || sim.field.isBlocked(this.x + ux * look, this.z + uz * look, CONFIG.monster.radius)) continue;
-      return heading;
-    }
-    return wanted;
   }
 
   private keepOutOfBase(sim: Simulation): void {

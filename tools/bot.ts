@@ -1,16 +1,17 @@
 // A SHEPHERD THAT PLAYS BY ITSELF
-// Used to play whole nights in tests and in a real browser. It searches with limited hearing, lights the goat,
-// follows it home, and goes dark in tall grass when the monster comes near. It is careful but not perfect.
+// Used to play whole nights in tests and in a real browser. It searches with limited hearing, lights the goat, leads it
+// home with the light, and goes dark in tall grass when the monster comes near. It is careful but not perfect.
 
 import { CONFIG } from '../src/config.ts';
 import { TALL, type Field } from '../src/sim/field.ts';
-import { angleDelta, DEG, distance, headingOf } from '../src/sim/maths.ts';
+import type { Layout } from '../src/sim/layout.ts';
+import { angleDelta, clamp, DEG, distance, headingOf } from '../src/sim/maths.ts';
 import { idleInput, type Input } from '../src/sim/types.ts';
 
 export interface BotView {
   time: number;
   field: Field;
-  layout: { base: { x: number; z: number } };
+  layout: Pick<Layout, 'base' | 'home'>;
   rules: { battery: boolean };
   player: { x: number; z: number; facing: number; lightOn: boolean; hidden: boolean; battery: number };
   monster: { x: number; z: number; state: string; speed: number };
@@ -31,6 +32,10 @@ export const SLOPPY: BotSkill = { caution: 10, reaction: 0.8, hides: true };
 export const RECKLESS: BotSkill = { caution: 0, reaction: 0, hides: false };
 
 type Goal = 'search' | 'light' | 'hide' | 'home';
+
+// It keeps this far behind a goat that it leads, so the middle of the light is ahead of the goat.
+const BEHIND = 3.5;
+const way = { x: 0, z: 0 };
 
 export class Bot {
   goal: Goal = 'search';
@@ -187,10 +192,24 @@ export class Bot {
     const inReach = away < CONFIG.light.range * 0.8 && seen;
     input.aim = headingOf(goat.x - player.x, goat.z - player.z);
     this.setLight(view, input, inReach);
-    const keep = awake ? 5.5 : 7;
-    if (away > keep || !seen) walkTo(view, input, goat.x, goat.z, true);
+    if (awake && seen && away < 9 && view.layout.home.direction(goat.x, goat.z, way)) {
+      this.lead(view, input, goat);
+      return;
+    }
+    if (away > 7 || !seen) walkTo(view, input, goat.x, goat.z, true);
     else if (away < 2.5) walkTo(view, input, player.x * 2 - goat.x, player.z * 2 - goat.z, true);
     if (awake && away > 9) input.run = true;
+  }
+
+  // Gets behind the goat and points the light past it on the way home, without letting the goat out of the light.
+  private lead(view: BotView, input: Input, goat: { x: number; z: number }): void {
+    const { player } = view;
+    const past = headingOf(goat.x + way.x * 2.5 - player.x, goat.z + way.z * 2.5 - player.z);
+    const most = CONFIG.light.halfAngle * 0.8 * DEG;
+    input.aim += clamp(angleDelta(input.aim, past), -most, most);
+    const x = goat.x - way.x * BEHIND;
+    const z = goat.z - way.z * BEHIND;
+    if (distance(player.x, player.z, x, z) > 0.6) walkTo(view, input, x, z, true);
   }
 
   private setLight(view: BotView, input: Input, wanted: boolean): void {

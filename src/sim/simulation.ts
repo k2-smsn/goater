@@ -5,7 +5,7 @@
 import { CONFIG } from '../config.ts';
 import { TALL, type Field } from './field.ts';
 import { createGoat, Herd, type Goat } from './herd.ts';
-import { createLayout, type Layout } from './layout.ts';
+import { createLayout, type Layout, type Spot } from './layout.ts';
 import { angleDelta, DEG, distance, headingOf } from './maths.ts';
 import { Monster } from './monster.ts';
 import type { NightRules } from './nights.ts';
@@ -26,6 +26,8 @@ export class Simulation {
   readonly events: GameEvent[] = [];
   status: Status = 'playing';
   time = 0;
+  // Where the middle of the flashlight falls on the ground, or null while it is off.
+  lightMiddle: Spot | null = null;
   private stepCount = 0;
 
   constructor(seed: number, night: number, layout: Layout = createLayout(seed, night)) {
@@ -53,10 +55,29 @@ export class Simulation {
   }
 
   private think(dt: number): void {
+    this.lightMiddle = this.findLightMiddle();
     for (const herd of this.herds) {
       if (herd.state !== 'home') herd.checkLight(this);
     }
     this.monster.think(this, dt);
+  }
+
+  // Something solid ends the light early. Its middle is then in front of that, because goats would walk into the dark
+  // behind it otherwise.
+  private findLightMiddle(): Spot | null {
+    const { player, field } = this;
+    if (!player.lightOn) return null;
+    const spot = { x: player.x, z: player.z };
+    for (let ahead = CONFIG.light.middle; ahead > 0; ahead -= 0.5) {
+      const x = player.x + Math.sin(player.facing) * ahead;
+      const z = player.z + Math.cos(player.facing) * ahead;
+      if (field.lightBetween(player.x, player.z, x, z) === 0) continue;
+      spot.x = x;
+      spot.z = z;
+      break;
+    }
+    field.resolve(spot, CONFIG.goat.radius);
+    return spot;
   }
 
   private checkEnd(): void {

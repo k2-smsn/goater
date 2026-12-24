@@ -56,13 +56,13 @@ export const HINTS: readonly Hint[] = [
     when: (sim) => sim.herds.some((herd) => herd.state === 'waking') || nearestGoat(sim) < 9,
   },
   {
-    id: 'guide',
-    text: 'It knows the way home. Keep it lit, and stay close.',
+    id: 'lead',
+    text: 'It follows the middle of your light. Lead it home to the barn.',
     when: (sim) => sim.herds.some((herd) => herd.state === 'walking'),
   },
   {
     id: 'again',
-    text: 'Without light it loses its way and freezes. Find it and light it again.',
+    text: 'Without light it stands still and soon freezes. Light it again.',
     when: (sim) => sim.monster.state === 'wander' && sim.herds.some((herd) => herd.state === 'lost' && herd.bar < 0.4),
   },
   {
@@ -72,10 +72,15 @@ export const HINTS: readonly Hint[] = [
     when: (sim) => sim.time > 32 && sim.monster.state === 'wander',
   },
   {
+    id: 'gather',
+    text: 'Lead it to another goat and wake that one too. Then they stay together.',
+    when: (sim) => sim.herds.some((herd) => herd.state === 'walking') && sim.herds.filter((herd) => herd.state !== 'home').length > 1,
+  },
+  {
     id: 'whistle',
-    text: 'Hold E to whistle. A lit goat then follows you, so you can lead it to the other one.',
-    touchText: 'Hold the whistle. A lit goat then follows you, so you can lead it to the other one.',
-    when: (sim) => sim.rules.goats > 1 && sim.herds.some((herd) => herd.state === 'walking') && sim.herds.length > 1,
+    text: 'Hold E to whistle. A lit goat then comes to you.',
+    touchText: 'Hold the whistle. A lit goat then comes to you.',
+    when: (sim) => sim.rules.goats > 1 && sim.herds.some((herd) => herd.state === 'walking'),
   },
   {
     id: 'battery',

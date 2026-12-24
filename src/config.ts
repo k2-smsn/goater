@@ -39,6 +39,8 @@ export const CONFIG = {
   light: {
     range: 12,
     halfAngle: 19,
+    // How far ahead the middle of the light is. Awake goats walk there, so this is how the player leads them.
+    middle: 6,
     // The share of the light that is lost in every metre of tall grass.
     grassLoss: 0.15,
     // Light of at least the strong share works on animals as well as the full beam, which is the case behind 3 metres
@@ -83,9 +85,8 @@ export const CONFIG = {
     slowSpeed: 0.6,
     fullSpeed: 1.6,
     turnSpeed: 200,
-    // How far off its route an unlit goat wanders, at an empty bar.
-    strayAngle: 115,
-    strayPeriod: 3.2,
+    // It slows down over the last metre and stands still this close to the middle of the light. A herd needs the room.
+    middleGap: 1,
     mudFactor: 0.7,
     boltSpeed: 5.6,
     boltSecondsMin: 2,
@@ -94,10 +95,8 @@ export const CONFIG = {
     boltCooldown: 7,
     // The bar can hold no more than this after a scare.
     boltBarLeft: 0.45,
+    // Goats this close to each other become one herd when both are awake, or when one of them wakes.
     joinRadius: 4,
-    // An awake goat waits this long beside a frozen one, then ignores it for a while.
-    waitSeconds: 9,
-    ignoreSeconds: 20,
     whistleRadius: 14,
     followGap: 2.2,
     // A goat bleats when the player comes this close, a few times each night, with a pause in seconds after each one.
@@ -193,8 +192,10 @@ export const CONFIG = {
 
   base: {
     radius: 6.5,
-    // An awake goat this close to the lantern stays awake without the flashlight.
+    // An awake goat this close to the lantern stays awake without the flashlight and walks into the barn by itself.
     goatLight: 11,
+    // It only gives that up when it is this far away, because the way round the barn leads out of the light for a moment.
+    goatGivesUp: 16,
     lightRadius: 17,
   },
 

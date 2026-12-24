@@ -42,19 +42,53 @@ describe('a herd', () => {
     expect(sim.herds).toHaveLength(2);
   });
 
-  it('waits beside a frozen goat, then gives up waiting', () => {
-    const sim = pair(3);
-    const [awake] = sim.herds;
-    awake!.awake = true;
-    awake!.bar = 1;
-    run(sim, 2);
-    expect(awake!.waiting).toBe(true);
-    expect(distance(sim.goats[0]!.x, sim.goats[0]!.z, 50, 70)).toBeLessThan(0.6);
-    for (let i = 0; i < CONFIG.goat.waitSeconds * 2; i++) {
-      awake!.bar = 1;
-      run(sim, 0.5);
+  it('is made when the light brings two awake goats together', () => {
+    const sim = scene({ night: 3, player: { x: 50, z: 60 }, goats: [{ x: 48.6, z: 63.5 }, { x: 52, z: 70.5 }] });
+    parkMonster(sim);
+    for (const herd of sim.herds) Object.assign(herd, { awake: true, bar: 1 });
+    run(sim, 0.1, { toggleLight: true, aim: HEADING_SOUTH });
+    expect(sim.herds).toHaveLength(2);
+    const events = run(sim, 5);
+    expect(kinds(events).filter((kind) => kind === 'join')).toHaveLength(1);
+    expect(sim.herds).toHaveLength(1);
+    expect(sim.goats.every((goat) => goat.lit)).toBe(true);
+  });
+
+  it('can be gathered by leading an awake goat to a frozen one', () => {
+    const sim = scene({ night: 3, player: { x: 50, z: 50 }, goats: [{ x: 50, z: 53 }, { x: 50, z: 72 }] });
+    parkMonster(sim);
+    Object.assign(sim.herds[0]!, { awake: true, bar: 1 });
+    run(sim, 0.1, { toggleLight: true, aim: HEADING_SOUTH });
+    for (let i = 0; i < 200 && sim.herds.length > 1; i++) {
+      if (sim.player.z < 64) sim.player.z += 0.14;
+      run(sim, 0.1);
     }
-    expect(awake!.waiting).toBe(false);
+    expect(sim.herds).toHaveLength(1);
+    expect(sim.herds[0]!.state).toBe('walking');
+  });
+
+  it('is not made with a frozen goat that no light has woken', () => {
+    const sim = pair(3);
+    Object.assign(sim.herds[0]!, { awake: true, bar: 1 });
+    run(sim, 2);
+    expect(sim.herds).toHaveLength(2);
+    expect(sim.herds[1]!.state).toBe('frozen');
+  });
+
+  it('stands together in the middle of the light, and nobody is pushed out of it', () => {
+    const goats = [{ x: 50, z: 63 }, { x: 50.4, z: 68 }, { x: 49.4, z: 69 }];
+    const sim = scene({ night: 7, player: { x: 50, z: 60 }, goats });
+    parkMonster(sim);
+    for (const herd of sim.herds) Object.assign(herd, { awake: true, bar: 1 });
+    run(sim, 6, { toggleLight: true, aim: HEADING_SOUTH });
+    expect(sim.herds).toHaveLength(1);
+    expect(sim.goats.every((goat) => goat.lit)).toBe(true);
+    const before = sim.goats.map(({ x, z }) => ({ x, z }));
+    run(sim, 3);
+    sim.goats.forEach((goat, i) => expect(distance(goat.x, goat.z, before[i]!.x, before[i]!.z)).toBeLessThan(0.3));
+    // A goat that is held back by the others would walk on the spot.
+    for (const goat of sim.goats) expect(goat.speed).toBeLessThan(0.2);
+    for (const goat of sim.goats) for (const other of sim.goats) if (goat !== other) expect(distance(goat.x, goat.z, other.x, other.z)).toBeGreaterThan(0.9);
   });
 
   it('shares one bar: lighting any member fills it for all, and all freeze together', () => {

@@ -1,10 +1,12 @@
 // GOATS AND HERDS
 // Every goat belongs to a herd, and a lone goat is a herd of one. The light bar belongs to the herd, so a herd
-// always wakes, walks, strays and freezes together. Joining is never undone.
+// always wakes, walks and freezes together. Awake goats follow the middle of the flashlight, so the player can lead them
+// to each other. Joining is never undone.
 
 import { CONFIG } from '../config.ts';
 import { MUD } from './field.ts';
-import { angleDelta, clamp, DEG, distance, headingOf, lerp, turnTowards } from './maths.ts';
+import type { Spot } from './layout.ts';
+import { angleDelta, clamp, DEG, distance, headingOf, lerp, smoothstep, turnTowards } from './maths.ts';
 import type { Simulation } from './simulation.ts';
 
 export type HerdState = 'frozen' | 'waking' | 'walking' | 'lost' | 'bolting' | 'home';
@@ -22,11 +24,23 @@ export interface Goat {
   sinceStep: number;
   lit: boolean;
   home: boolean;
+  // Whether it has seen the lantern and is on its way into the barn. It stays awake for as long as that.
+  homing: boolean;
   bleatsLeft: number;
   bleatIn: number;
 }
 
+// Where a goat wants to go, and how much of its speed it uses for that, from 0 to 1.
+interface Wish {
+  heading: number;
+  haste: number;
+}
+
 const way = { x: 0, z: 0 };
+// Goats that stand together keep this far apart, measured from middle to middle.
+const ELBOW_ROOM = 1.15;
+// This close behind the place where the first ones stop, a goat waits behind them.
+const QUEUE = 1.5;
 
 export class Herd {
   goats: Goat[];
@@ -34,18 +48,12 @@ export class Herd {
   state: HerdState = 'frozen';
   awake = false;
   leading = false;
-  waiting = false;
   private sinceLit = 99;
   // How well the light worked when it last fell on the herd, from 0 to 1.
   private light = 1;
-  private waited = 0;
-  private ignoring = 0;
   private boltLeft = 0;
   private boltHeading = 0;
   private boltCooldown = 0;
-  private strayPhase = 0;
-  private straySide = 1;
-  private sideChosen = false;
 
   constructor(goat: Goat) {
     this.goats = [goat];
@@ -62,7 +70,7 @@ export class Herd {
     for (const goat of this.goats) {
       const beam = goat.home ? 0 : sim.beamOn(goat.x, goat.z, CONFIG.goat.radius);
       goat.lit = beam > 0;
-      const byLantern = this.awake && !goat.home && sim.baseDistance(goat.x, goat.z) < CONFIG.base.goatLight;
+      const byLantern = this.awake && !goat.home && goat.homing;
       strongest = Math.max(strongest, byLantern ? 1 : beam);
     }
     if (strongest === 0) return;
@@ -78,10 +86,11 @@ export class Herd {
     if (this.state === 'home') return;
     this.sinceLit += dt;
     this.boltCooldown -= dt;
-    this.ignoring -= dt;
     this.updateBar(sim, dt);
-    if (this.awake) this.walk(sim, dt);
-    else this.waiting = this.leading = false;
+    if (this.awake) {
+      this.meetOthers(sim);
+      this.walk(sim, dt);
+    }
     this.state = this.currentState();
     for (const goat of this.goats) this.call(sim, goat, dt);
     if (this.goats.every((goat) => goat.home)) this.state = 'home';
@@ -110,6 +119,13 @@ export class Herd {
     for (const other of friends) this.absorb(sim, other);
   }
 
+  // Two awake herds become one when they meet. A frozen goat only joins when the light has woken it.
+  private meetOthers(sim: Simulation): void {
+    if (this.boltLeft > 0) return;
+    const met = sim.herds.filter((other) => other !== this && other.awake && other.boltLeft <= 0 && this.isBeside(other));
+    for (const other of met) this.absorb(sim, other);
+  }
+
   private freeze(sim: Simulation): void {
     this.awake = false;
     this.leading = false;
@@ -136,11 +152,7 @@ export class Herd {
 
   private walk(sim: Simulation, dt: number): void {
     this.leading = sim.player.whistling && this.hearsWhistle(sim) && (this.leading || this.lit);
-    this.updateWaiting(sim, dt);
     if (this.boltLeft > 0) this.boltLeft -= dt;
-    this.strayPhase += (dt / CONFIG.goat.strayPeriod) * Math.PI * 2;
-    if (this.lit) this.sideChosen = false;
-    else if (!this.sideChosen) this.chooseStraySide(sim);
     for (const goat of this.goats) {
       if (!goat.home) this.walkGoat(sim, goat, dt);
     }
@@ -151,19 +163,13 @@ export class Herd {
     return this.goats.some((goat) => !goat.home && distance(goat.x, goat.z, x, z) < CONFIG.goat.whistleRadius);
   }
 
-  private updateWaiting(sim: Simulation, dt: number): void {
-    const beside = this.ignoring <= 0 && sim.herds.some((o) => o !== this && !o.awake && this.isBeside(o));
-    this.waiting = beside && this.boltLeft <= 0;
-    this.waited = this.waiting ? this.waited + dt : 0;
-    if (this.waited > CONFIG.goat.waitSeconds) this.ignoring = CONFIG.goat.ignoreSeconds;
-  }
-
   private walkGoat(sim: Simulation, goat: Goat, dt: number): void {
     const g = CONFIG.goat;
-    const heading = this.wantedHeading(sim, goat);
-    const wanted = this.wantedSpeed(sim, goat, heading);
+    goat.homing = sim.baseDistance(goat.x, goat.z) < (goat.homing ? CONFIG.base.goatGivesUp : CONFIG.base.goatLight);
+    const wish = this.wish(sim, goat);
+    const wanted = wish === null ? 0 : this.wantedSpeed(sim, goat, wish);
     const turn = this.boltLeft > 0 ? 3 : 1;
-    goat.heading = turnTowards(goat.heading, heading ?? goat.heading, g.turnSpeed * turn * DEG * dt);
+    if (wish !== null) goat.heading = turnTowards(goat.heading, wish.heading, g.turnSpeed * turn * DEG * dt);
     goat.speed += clamp(wanted - goat.speed, -9 * dt, 9 * dt);
     goat.x += Math.sin(goat.heading) * goat.speed * dt;
     goat.z += Math.cos(goat.heading) * goat.speed * dt;
@@ -173,51 +179,41 @@ export class Herd {
     if (sim.isInPen(goat.x, goat.z)) this.arrive(sim, goat);
   }
 
-  private wantedHeading(sim: Simulation, goat: Goat): number | null {
-    if (this.boltLeft > 0) return this.boltHeading;
-    if (this.waiting) return null;
-    if (this.leading) return this.followHeading(sim, goat);
+  // Without any light a goat stands still, until its bar is empty and it freezes.
+  private wish(sim: Simulation, goat: Goat): Wish | null {
+    if (this.boltLeft > 0) return { heading: this.boltHeading, haste: 1 };
+    if (this.leading) return this.towards(sim, goat, sim.player, CONFIG.goat.followGap);
+    if (goat.homing) return this.intoBarn(sim, goat);
+    return sim.lightMiddle === null ? null : this.towards(sim, goat, sim.lightMiddle, CONFIG.goat.middleGap);
+  }
+
+  // The gate of the barn is narrow, so a goat finds it by itself once it is in the light of the lantern.
+  private intoBarn(sim: Simulation, goat: Goat): Wish | null {
     if (!sim.layout.home.direction(goat.x, goat.z, way)) return null;
-    const lead = this.goats[0]!;
-    const apart = distance(goat.x, goat.z, lead.x, lead.z);
-    if (goat !== lead && !lead.home && apart > 3) {
-      way.x += ((lead.x - goat.x) / apart) * 0.7;
-      way.z += ((lead.z - goat.z) / apart) * 0.7;
-    }
-    return headingOf(way.x, way.z) + this.stray();
+    return { heading: headingOf(way.x, way.z), haste: 1 };
   }
 
-  private chooseStraySide(sim: Simulation): void {
-    this.straySide = sim.rng.chance(0.5) ? 1 : -1;
-    this.sideChosen = true;
+  // Goes round what is in the way, and stops at a gap before the place, or behind a goat that already stands there.
+  private towards(sim: Simulation, goat: Goat, place: Spot, gap: number): Wish | null {
+    const away = distance(goat.x, goat.z, place.x, place.z);
+    if (away <= gap || (away < gap + QUEUE && isBehindOther(sim, goat, place, away))) return null;
+    const straight = headingOf(place.x - goat.x, place.z - goat.z);
+    const heading = sim.field.openHeading(goat.x, goat.z, straight, away, CONFIG.goat.radius);
+    return { heading, haste: smoothstep(gap, gap + 1, away) };
   }
 
-  // An emptier bar turns the herd further off its route. Light brings most of its sense of direction back.
-  private stray(): number {
-    const confusion = Math.pow(1 - this.bar, 1.2) * (this.lit ? 0.2 : 1);
-    const wobble = 0.7 + 0.3 * Math.sin(this.strayPhase);
-    return CONFIG.goat.strayAngle * DEG * confusion * wobble * this.straySide;
-  }
-
-  private followHeading(sim: Simulation, goat: Goat): number | null {
-    const dx = sim.player.x - goat.x;
-    const dz = sim.player.z - goat.z;
-    return Math.hypot(dx, dz) < CONFIG.goat.followGap ? null : headingOf(dx, dz);
-  }
-
-  private wantedSpeed(sim: Simulation, goat: Goat, heading: number | null): number {
+  private wantedSpeed(sim: Simulation, goat: Goat, { heading, haste }: Wish): number {
     const g = CONFIG.goat;
-    if (heading === null) return 0;
     if (this.boltLeft > 0) return g.boltSpeed;
     const facing = Math.max(0.25, Math.cos(angleDelta(goat.heading, heading)));
     const mud = sim.field.terrainAt(goat.x, goat.z) === MUD ? g.mudFactor : 1;
-    return lerp(g.slowSpeed, g.fullSpeed, this.bar) * facing * mud;
+    return lerp(g.slowSpeed, g.fullSpeed, this.bar) * facing * mud * haste;
   }
 
   private keepApart(sim: Simulation, goat: Goat, dt: number): void {
-    for (const other of this.goats) {
+    for (const other of sim.goats) {
       if (other === goat || other.home) continue;
-      pushFrom(goat, other.x, other.z, 1.15, dt * 1.6);
+      pushFrom(goat, other.x, other.z, ELBOW_ROOM, dt * 1.6);
     }
     pushFrom(goat, sim.player.x, sim.player.z, 0.8, dt * 4);
   }
@@ -300,6 +296,7 @@ export function createGoat(id: number, x: number, z: number, sim: Simulation): G
     sinceStep: 0,
     lit: false,
     home: false,
+    homing: false,
     bleatsLeft: CONFIG.goat.bleatsPerNight,
     bleatIn: 0,
   };
@@ -327,6 +324,14 @@ function rememberPlace(goat: Goat): void {
 
 function nearby(a: Goat, b: Goat, radius: number): boolean {
   return distance(a.x, a.z, b.x, b.z) <= radius;
+}
+
+// Whether another goat is right beside this one and nearer to the place. Without this it would walk on the spot there.
+function isBehindOther(sim: Simulation, goat: Goat, place: Spot, away: number): boolean {
+  return sim.goats.some((other) => {
+    if (other === goat || other.home || !nearby(goat, other, ELBOW_ROOM + 0.15)) return false;
+    return distance(other.x, other.z, place.x, place.z) < away;
+  });
 }
 
 function pushFrom(goat: Goat, x: number, z: number, gap: number, amount: number): void {

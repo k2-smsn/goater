@@ -3,7 +3,7 @@
 // field is at 0, 0. The base sits at the low z edge, which is the top of the screen.
 
 import { CONFIG } from '../config.ts';
-import { clamp } from './maths.ts';
+import { clamp, DEG } from './maths.ts';
 
 export const SHORT = 0;
 export const TALL = 1;
@@ -29,6 +29,9 @@ export const EDGE = 1.2;
 const BUCKET = 4;
 const BUCKET_MARGIN = 1;
 export const SIGHT_STEP = 0.5;
+// The turns an animal tries, in degrees, when something solid is in its way.
+const TURNS = [0, 25, -25, 50, -50, 80, -80, 115, -115];
+const LOOK_AHEAD = 2.2;
 
 export class Field {
   readonly size: number;
@@ -98,6 +101,20 @@ export class Field {
     }
     body.x = clamp(body.x, EDGE, this.size - EDGE);
     body.z = clamp(body.z, EDGE, this.size - EDGE);
+  }
+
+  // Looks a short way ahead and turns aside when something solid is in the way of an animal.
+  openHeading(x: number, z: number, wanted: number, away: number, radius: number): number {
+    const look = Math.min(LOOK_AHEAD, away);
+    for (const turn of TURNS) {
+      const heading = wanted + turn * DEG;
+      const ux = Math.sin(heading);
+      const uz = Math.cos(heading);
+      const near = this.isBlocked(x + ux * look * 0.5, z + uz * look * 0.5, radius);
+      if (near || this.isBlocked(x + ux * look, z + uz * look, radius)) continue;
+      return heading;
+    }
+    return wanted;
   }
 
   // EYES

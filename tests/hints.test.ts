@@ -25,7 +25,7 @@ describe('hints', () => {
     const sim = scene({ player: { x: 50, z: 50 }, goats: [{ x: 50, z: 62 }] });
     parkMonster(sim);
     run(sim, 1, { toggleLight: true, aim: HEADING_SOUTH });
-    expect(nextHint(sim, except('wake', 'guide'))?.id).toBe('wake');
+    expect(nextHint(sim, except('wake', 'lead'))?.id).toBe('wake');
   });
 
   it('are never shown twice', () => {
