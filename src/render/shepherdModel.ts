@@ -310,6 +310,7 @@ export class ShepherdModel {
     this.rig = new Rig(BONES, createGeometry(), shared);
     this.rig.uniforms.uRim.value = 0.3;
     this.rig.uniforms.uHaze.value = 0.35;
+    this.rig.uniforms.uInDark.value = 0.42;
     this.rig.root.scale.setScalar(1.08);
     // The chest turns first and bends after that, so the shepherd bends towards where they look, wherever the hips point.
     this.rig.bone(CHEST).rotation.order = 'YXZ';

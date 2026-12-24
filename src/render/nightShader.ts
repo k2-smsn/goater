@@ -9,10 +9,14 @@ import { smoothstep } from '../sim/maths.ts';
 import { FAN_LENGTH, RAYS, SHADOW_SCALE } from './sightFan.ts';
 
 // HOW DARK THE NIGHT IS
-// How much of the moonlight is left where the shepherd looks, everywhere else, and on the ground at the feet while the
-// flashlight is on. A lower number for the unseen parts makes the whole night darker, and the feet stay as they are.
+// How much of the moonlight is left where the shepherd looks, first with the flashlight on and then without it, everywhere
+// else, and on the ground at the feet while the flashlight is on. A lower number for the unseen parts makes the whole
+// night darker, and the feet stay as they are.
 const SEEN = 1.12;
+const SEEN_DARK = 0.33;
 const UNSEEN = 0.07;
+// How far past the edge of the view its light fades out without the flashlight, as a cosine.
+const FADES_PAST = 0.13;
 const AT_FEET = 0.476;
 // The lantern lights the ground by itself. With all of the moonlight as well, the feet would stand in a bright circle.
 const AT_FEET_BY_LANTERN = 0.3;
@@ -154,8 +158,8 @@ Sight sightAt(vec3 place, float bias) {
   float turn = dot(way, uAim);
   // Most of the screen is out of sight, and leaving early there saves most of the work. Close by, the cone that is drawn
   // reaches further to the side than the one that is measured from the shepherd.
-  bool inReach = s.gap < max(uCone.z, uBeam.z) && turn > min(uCone.y, uBeam.y) - uGlare * 1.35 / max(s.gap, 1.0);
-  if (!inReach && s.gap > uCone.w) return s;
+  bool inReach = s.gap < max(uCone.z, uBeam.z) && turn > min(uCone.y, uBeam.y) - max(uGlare * 1.35 / max(s.gap, 1.0), ${FADES_PAST});
+  if (!inReach && s.gap > uCone.w * 1.15) return s;
   vec2 open = openTo(away, s.gap - bias, place.y);
   float cone = smoothstep(uCone.y, uCone.x, turn) * (1.0 - smoothstep(uCone.z * 0.7, uCone.z, s.gap));
   float near = 1.0 - smoothstep(uCone.w * 0.55, uCone.w, s.gap);
@@ -167,8 +171,13 @@ Sight sightAt(vec3 place, float bias) {
   float reached = max(open.y, open.x * spot * uBeam.w);
   s.vision = max(max(cone, near) * reached, uReveal);
   // The ground at the feet is dim while the flashlight is on, or it would look like a second light.
-  float around = near * mix(1.0, uFeet * (1.0 - s.gap / uCone.w), uGlare);
-  s.bright = max(max(cone, around) * reached, uReveal);
+  float around = near * uFeet * (1.0 - s.gap / uCone.w);
+  // Without the flashlight, the view ahead and the circle at the feet run into each other and fade into the night, so
+  // neither has an outline that looks like a light.
+  float ahead = smoothstep(uCone.y - ${FADES_PAST}, 0.98, turn) * (1.0 - smoothstep(uCone.z * 0.4, uCone.z * 1.25, s.gap));
+  float feet = 1.0 - smoothstep(0.3, uCone.w * 1.15, s.gap);
+  float dim = ${((SEEN_DARK - UNSEEN) / (SEEN - UNSEEN)).toFixed(3)} * (1.0 - (1.0 - ahead) * (1.0 - feet));
+  s.bright = max(mix(dim, max(cone, around), uGlare) * reached, uReveal);
   float core = smoothstep(uBeam.x, 1.0, lit);
   float fall = (1.0 - smoothstep(uBeam.z * 0.62, uBeam.z, s.gap)) / (1.0 + s.gap * s.gap * 0.012);
   s.beam = spot * (0.72 + 0.6 * core) * fall * open.x * uBeam.w;

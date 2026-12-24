@@ -55,7 +55,7 @@ export const CONFIG = {
   vision: {
     lightRange: 13.5,
     lightHalfAngle: 25,
-    darkRange: 9.5,
+    darkRange: 6,
     darkHalfAngle: 42,
     // A small circle around the player is always visible.
     nearRadius: 2.8,

@@ -116,10 +116,13 @@ function createMaterial(terrain: THREE.IUniform, size: number, shared: SharedUni
         float mud = smoothstep(0.3, 0.6, texture2D(uTerrain, vPlace.xz / uSize).g);
         if ((inside + rim) * mud < 0.02) discard;
         Sight s = sightAt(vPlace, 0.0);
+        // They are too faint for the moonlight. The shepherd only reads them in the flashlight or right at the feet.
+        float read = max(max(smoothstep(0.02, 0.15, s.beam), 1.0 - smoothstep(1.1, 2.0, s.gap)), uReveal);
+        if (read <= 0.0) discard;
         // The sunk part is dark, and the edge that was pushed up catches the light.
         vec3 raised = nightShade(vec3(0.25, 0.2, 0.15), vec3(0.0, 1.0, 0.0), vPlace, 1.0, s, vec2(1.0, 0.0));
         vec3 color = mix(raised, vec3(0.004, 0.005, 0.007), inside);
-        gl_FragColor = vec4(finish(color).rgb, max(inside * 0.78, rim * 0.5) * mud);
+        gl_FragColor = vec4(finish(color).rgb, max(inside * 0.78, rim * 0.5) * mud * read);
       }`,
   });
 }

@@ -166,6 +166,7 @@ export interface BodyUniforms {
   uRim: THREE.IUniform<number>;
   uHaze: THREE.IUniform<number>;
   uWet: THREE.IUniform<number>;
+  uInDark: THREE.IUniform<number>;
 }
 
 // Bodies made of stiff parts. Each corner follows one bone, so a whole animal is a single draw call.
@@ -179,6 +180,8 @@ export function createBodyMaterial(shared: SharedUniforms): THREE.ShaderMaterial
     uHaze: { value: 1 },
     // How much a wet skin shines, from 0 to 1.
     uWet: { value: 0 },
+    // How much of its brightness a body keeps while the flashlight is off, from 0 to 1.
+    uInDark: { value: 0.06 },
   };
   return new THREE.ShaderMaterial({
     uniforms: { ...shared.night, uFrameSeed: shared.uFrameSeed, ...own },
@@ -206,15 +209,17 @@ export function createBodyMaterial(shared: SharedUniforms): THREE.ShaderMaterial
       uniform float uRim;
       uniform float uHaze;
       uniform float uWet;
+      uniform float uInDark;
       varying vec3 vColor;
       varying vec3 vPlace;
       varying vec3 vNormal;
       void main() {
         if (uFade <= dots() * 0.98 + 0.01) discard;
         vec3 n = normalize(vNormal);
-        // A body is never dimmed by the glare of the flashlight, so whatever comes close stays easy to see.
+        // A body is never dimmed by the glare of the flashlight, so whatever comes close stays easy to see. Without the
+        // flashlight, an animal is only a dark shape.
         Sight s = sightAt(vPlace, 1.6);
-        s.bright = s.vision;
+        s.bright = max(s.vision * mix(uInDark, 1.0, uGlare), uReveal);
         vec3 lit = nightShade(vColor * uTint, n, vPlace, 1.0, s, vec2(cloudAt(vPlace.xz), mistAt(vPlace) * uHaze));
         vec3 toEye = normalize(cameraPosition - vPlace);
         float edge = pow(1.0 - max(dot(n, toEye), 0.0), 2.5);

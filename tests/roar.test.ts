@@ -13,10 +13,12 @@ import { HEADING_SOUTH, run, scene, type SceneOptions } from './scene.ts';
 
 const { monster } = CONFIG;
 const WARNING = monster.warnSeconds + monster.warnPauseSeconds;
+// Close enough to be seen without the flashlight, and too far for the monster to notice somebody behind it.
+const BEHIND = CONFIG.vision.darkRange - 1;
 const roars = (events: GameEvent[]) => events.filter((event) => event.kind === 'roar').length;
 
 // The shepherd stands in the dark and looks at the back of the monster, which has not noticed them.
-function behindIt(options: SceneOptions = {}, gap = 7): Simulation {
+function behindIt(options: SceneOptions = {}, gap = BEHIND): Simulation {
   const sim = scene({ player: { x: 50, z: 50 }, monster: { x: 50, z: 50 + gap }, goats: [{ x: 10, z: 20 }], ...options });
   Object.assign(sim.monster, { targetX: 50, targetZ: 50 + gap + 4, heading: HEADING_SOUTH });
   return sim;
@@ -24,7 +26,7 @@ function behindIt(options: SceneOptions = {}, gap = 7): Simulation {
 
 // Turns the monster away and lets it forget the shepherd, as if it had wandered off for a while.
 function meetAgain(sim: Simulation): void {
-  Object.assign(sim.monster, { state: 'wander', x: 50, z: 57, targetX: 50, targetZ: 62, heading: HEADING_SOUTH, speed: 0 });
+  Object.assign(sim.monster, { state: 'wander', x: 50, z: 50 + BEHIND, targetX: 50, targetZ: 55 + BEHIND, heading: HEADING_SOUTH, speed: 0 });
 }
 
 function until(sim: Simulation, done: () => boolean, seconds: number, input: Partial<Input> = {}): GameEvent[] {
@@ -34,6 +36,10 @@ function until(sim: Simulation, done: () => boolean, seconds: number, input: Par
 }
 
 describe('the warning', () => {
+  it('only comes from as far as the shepherd can see without the flashlight', () => {
+    expect(roars(run(behindIt({}, CONFIG.vision.darkRange + 0.5), 1))).toBe(0);
+  });
+
   it('comes when the shepherd sees the monster first', () => {
     const sim = behindIt();
     const events = run(sim, 1);
@@ -97,13 +103,13 @@ describe('the warning', () => {
 
   it('never comes through a rock or deep grass', () => {
     const rock = behindIt({ rocks: [{ x: 50, z: 53, r: 1.2 }] });
-    expect(roars(until(rock, () => rock.monster.z > 58.5, 1.5))).toBe(0);
-    const grass = behindIt({ patches: [{ x: 50, z: 57, radius: 5, terrain: TALL }] });
+    expect(roars(until(rock, () => rock.monster.z > 50 + CONFIG.vision.darkRange, 1.5))).toBe(0);
+    const grass = behindIt({ patches: [{ x: 50, z: 56, radius: 5, terrain: TALL }] });
     expect(roars(run(grass, 1.5))).toBe(0);
   });
 
   it('leaves a hidden shepherd alone', () => {
-    const sim = behindIt({ patches: [{ x: 50, z: 50, radius: 2, terrain: TALL }] }, 5);
+    const sim = behindIt({ patches: [{ x: 50, z: 50, radius: 2, terrain: TALL }] }, CONFIG.vision.darkRange * CONFIG.vision.crouchFactor - 0.5);
     expect(roars(run(sim, 2, { crouch: true }))).toBe(0);
   });
 

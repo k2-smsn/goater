@@ -46,8 +46,8 @@ export const HINTS: readonly Hint[] = [
   },
   {
     id: 'light',
-    text: 'Click or press F for the flashlight.',
-    touchText: 'Tap the lamp for the flashlight.',
+    text: 'Click or press F for the flashlight. Hoofprints can only be read in its light.',
+    touchText: 'Tap the lamp for the flashlight. Hoofprints can only be read in its light.',
     when: (sim) => sim.time > 12 && !sim.player.lightOn && sim.monster.state === 'wander',
   },
   {

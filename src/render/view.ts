@@ -398,6 +398,11 @@ export class View {
 
   // ANIMALS
 
+  // Only the flashlight throws the shadow of an animal. Without it, a shadow would look as if there was a light.
+  private castsShadow(fade: number): boolean {
+    return fade > 0.4 && this.lightMix > 0;
+  }
+
   private drawMonster(sim: Simulation, alpha: number, dt: number): void {
     const { monster } = sim;
     const { mauling } = this;
@@ -417,7 +422,7 @@ export class View {
     this.trail.push(x, z, 0.75, 0.95);
     this.showRoar(sim, x, z, heading, dt);
     const eye = this.shared.night.uEye.value;
-    if (this.monsterFade > 0.4) this.sight.addShadow(x, z, eye.x, eye.y, 0.4);
+    if (this.castsShadow(this.monsterFade)) this.sight.addShadow(x, z, eye.x, eye.y, 0.4);
   }
 
   // The roar shows in the air, bends the grass around the monster, and shakes the picture when it is close.
@@ -451,7 +456,7 @@ export class View {
         this.addEyeShine(sim, model, fade);
         if (goat.speed > 0.2) this.trail.push(x, z, 0.55, 0.8);
         if (goat.home) continue;
-        if (fade > 0.4) this.sight.addShadow(x, z, eyeX, eyeZ, 0.3);
+        if (this.castsShadow(fade)) this.sight.addShadow(x, z, eyeX, eyeZ, 0.3);
         const wanted = herd.awake || goat.lit || herd.bar > 0.02 ? 1 : 0;
         this.bars.add(x, 1.72 + model.rig.lift, z, herd.bar, clamp(fade * wanted, 0, 1));
       }
