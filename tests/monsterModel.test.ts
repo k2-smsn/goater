@@ -33,7 +33,7 @@ function walking(changes: Partial<Monster>, footing: Footing = 'open') {
 }
 
 describe('the body of the monster', () => {
-  it.each([['wander', 1.9], ['wander', 4.6], ['search', 2.3], ['investigate', 3.6]] as const)('crawls on its hands and feet in %s at %s metres per second, with its head low', (state, speed) => {
+  it.each([['wander', 2.2], ['wander', 5.3], ['search', 2.7], ['investigate', 4.1]] as const)('crawls on its hands and feet in %s at %s metres per second, with its head low', (state, speed) => {
     const { step, place } = walking({ state, speed });
     for (let i = 0; i < 240; i++) {
       step();
@@ -46,7 +46,7 @@ describe('the body of the monster', () => {
   });
 
   it('runs on its feet in the open, bent over, and does not slide', () => {
-    const { step, run, place, monster } = walking({ state: 'chase', speed: 5.8 });
+    const { step, run, place, monster } = walking({ state: 'chase', speed: 6.2 });
     run(1);
     let slid = 0;
     let held = 0;
@@ -77,7 +77,7 @@ describe('the body of the monster', () => {
     expect(place(HEAD).y).toBeGreaterThan(1.1);
   });
 
-  it.each([1.9, 4.6])('does not slide its hands over the ground while it crawls at %s metres per second', (speed) => {
+  it.each([2.2, 5.3])('does not slide its hands over the ground while it crawls at %s metres per second', (speed) => {
     const { step, place, monster } = walking({ state: 'wander', speed });
     for (let i = 0; i < 90; i++) step();
     let slid = 0;
