@@ -213,6 +213,34 @@ describe('the crouch', () => {
   });
 });
 
+describe('sneaking', () => {
+  const [ARM_L, FORE_L, ARM_R, FORE_R] = [3, 4, 5, 6];
+
+  it('gets up on bent legs, and stays lower than while standing', () => {
+    const height = (changes: Partial<Player>) => {
+      const { step, place } = body(changes);
+      step(0, 90);
+      return place(HIPS).y;
+    };
+    const sneaking = height({ gait: 'crouch', crouching: true, vz: 1.6 });
+    expect(sneaking).toBeGreaterThan(height({ gait: 'crouch', crouching: true }) + 0.15);
+    expect(sneaking).toBeLessThan(height({}) - 0.25);
+  });
+
+  it.each([['walking', { vz: 3 }], ['sneaking', { gait: 'crouch', crouching: true, vz: 1.6 }]] as const)('swings the arms against the legs while %s', (_, changes) => {
+    const { step, place } = body(changes);
+    step(0, 90);
+    let together = 0;
+    for (let i = 0; i < 120; i++) {
+      step(0);
+      const legs = place(FEET[0]!).z - place(FEET[1]!).z;
+      const arms = place(FORE_L).sub(place(ARM_L)).z - place(FORE_R).sub(place(ARM_R)).z;
+      together += legs * arms;
+    }
+    expect(together).toBeLessThan(0);
+  });
+});
+
 describe('turning on the spot', () => {
   it.each([['standing', false], ['crouched', true]] as const)('only turns the upper body for a small turn while %s', (_, crouching) => {
     const { step, place, hips, model } = body({ crouching, lightOn: true });

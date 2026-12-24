@@ -80,17 +80,21 @@ const ROUND_RATE = 7;
 const ROUND_SLOWEST = 4;
 // THE CROUCH
 // Keeping still, the shepherd sits on the right heel with that knee near the ground, and the left knee is up. Sneaking, they
-// get up a little and step with bent knees. How high the hips are, how far they are behind the middle, and how far the
+// get up on bent legs and take long, low steps. How high the hips are, how far they are behind the middle, and how far the
 // upper body leans, for keeping still and for sneaking.
-const CROUCH_HIPS = [0.24, 0.35] as const;
-const SIT_BACK = [0.16, 0.18] as const;
+const CROUCH_HIPS = [0.24, 0.5] as const;
+const SIT_BACK = [0.16, 0.14] as const;
 const CROUCH_LEAN = [0.45, 0.62] as const;
 // Where a foot would stand flat, how far its heel is up, in radians, and how far its knee points out.
 const FLAT_FOOT = { x: 0.13, z: 0.15, tip: 0, out: 0.3 };
 const HEEL_SEAT = { x: 0.11, z: -0.25, tip: 1, out: 0.3 };
-// Metres between two steps, as they are heard, and how far ahead of the middle the feet step.
+// Metres between two steps, as they are heard, how far ahead of the middle the feet step, and the share of the time that a
+// foot stays on the ground. The body goes this far to the side and down with every step.
 const SNEAK_STEP = 0.7;
-const SNEAK_AHEAD = 0.1;
+const SNEAK_AHEAD = 0.03;
+const SNEAK_GROUNDED = 0.58;
+const SNEAK_SWAY = 0.022;
+const SNEAK_DIP = 0.02;
 // A little larger than life, like the monster.
 const SCALE = 1.08;
 // How much of the bend of the chest the hem of the shirt follows. The rest of it hangs down.
@@ -437,39 +441,45 @@ export class ShepherdModel {
     const flight = Math.cos(phase) ** 2 * 0.05 * running * stride;
     const sneaks = this.sneaks;
     const back = lerp(SIT_BACK[0], SIT_BACK[1], sneaks);
-    const low = lerp(CROUCH_HIPS[0], CROUCH_HIPS[1] + Math.cos(phase * 2) * 0.012 * stride, sneaks);
-    rig.bone(HIPS).position.set(Math.sin(phase) * 0.012 * stride - Math.sin(seat) * back * c, lerp(height + flight, low, c), -Math.cos(seat) * back * c);
+    // The weight is over the foot on the ground, and the body is lowest while both feet carry it.
+    const steps = smoothstep(0, 0.35, stride);
+    const low = lerp(CROUCH_HIPS[0], CROUCH_HIPS[1], sneaks) + Math.cos((phase * way - 0.25) * 2) * SNEAK_DIP * steps;
+    const sway = lerp(Math.sin(phase) * 0.012 * stride, -Math.cos(phase * way) * SNEAK_SWAY * steps, c);
+    rig.bone(HIPS).position.set(Math.cos(yaw) * sway - Math.sin(seat) * back * c, lerp(height + flight, low, c), -Math.sin(yaw) * sway - Math.cos(seat) * back * c);
     rig.turn(HIPS, 0, yaw, Math.cos(phase) * 0.035 * stride * (1 - c));
-    if (c > 0.001) this.bendLegs(wrap(seat - yaw), back, low, way);
+    if (c > 0.001) this.bendLegs(wrap(seat - yaw), back, low, way, sway);
   }
 
   // Moves the legs from standing or walking into the crouch. The feet are placed on the ground, and the knees follow. The
   // seat is measured from the way the hips face.
-  private bendLegs(seat: number, back: number, low: number, way: number): void {
+  private bendLegs(seat: number, back: number, low: number, way: number, sway: number): void {
     const { rig, phase, stride, shuffle, crouch: c, ankle, pole, turn } = this;
     const sneaks = this.sneaks;
     const steps = smoothstep(0, 0.35, stride);
     for (const [leg, shin, foot, side] of [[LEG_L, SHIN_L, FOOT_L, 1], [LEG_R, SHIN_R, FOOT_R, -1]] as const) {
       const rest = side > 0 ? FLAT_FOOT : HEEL_SEAT;
-      const part = (((phase * way) / (Math.PI * 2) + (side < 0 ? 0.5 : 0)) % 1 + 1) % 1;
-      // For half of the time the foot stays where it is on the ground, and for the other half it swings to the front.
-      const swing = Math.max(0, part * 2 - 1);
-      const half = (SNEAK_STEP / SCALE) * 0.5;
-      const ahead = part < 0.5 ? lerp(half, -half, part * 2) : lerp(-half, half, smoothstep(0, 1, swing));
+      // A step starts with the foot in front, as it does while walking. The foot stays where it is on the ground for a while,
+      // and then swings to the front again.
+      const turns = (phase * way) / (Math.PI * 2) - 0.25 + (side < 0 ? 0.5 : 0);
+      const part = turns - Math.floor(turns);
+      const grounded = part < SNEAK_GROUNDED;
+      const swing = Math.max(0, (part - SNEAK_GROUNDED) / (1 - SNEAK_GROUNDED));
+      const half = (SNEAK_STEP / SCALE) * SNEAK_GROUNDED;
+      const ahead = grounded ? lerp(half, -half, part / SNEAK_GROUNDED) : lerp(-half, half, smoothstep(0, 1, swing));
       const inAir = Math.sin(swing * Math.PI) * Math.max(steps, shuffle);
-      const heelUp = (part < 0.5 ? smoothstep(0.15, 0.5, part) : 1 - smoothstep(0, 0.7, swing)) * 0.75 * steps;
+      const heelUp = (grounded ? smoothstep(0.25, SNEAK_GROUNDED, part) : 1 - smoothstep(0, 0.75, swing)) * 0.95 * steps;
       const tip = lerp(rest.tip, heelUp, sneaks);
       // While the heel is up, the toes stay where they are.
       const flat = lerp(rest.z, SNEAK_AHEAD + ahead * steps, sneaks);
-      const x = side * lerp(rest.x, 0.12, sneaks);
-      const y = SOLE * Math.cos(tip) + TOES * Math.sin(tip) + inAir * 0.11 * sneaks;
+      const x = side * lerp(rest.x, 0.1, sneaks) - sway;
+      const y = SOLE * Math.cos(tip) + TOES * Math.sin(tip) + inAir * 0.1 * sneaks;
       const z = flat + TOES * (1 - Math.cos(tip)) + SOLE * Math.sin(tip);
       const upper = rig.bone(leg).rotation.x;
       const lower = upper + rig.bone(shin).rotation.x;
       const pitch = lower + rig.bone(foot).rotation.x;
       ankle.set(side * 0.024, -THIGH * Math.cos(upper) - SHANK * Math.cos(lower), -THIGH * Math.sin(upper) - SHANK * Math.sin(lower));
       ankle.lerp(this.spot.set(x + Math.sin(seat) * back - side * 0.1, y - low, z + Math.cos(seat) * back), c);
-      rig.reach(leg, shin, ankle, pole.set(side * lerp(0.03, lerp(rest.out, 0.3, sneaks), c), 0, 1).normalize(), SHANK, 'knee');
+      rig.reach(leg, shin, ankle, pole.set(side * lerp(0.03, lerp(rest.out, 0.18, sneaks), c), 0, 1).normalize(), SHANK, 'knee');
       turn.copy(rig.bone(leg).quaternion).multiply(rig.bone(shin).quaternion).invert();
       rig.bone(foot).quaternion.setFromEuler(this.angles.set(lerp(pitch, tip, c), 0, 0)).premultiply(turn);
     }
@@ -482,7 +492,7 @@ export class ShepherdModel {
     // Standing still for a while, they look around.
     const search = smoothstep(2.5, 4, this.waited) * (1 - this.aimed) * (1 - duck) * Math.sin(time * 0.53) * Math.sin(time * 0.29) * 0.9;
     // The shoulders turn against the hips. With the light on they are held still, so the beam does not swing.
-    const twist = Math.sin(phase) * 0.1 * stride * (1 - this.aimed) * (1 - c);
+    const twist = Math.sin(phase) * lerp(0.1, 0.14, c) * stride * (1 - this.aimed);
     const lean = this.lean + bend + heave + duck * 0.2;
     rig.turn(CHEST, lean, twist - yaw, Math.sin(phase) * 0.03 * stride * (1 - c));
     rig.turn(HEM, lean * HEM_FOLLOWS, (twist - yaw) * 0.4, 0);
@@ -512,19 +522,21 @@ export class ShepherdModel {
   private poseArms(yaw: number): void {
     const { rig, phase, stride, running, bend, crouch: c, aimed } = this;
     const duck = this.fright ** 2;
-    const swing = Math.sin(phase) * lerp(0.42, 0.2, running) * stride * (1 - c * 0.7);
+    const swing = Math.sin(phase) * lerp(0.42, 0.2, running) * stride;
+    // Keeping still, the arms reach down. Sneaking, the hands stay up in front of the body.
+    const hands = this.sneaks;
     // In a crouch, the arms make up for the bend of the back.
     // The arm that holds the flashlight. The forearm makes up for everything the body does, so the flashlight always points
     // along its light.
-    rig.turn(ARM_R, lerp(0.05 - swing * 0.9 - bend - c * 0.3 - running * 0.1, -0.62 - bend - c * 0.35, aimed), 0, -0.14);
-    rig.turn(FORE_R, -0.25 - running * 1 - c * 0.75, 0, 0);
+    rig.turn(ARM_R, lerp(0.05 - swing * 0.9 - bend - c * lerp(0.3, 0.02, hands) - running * 0.1, -0.62 - bend - c * lerp(0.35, 0.15, hands), aimed), 0, -0.14);
+    rig.turn(FORE_R, -0.25 - running * 1 - c * lerp(0.75, 1, hands), 0, 0);
     this.held.identity();
     for (const bone of [HIPS, CHEST, ARM_R]) this.held.multiply(rig.bone(bone).quaternion);
     this.turn.setFromEuler(this.angles.set(POINTS_DOWN - Math.PI / 2, POINTS_IN, 0));
     rig.bone(FORE_R).quaternion.slerp(this.turn.premultiply(this.held.invert()), aimed);
     // The free arm swings. It holds the hat while running, pushes the grass aside, and goes to the mouth for a whistle.
-    rig.turn(ARM_L, 0.02 + swing - bend - c * 0.4 - duck * 0.7, 0, 0.13 + duck * 0.2);
-    rig.turn(FORE_L, -0.22 - Math.max(0, -swing) * 0.6 - c * 0.45 - duck * 1.3, 0, 0);
+    rig.turn(ARM_L, 0.02 + swing - bend - c * lerp(0.4, 0.05, hands) - duck * 0.7, 0, 0.13 + duck * 0.2);
+    rig.turn(FORE_L, -0.22 - Math.max(0, -swing) * 0.6 - c * lerp(0.45, 1.05, hands) - duck * 1.3, 0, 0);
     this.reachWith(running * (1 - this.whistling), 0.09, 0.33, 0.16, 0.8, 0.1, -0.35);
     const sweep = Math.sin(phase * 0.5) * 0.12;
     this.reachWith(this.inGrass * (1 - running) * (1 - c * 0.6) * (1 - this.whistling), 0.14 + sweep, -0.06, 0.43, 0.7, -0.7, -0.4);
