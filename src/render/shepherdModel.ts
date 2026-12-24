@@ -26,6 +26,7 @@ const HAT = 11;
 const TORCH = 12;
 const FOOT_L = 13;
 const FOOT_R = 14;
+const HEM = 15;
 
 const BONES: BoneSpec[] = [
   { parent: -1, at: [0, 0.86, 0] },
@@ -43,6 +44,7 @@ const BONES: BoneSpec[] = [
   { parent: FORE_R, at: [0, 0, 0] },
   { parent: SHIN_L, at: [0, -0.37, 0] },
   { parent: SHIN_R, at: [0, -0.37, 0] },
+  { parent: HIPS, at: [0, 0.08, 0] },
 ];
 
 // The shirt is washed out and light enough to stand out from the ground, but it is cooler and darker than any goat.
@@ -76,8 +78,23 @@ const TWIST = 1.5;
 const MOST_TWIST = 1.75;
 const ROUND_RATE = 7;
 const ROUND_SLOWEST = 4;
-// How far the hips move back in a crouch, so the shepherd stays above the feet.
-const SIT_BACK = 0.2;
+// THE CROUCH
+// Keeping still, the shepherd sits on the right heel with that knee near the ground, and the left knee is up. Sneaking, they
+// get up a little and step with bent knees. How high the hips are, how far they are behind the middle, and how far the
+// upper body leans, for keeping still and for sneaking.
+const CROUCH_HIPS = [0.27, 0.38] as const;
+const SIT_BACK = [0.16, 0.18] as const;
+const CROUCH_LEAN = [0.89, 1.08] as const;
+// Where a foot would stand flat, how far its heel is up, in radians, and how far its knee points out.
+const FLAT_FOOT = { x: 0.13, z: 0.15, tip: 0, out: 0.3 };
+const HEEL_SEAT = { x: 0.11, z: -0.25, tip: 1, out: 0.3 };
+// Metres between two steps, as they are heard, and how far ahead of the middle the feet step.
+const SNEAK_STEP = 0.7;
+const SNEAK_AHEAD = 0.1;
+// A little larger than life, like the monster.
+const SCALE = 1.08;
+// How much of the bend of the chest the hem of the shirt follows. The rest of it hangs down.
+const HEM_FOLLOWS = 0.3;
 // How much of the brightness is left without the flashlight, in the open and while hidden deep in the grass.
 const IN_DARK = 0.42;
 const HIDDEN = 0.1;
@@ -85,11 +102,17 @@ const HIDDEN = 0.1;
 function shirt(): THREE.BufferGeometry[] {
   const front = (y: number) => lerp(0.142, 0.128, clamp((y + 0.1) / 0.5, 0, 1));
   const parts = [
-    // It hangs over the slacks, longer at the back than at the front, where the belt shows.
+    // It hangs over the slacks, longer at the back than at the front, where the belt shows. The hem is a part of its own, so
+    // it keeps hanging when the shepherd bends.
     skin([
       { at: [0, -0.17, 0], wide: 0.2, deep: 0.15, light: 0.72, rise: 0.055 },
       { at: [0, -0.1, 0], wide: 0.196, deep: 0.147, light: 0.9, rise: 0.02 },
-      { at: [0, 0.02, 0], wide: 0.183, deep: 0.135 },
+      { at: [0, 0, 0], wide: 0.183, deep: 0.135 },
+      { at: [0, 0.07, 0], wide: 0.166, deep: 0.119 },
+    ], SHIRT, HEM, { sides: 18, folds: 0.045, seed: 21 }),
+    skin([
+      { at: [0, -0.06, 0], wide: 0.158, deep: 0.11 },
+      { at: [0, 0.02, 0], wide: 0.184, deep: 0.135 },
       { at: [0, 0.14, 0], wide: 0.186, deep: 0.132, light: 0.94 },
       { at: [0, 0.28, 0], wide: 0.203, deep: 0.135, light: 1.04 },
       { at: [0, 0.4, 0], wide: 0.214, deep: 0.13, light: 1.08 },
@@ -111,8 +134,9 @@ function shirt(): THREE.BufferGeometry[] {
   ];
   for (let i = 0; i < 6; i++) {
     const y = -0.06 + i * 0.098;
-    parts.push(box([0.03, 0.1, 0.008], [0, y, front(y) + 0.002], SHIRT_WORN, CHEST, [i > 3 ? 0.18 : 0, 0, 0]));
-    parts.push(ball([0.016, 0.016, 0.01], [0, y, front(y) + 0.01], SHIRT_DARK, CHEST, 1));
+    const part = y < 0 ? HEM : CHEST;
+    parts.push(box([0.03, 0.1, 0.008], [0, y, front(y) + 0.002], SHIRT_WORN, part, [i > 3 ? 0.18 : 0, 0, 0]));
+    parts.push(ball([0.016, 0.016, 0.01], [0, y, front(y) + 0.01], SHIRT_DARK, part, 1));
   }
   return parts;
 }
@@ -299,6 +323,7 @@ export class ShepherdModel {
   private shuffle = 0;
   private readonly target = new THREE.Vector3();
   private readonly pole = new THREE.Vector3();
+  private readonly ankle = new THREE.Vector3();
   private readonly swung = [new THREE.Quaternion(), new THREE.Quaternion()] as const;
   // How the shepherd stood when the monster caught them, which the fall starts from.
   private stood: { hips: THREE.Vector3; facing: number; turns: THREE.Quaternion[] } | null = null;
@@ -314,9 +339,9 @@ export class ShepherdModel {
     this.rig = new Rig(BONES, createGeometry(), shared);
     this.rig.uniforms.uRim.value = 0.3;
     this.rig.uniforms.uHaze.value = 0.35;
-    this.rig.root.scale.setScalar(1.08);
+    this.rig.root.scale.setScalar(SCALE);
     // The chest turns first and bends after that, so the shepherd bends towards where they look, wherever the hips point.
-    this.rig.bone(CHEST).rotation.order = 'YXZ';
+    for (const bone of [CHEST, HEM]) this.rig.bone(bone).rotation.order = 'YXZ';
   }
 
   // Grass is how tall the grass is where the shepherd stands, from 0 to 1.
@@ -339,7 +364,7 @@ export class ShepherdModel {
     this.fright = Math.max(0, this.fright - dt * 1.6);
     this.waited = speed > 0.2 ? 0 : this.waited + dt;
     // One turn of the phase is two steps, as long as the steps that are heard.
-    const stepLength = lerp(lerp(0.8, 1.25, this.running), 0.7, this.crouch);
+    const stepLength = lerp(lerp(0.8, 1.25, this.running), SNEAK_STEP, this.crouch);
     this.phase += (clamp(player.walked - this.lastWalked, 0, 1) * Math.PI) / stepLength;
     this.lastWalked = player.walked;
 
@@ -359,8 +384,13 @@ export class ShepherdModel {
     const yaw = wrap(this.planted - facing);
     this.poseLegs(yaw, wrap(this.seat - facing), back ? -1 : 1);
     this.poseBody(yaw, time);
-    this.poseArms();
+    this.poseArms(yaw);
     rig.sync();
+  }
+
+  // How much of a crouch is sneaking, from 0 for keeping still to 1. Turning round takes steps as well.
+  private get sneaks(): number {
+    return Math.max(smoothstep(0, 0.35, this.stride), this.shuffle);
   }
 
   // The feet and the hips stay while the upper body follows the aim. Once the aim is further round than a body can twist,
@@ -379,7 +409,7 @@ export class ShepherdModel {
   private poseLegs(yaw: number, seat: number, way: number): void {
     const { rig, phase, stride, running, crouch: c } = this;
     const shuffle = this.shuffle * (1 - stride);
-    const reach = lerp(lerp(0.42, 0.72, running), 0.26, c) * stride;
+    const reach = lerp(0.42, 0.72, running) * stride;
     let height = 0;
     for (const [leg, shin, foot, side] of [[LEG_L, SHIN_L, FOOT_L, 1], [LEG_R, SHIN_R, FOOT_R, -1]] as const) {
       const at = phase * way + (side < 0 ? Math.PI : 0);
@@ -387,12 +417,10 @@ export class ShepherdModel {
       // The knee bends while the foot is in the air, which is when the leg moves forward.
       const inAir = Math.max(0, Math.cos(at));
       const fold = inAir * (lerp(0.95, 1.65, running) * stride + 0.75 * shuffle) + 0.1 * stride;
-      const squat = side > 0 ? 1.62 : 1.2;
-      const thigh = -forward - fold * 0.35 - c * squat;
-      const shank = thigh + fold * (1 - c * 0.5) + c * (side > 0 ? 2.1 : 2.45);
-      // The foot is flat while it carries the shepherd. The toes point up before it lands and down when it pushes off, and
-      // the back foot of a crouch stands on its toes.
-      const tip = (Math.max(0, -Math.sin(at)) * 0.55 - Math.max(0, Math.sin(at)) * 0.22) * stride * way * (1 - c) + c * (side > 0 ? 0 : 0.7);
+      const thigh = -forward - fold * 0.35;
+      const shank = thigh + fold;
+      // The foot is flat while it carries the shepherd. The toes point up before it lands and down when it pushes off.
+      const tip = (Math.max(0, -Math.sin(at)) * 0.55 - Math.max(0, Math.sin(at)) * 0.22) * stride * way;
       const pitch = tip + inAir * 0.25 * stride;
       rig.turn(leg, thigh, 0, side * 0.03);
       rig.turn(shin, shank - thigh, 0, 0);
@@ -402,9 +430,44 @@ export class ShepherdModel {
     }
     // The hips are as high as the leg that carries them, so that foot is always on the ground. A run has a short flight.
     const flight = Math.cos(phase) ** 2 * 0.05 * running * stride;
-    const back = c * SIT_BACK;
-    rig.bone(HIPS).position.set(Math.sin(phase) * 0.012 * stride - Math.sin(seat) * back, height + flight, -Math.cos(seat) * back);
+    const sneaks = this.sneaks;
+    const back = lerp(SIT_BACK[0], SIT_BACK[1], sneaks);
+    const low = lerp(CROUCH_HIPS[0], CROUCH_HIPS[1] + Math.cos(phase * 2) * 0.012 * stride, sneaks);
+    rig.bone(HIPS).position.set(Math.sin(phase) * 0.012 * stride - Math.sin(seat) * back * c, lerp(height + flight, low, c), -Math.cos(seat) * back * c);
     rig.turn(HIPS, 0, yaw, Math.cos(phase) * 0.035 * stride * (1 - c));
+    if (c > 0.001) this.bendLegs(wrap(seat - yaw), back, low, way);
+  }
+
+  // Moves the legs from standing or walking into the crouch. The feet are placed on the ground, and the knees follow. The
+  // seat is measured from the way the hips face.
+  private bendLegs(seat: number, back: number, low: number, way: number): void {
+    const { rig, phase, stride, shuffle, crouch: c, ankle, pole, turn } = this;
+    const sneaks = this.sneaks;
+    const steps = smoothstep(0, 0.35, stride);
+    for (const [leg, shin, foot, side] of [[LEG_L, SHIN_L, FOOT_L, 1], [LEG_R, SHIN_R, FOOT_R, -1]] as const) {
+      const rest = side > 0 ? FLAT_FOOT : HEEL_SEAT;
+      const part = (((phase * way) / (Math.PI * 2) + (side < 0 ? 0.5 : 0)) % 1 + 1) % 1;
+      // For half of the time the foot stays where it is on the ground, and for the other half it swings to the front.
+      const swing = Math.max(0, part * 2 - 1);
+      const half = (SNEAK_STEP / SCALE) * 0.5;
+      const ahead = part < 0.5 ? lerp(half, -half, part * 2) : lerp(-half, half, smoothstep(0, 1, swing));
+      const inAir = Math.sin(swing * Math.PI) * Math.max(steps, shuffle);
+      const heelUp = (part < 0.5 ? smoothstep(0.15, 0.5, part) : 1 - smoothstep(0, 0.7, swing)) * 0.75 * steps;
+      const tip = lerp(rest.tip, heelUp, sneaks);
+      // While the heel is up, the toes stay where they are.
+      const flat = lerp(rest.z, SNEAK_AHEAD + ahead * steps, sneaks);
+      const x = side * lerp(rest.x, 0.12, sneaks);
+      const y = SOLE * Math.cos(tip) + TOES * Math.sin(tip) + inAir * 0.11 * sneaks;
+      const z = flat + TOES * (1 - Math.cos(tip)) + SOLE * Math.sin(tip);
+      const upper = rig.bone(leg).rotation.x;
+      const lower = upper + rig.bone(shin).rotation.x;
+      const pitch = lower + rig.bone(foot).rotation.x;
+      ankle.set(side * 0.024, -THIGH * Math.cos(upper) - SHANK * Math.cos(lower), -THIGH * Math.sin(upper) - SHANK * Math.sin(lower));
+      ankle.lerp(this.spot.set(x + Math.sin(seat) * back - side * 0.1, y - low, z + Math.cos(seat) * back), c);
+      rig.reach(leg, shin, ankle, pole.set(side * lerp(0.03, lerp(rest.out, 0.3, sneaks), c), 0, 1).normalize(), SHANK, 'knee');
+      turn.copy(rig.bone(leg).quaternion).multiply(rig.bone(shin).quaternion).invert();
+      rig.bone(foot).quaternion.setFromEuler(this.angles.set(lerp(pitch, tip, c), 0, 0)).premultiply(turn);
+    }
   }
 
   private poseBody(yaw: number, time: number): void {
@@ -415,8 +478,12 @@ export class ShepherdModel {
     const search = smoothstep(2.5, 4, this.waited) * (1 - this.aimed) * (1 - duck) * Math.sin(time * 0.53) * Math.sin(time * 0.29) * 0.9;
     // The shoulders turn against the hips. With the light on they are held still, so the beam does not swing.
     const twist = Math.sin(phase) * 0.1 * stride * (1 - this.aimed) * (1 - c);
-    rig.turn(CHEST, this.lean + c * 1.2 + heave + duck * 0.2, twist - yaw, Math.sin(phase) * 0.03 * stride);
-    rig.turn(HEAD, -this.lean * 0.6 - c * 0.95 - heave * 0.6 + duck * 0.22, -twist * 0.8 + search, 0);
+    const bend = c * lerp(CROUCH_LEAN[0], CROUCH_LEAN[1], this.sneaks);
+    const lean = this.lean + bend + heave + duck * 0.2;
+    rig.turn(CHEST, lean, twist - yaw, Math.sin(phase) * 0.03 * stride * (1 - c));
+    rig.turn(HEM, lean * HEM_FOLLOWS, (twist - yaw) * 0.4, 0);
+    // In a crouch the face stays up and looks ahead.
+    rig.turn(HEAD, -this.lean * 0.6 - bend * 0.9 - heave * 0.6 + duck * 0.22, -twist * 0.8 + search, 0);
   }
 
   // How far the chest moves with the breath. It gets deeper after a run.
@@ -438,14 +505,14 @@ export class ShepherdModel {
     return place.set(0, 0.05, 0.14).applyMatrix4(this.rig.bone(HEAD).matrixWorld);
   }
 
-  private poseArms(): void {
+  private poseArms(yaw: number): void {
     const { rig, phase, stride, running, crouch: c, aimed } = this;
     const duck = this.fright ** 2;
     const swing = Math.sin(phase) * lerp(0.42, 0.2, running) * stride * (1 - c * 0.7);
     // The arm that holds the flashlight. The forearm makes up for everything the body does, so the flashlight always points
     // along its light.
-    rig.turn(ARM_R, lerp(0.05 - swing * 0.9 - c * 1.3 - running * 0.1, -0.62 - c * 1.65, aimed), 0, -0.14);
-    rig.turn(FORE_R, -0.25 - running * 1 - c * 1.1, 0, 0);
+    rig.turn(ARM_R, lerp(0.05 - swing * 0.9 - c * 1.25 - running * 0.1, -0.62 - c * 1.3, aimed), 0, -0.14);
+    rig.turn(FORE_R, -0.25 - running * 1 - c * 0.75, 0, 0);
     this.held.identity();
     for (const bone of [HIPS, CHEST, ARM_R]) this.held.multiply(rig.bone(bone).quaternion);
     this.turn.setFromEuler(this.angles.set(POINTS_DOWN - Math.PI / 2, POINTS_IN, 0));
@@ -456,7 +523,19 @@ export class ShepherdModel {
     this.reachWith(running * (1 - this.whistling), 0.09, 0.33, 0.16, 0.8, 0.1, -0.35);
     const sweep = Math.sin(phase * 0.5) * 0.12;
     this.reachWith(this.inGrass * (1 - running) * (1 - c * 0.6) * (1 - this.whistling), 0.14 + sweep, -0.06, 0.43, 0.7, -0.7, -0.4);
+    this.restOnKnee(c * (1 - this.sneaks) * (1 - this.whistling) * (1 - duck) * (1 - smoothstep(0.5, 1, Math.abs(yaw))));
     this.reachWith(this.whistling, -0.17, 0.17, 0.17, 0.75, -0.75, 0.05);
+  }
+
+  // Keeping still in a crouch, the free hand lies on the knee that is up.
+  private restOnKnee(share: number): void {
+    if (share < 0.01) return;
+    const { rig, spot } = this;
+    rig.root.updateMatrixWorld(true);
+    spot.setFromMatrixPosition(rig.bone(SHIN_L).matrixWorld);
+    spot.y += 0.1;
+    spot.applyMatrix4(this.free.copy(rig.bone(CHEST).matrixWorld).invert()).sub(rig.bone(ARM_L).position);
+    this.reachWith(share, spot.x, spot.y, spot.z, 1, 0.1, -0.5);
   }
 
   // Moves the free hand towards a place, measured from its shoulder, with the elbow pointing the given way.
@@ -486,6 +565,7 @@ export class ShepherdModel {
     rig.turn(HIPS, -1.52, 0, fight(9, 0) * 0.1);
     // Every strike twists the chest and snaps the head to the side. Lifted by the chest, the head falls back.
     rig.turn(CHEST, 0.1 + struggle * 0.22 - Math.max(left, right) * 0.16 + shaken * 0.16 + lifted * 0.8, jolt * 0.5, jolt * 0.12);
+    rig.turn(HEM, 0.05 + struggle * 0.1 + lifted * 0.3, jolt * 0.2, 0);
     rig.turn(HEAD, 0.1 + struggle * 0.3 + shaken * 0.35 - lifted * 0.9, fight(9, 1) * 0.5 * (1 - shaken) + jolt * 0.85 + still * 0.65 * (1 - shaken), 0);
     // The arms are held up against the monster, and drop to the sides at the end.
     rig.turn(ARM_L, lerp(0.02, -1.45, struggle) + fight(15, 0) * 0.5 - shaken * 0.4, 0, lerp(1.15, 0.12, struggle) + shaken * 0.3);

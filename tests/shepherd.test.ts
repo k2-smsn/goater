@@ -162,6 +162,57 @@ describe('the way the body leans', () => {
   });
 });
 
+describe('the crouch', () => {
+  const [CHEST, ARM_L, FORE_L, SHIN_L, SHIN_R, HEM] = [1, 3, 4, 8, 10, 15];
+
+  it('sits low with the back up, one knee near the ground and the other one raised', () => {
+    const { step, place } = body({ gait: 'crouch', crouching: true });
+    step(0, 90);
+    const back = place(HEAD).sub(place(CHEST));
+    expect(Math.atan2(back.z, back.y)).toBeLessThan(1.05);
+    expect(place(SHIN_R).y).toBeGreaterThan(0.05);
+    expect(place(SHIN_R).y).toBeLessThan(0.2);
+    expect(place(SHIN_L).y).toBeGreaterThan(place(SHIN_R).y + 0.2);
+  });
+
+  it('rests the free hand on the raised knee', () => {
+    const { step, place, model } = body({ gait: 'crouch', crouching: true });
+    step(0, 90);
+    const hand = new THREE.Vector3(0, -0.3, 0).applyMatrix4(model.rig.bone(FORE_L).matrixWorld);
+    expect(hand.distanceTo(place(SHIN_L))).toBeLessThan(0.14);
+    expect(place(FORE_L).distanceTo(place(ARM_L))).toBeCloseTo(0.3 * 1.08);
+  });
+
+  it('lets the hem of the shirt hang down', () => {
+    const { step, model } = body({ gait: 'crouch', crouching: true });
+    step(0, 90);
+    const down = new THREE.Vector3(0, -1, 0).transformDirection(model.rig.bone(HEM).matrixWorld);
+    expect(down.y).toBeLessThan(-0.9);
+  });
+
+  it.each([['ahead', 0], ['backwards', Math.PI]])('sneaks %s without sliding its feet or pushing them into the ground', (_, way) => {
+    const { step, place, model } = body({ gait: 'crouch', crouching: true, vx: Math.sin(way) * 1.6, vz: Math.cos(way) * 1.6 });
+    step(0, 120);
+    // The tip of the boot, which stays in its place while the heel comes up.
+    const toes = () => FEET.map((foot) => new THREE.Vector3(0, -0.06, 0.17).applyMatrix4(model.rig.bone(foot).matrixWorld));
+    let slid = 0;
+    let held = 0;
+    for (let i = 0; i < 120; i++) {
+      const before = toes();
+      step(0);
+      for (const knee of [SHIN_L, SHIN_R]) expect(place(knee).y).toBeGreaterThan(0.05);
+      toes().forEach((now, foot) => {
+        expect(now.y).toBeGreaterThan(-0.02);
+        if (now.y > 0.02 || before[foot]!.y > 0.02) return;
+        slid += Math.abs(now.z - before[foot]!.z + Math.cos(way) * 1.6 * FRAME);
+        held += 1.6 * FRAME;
+      });
+    }
+    expect(held).toBeGreaterThan(1.5);
+    expect(slid / held).toBeLessThan(0.25);
+  });
+});
+
 describe('turning on the spot', () => {
   it.each([['standing', false], ['crouched', true]] as const)('only turns the upper body for a small turn while %s', (_, crouching) => {
     const { step, place, hips, model } = body({ crouching, lightOn: true });
