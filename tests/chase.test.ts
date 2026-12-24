@@ -213,7 +213,8 @@ describe('a chase', () => {
     run(sim, 0.1, { toggleLight: true });
     const { targetX, targetZ } = sim.monster;
     Object.assign(sim.player, { x: 62, z: 50 });
-    run(sim, 0.3, { whistle: true });
+    sim.makeNoise(62, 50, 24);
+    run(sim, 0.3);
     expect(sim.monster).toMatchObject({ state: 'chase', targetX, targetZ });
   });
 });

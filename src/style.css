@@ -386,16 +386,12 @@ body {
 }
 
 .pad.lamp {
-  bottom: 190px;
+  bottom: 104px;
   border-color: rgb(224 164 92 / 75%);
   color: var(--lamp);
 }
 
 .pad.crouch {
-  bottom: 104px;
-}
-
-.pad.whistle {
   bottom: 18px;
 }
 

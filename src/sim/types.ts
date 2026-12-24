@@ -10,17 +10,15 @@ export interface Input {
   run: boolean;
   crouch: boolean;
   toggleLight: boolean;
-  whistle: boolean;
 }
 
 export function idleInput(): Input {
-  return { moveX: 0, moveZ: 0, aim: 0, run: false, crouch: false, toggleLight: false, whistle: false };
+  return { moveX: 0, moveZ: 0, aim: 0, run: false, crouch: false, toggleLight: false };
 }
 
 export type EventKind =
   | 'step'
   | 'lift'
-  | 'whistle'
   | 'lightOn'
   | 'lightOff'
   | 'batteryEmpty'

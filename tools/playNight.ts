@@ -60,7 +60,6 @@ async function press(page: Page, input: Input): Promise<void> {
   if (input.moveZ < -0.38) wanted.add('KeyW');
   if (input.run) wanted.add('ShiftLeft');
   if (input.crouch) wanted.add('Space');
-  if (input.whistle) wanted.add('KeyE');
   for (const key of held) if (!wanted.has(key)) await page.keyboard.up(key);
   for (const key of wanted) if (!held.has(key)) await page.keyboard.down(key);
   held.clear();

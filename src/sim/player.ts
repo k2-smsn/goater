@@ -27,14 +27,12 @@ export class Player {
   lightOn = false;
   battery = 1;
   hidden = false;
-  whistling = false;
   // Distance walked since the start.
   walked = 0;
   // Steps taken since the start, as they are seen and heard. A foot lands on every whole number.
   paces = FIRST_PACE;
   prevPaces = FIRST_PACE;
   private sinceStep = 0;
-  private sinceWhistle = 99;
 
   constructor(x: number, z: number) {
     this.x = this.prevX = x;
@@ -50,7 +48,6 @@ export class Player {
     this.updateLight(sim, input, dt);
     this.move(sim, input, dt);
     this.hidden = this.crouching && !this.lightOn && sim.field.terrainAt(this.x, this.z) === TALL;
-    this.whistle(sim, input, dt);
   }
 
   get speed(): number {
@@ -120,15 +117,6 @@ export class Player {
     const lifts = Math.floor(this.paces) + LIFTS_AT[this.gait];
     if (this.prevPaces <= lifts && this.paces > lifts) sim.emit('lift', this.x, this.z, effort);
     if (Math.floor(this.paces) > Math.floor(this.prevPaces)) sim.emit('step', this.x, this.z, effort);
-  }
-
-  private whistle(sim: Simulation, input: Input, dt: number): void {
-    this.whistling = input.whistle;
-    this.sinceWhistle += dt;
-    if (!input.whistle || this.sinceWhistle < CONFIG.noise.whistleEvery) return;
-    this.sinceWhistle = 0;
-    sim.emit('whistle', this.x, this.z, 1);
-    sim.makeNoise(this.x, this.z, CONFIG.noise.whistle);
   }
 }
 

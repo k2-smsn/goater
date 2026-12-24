@@ -98,7 +98,6 @@ export class ShepherdModel {
   private fast = 0;
   private aimed = 0;
   private inGrass = 0;
-  private whistling = 0;
   private hidden = 0;
   // How much out of breath the shepherd is, from 0 to 1, and where they are in a breath.
   private tired = 0;
@@ -214,7 +213,6 @@ export class ShepherdModel {
     this.fast = lerp(this.fast, clamp((speed - 1.4) / 4, 0, 1), ease);
     this.aimed = lerp(this.aimed, player.lightOn ? 1 : 0, ease);
     this.inGrass = lerp(this.inGrass, place.grass > 0.5 && walks ? 1 : 0, ease * 0.5);
-    this.whistling = lerp(this.whistling, player.whistling ? 1 : 0, ease);
     this.hidden = lerp(this.hidden, player.hidden ? 1 : 0, ease * 0.4);
     rig.uniforms.uInDark.value = lerp(IN_DARK, HIDDEN, this.hidden);
     const runs = player.gait === 'run' && player.speed > 3.2;
@@ -562,14 +560,13 @@ export class ShepherdModel {
     for (const bone of [HIPS, SPINE, CHEST, ARM_R]) this.held.multiply(rig.bone(bone).quaternion);
     this.turn.setFromEuler(this.angles.set(POINTS_DOWN - Math.PI / 2, POINTS_IN, 0));
     rig.bone(FORE_R).quaternion.slerp(this.turn.premultiply(this.held.invert()), aimed);
-    // The free arm also pushes the grass aside, rests on a knee, and goes to the mouth for a whistle.
+    // The free arm also pushes the grass aside, and rests on a knee.
     const sweep = Math.sin(this.phase * 0.5) * 0.12;
-    this.reachWith(this.inGrass * (1 - smoothstep(0.6, 0.9, fast)) * (1 - c * 0.6) * (1 - this.whistling), 0.14 + sweep, -0.06, 0.43, 0.7, -0.7, -0.4);
-    const onKnee = c * (1 - this.sneaks) * (1 - this.whistling) * (1 - duck) * (1 - smoothstep(0.5, 1, Math.abs(yaw)));
+    this.reachWith(this.inGrass * (1 - smoothstep(0.6, 0.9, fast)) * (1 - c * 0.6), 0.14 + sweep, -0.06, 0.43, 0.7, -0.7, -0.4);
+    const onKnee = c * (1 - this.sneaks) * (1 - duck) * (1 - smoothstep(0.5, 1, Math.abs(yaw)));
     this.restOnKnee(onKnee);
-    this.reachWith(this.whistling, -0.17, 0.17, 0.17, 0.75, -0.75, 0.05);
     const loose = clamp(this.handL.follow(-0.16 - this.foreL.speed * 0.05, dt), -0.75, 0.6);
-    rig.turn(HAND_L, loose * (1 - Math.max(onKnee, this.whistling)), 0, 0);
+    rig.turn(HAND_L, loose * (1 - onKnee), 0, 0);
   }
 
   // Keeping still in a crouch, the free hand lies on the knee that is up.

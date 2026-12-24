@@ -65,7 +65,6 @@ export class Controls {
     state.run = held.has('ShiftLeft') || held.has('ShiftRight') || touch.state.run;
     if (state.run && moving) this.crouchLocked = false;
     state.crouch = held.has('Space') || this.crouchLocked || touch.state.crouch;
-    state.whistle = held.has('KeyE') || touch.state.whistle;
     if (this.usesTouch) this.aimByTouch(moving);
     else this.aimByMouse(camera, playerX, playerZ);
     state.toggleLight = this.lightPressed;

@@ -12,7 +12,6 @@ const RECIPES = {
   short: [1, 2, 3, 4].map((seed) => () => synth.stepShort(seed)),
   tall: [5, 6, 7, 8].map((seed) => () => synth.stepTall(seed)),
   hoof: [1, 2, 3].map((seed) => () => synth.hoof(seed)),
-  whistle: [synth.whistle],
   click: [() => synth.click(false)],
   clack: [() => synth.click(true)],
   heart: [synth.heartbeat],

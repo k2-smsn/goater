@@ -51,7 +51,6 @@ export class Herd {
   bar = 0;
   state: HerdState = 'frozen';
   awake = false;
-  leading = false;
   private sinceLit = 99;
   // How well the light worked when it last fell on the herd, from 0 to 1.
   private light = 1;
@@ -134,7 +133,6 @@ export class Herd {
 
   private freeze(sim: Simulation): void {
     this.awake = false;
-    this.leading = false;
     this.boltLeft = 0;
     const lead = this.goats[0]!;
     sim.emit('freeze', lead.x, lead.z, 1);
@@ -143,7 +141,6 @@ export class Herd {
   private absorb(sim: Simulation, other: Herd): void {
     this.goats.push(...other.goats);
     this.bar = 1;
-    this.leading ||= other.leading;
     sim.removeHerd(other);
     const lead = this.goats[0]!;
     sim.emit('join', lead.x, lead.z, 1);
@@ -157,7 +154,6 @@ export class Herd {
   // WALKING
 
   private walk(sim: Simulation, dt: number): void {
-    this.leading = sim.player.whistling && this.hearsWhistle(sim) && (this.leading || this.lit);
     if (this.boltLeft > 0) this.boltLeft -= dt;
     this.shareLight(sim);
     for (const goat of this.goats) {
@@ -182,11 +178,6 @@ export class Herd {
     goats.forEach((goat, i) => this.places.set(goat, places[i]!));
   }
 
-  private hearsWhistle(sim: Simulation): boolean {
-    const { x, z } = sim.player;
-    return this.goats.some((goat) => !goat.home && distance(goat.x, goat.z, x, z) < CONFIG.goat.whistleRadius);
-  }
-
   private walkGoat(sim: Simulation, goat: Goat, dt: number): void {
     const g = CONFIG.goat;
     goat.homing = sim.baseDistance(goat.x, goat.z) < (goat.homing ? CONFIG.base.goatGivesUp : CONFIG.base.goatLight);
@@ -206,10 +197,9 @@ export class Herd {
   // Without any light a goat stands still, until its bar is empty and it freezes.
   private wish(sim: Simulation, goat: Goat): Wish | null {
     if (this.boltLeft > 0) return { heading: this.boltHeading, haste: 1 };
-    if (this.leading) return this.towards(sim, goat, sim.player, CONFIG.goat.followGap, 1);
     if (goat.homing) return this.intoBarn(sim, goat);
     const place = this.places.get(goat);
-    return place === undefined ? null : this.towards(sim, goat, place, CONFIG.goat.middleGap, LAST_STEP);
+    return place === undefined ? null : this.towards(sim, goat, place);
   }
 
   // The gate of the barn is narrow, so a goat finds it by itself once it is in the light of the lantern.
@@ -218,14 +208,15 @@ export class Herd {
     return { heading: headingOf(way.x, way.z), haste: 1 };
   }
 
-  // Goes round what is in the way, slows down over the last part, and stops at a gap before the place, or behind a goat
-  // that already stands there.
-  private towards(sim: Simulation, goat: Goat, place: Spot, gap: number, slowing: number): Wish | null {
+  // Goes round what is in the way, slows down over the last part, and stops at the place, or behind a goat that already
+  // stands there.
+  private towards(sim: Simulation, goat: Goat, place: Spot): Wish | null {
+    const gap = CONFIG.goat.middleGap;
     const away = distance(goat.x, goat.z, place.x, place.z);
     if (away <= gap || (away < gap + QUEUE && isBehindOther(sim, goat, place, away))) return null;
     const straight = headingOf(place.x - goat.x, place.z - goat.z);
     const heading = sim.field.openHeading(goat.x, goat.z, straight, away, CONFIG.goat.radius);
-    return { heading, haste: smoothstep(gap, gap + slowing, away) };
+    return { heading, haste: smoothstep(gap, gap + LAST_STEP, away) };
   }
 
   private wantedSpeed(sim: Simulation, goat: Goat, { heading, haste }: Wish): number {
@@ -271,7 +262,6 @@ export class Herd {
     this.boltHeading = this.escapeHeading(sim, near, fromX, fromZ);
     this.boltCooldown = g.boltCooldown;
     this.bar = Math.min(this.bar, g.boltBarLeft);
-    this.leading = false;
     this.sinceLit = 99;
     sim.emit('bolt', near.x, near.z, 1);
   }

@@ -3,7 +3,6 @@ import { breathLevel, loudnessOf, toStandard, windLevel } from '../src/audio/lou
 import * as synth from '../src/audio/synth.ts';
 
 const ONE_SHOTS: Record<string, () => Float32Array> = {
-  whistle: synth.whistle,
   stepShort: () => synth.stepShort(1),
   stepTall: () => synth.stepTall(5),
   hoof: () => synth.hoof(1),
@@ -59,7 +58,6 @@ describe('synthesised sounds', () => {
   });
 
   it('sounds as high or as low as it should', () => {
-    expect(brightness(synth.whistle())).toBeGreaterThan(1300);
     expect(brightness(synth.heartbeat())).toBeLessThan(90);
     expect(brightness(synth.stepTall(5))).toBeGreaterThan(brightness(synth.stepShort(1)));
   });

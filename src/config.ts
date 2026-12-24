@@ -31,8 +31,6 @@ export const CONFIG = {
     shortGrass: { crouch: 0, walk: 4, run: 15 },
     tallGrass: { crouch: 2.2, walk: 8, run: 17 },
     mud: { crouch: 7, walk: 14, run: 21 },
-    whistle: 24,
-    whistleEvery: 1.6,
   },
 
   // The flashlight beam, and what the player can see with it on and off.
@@ -97,8 +95,6 @@ export const CONFIG = {
     boltBarLeft: 0.45,
     // Goats this close to each other become one herd when both are awake, or when one of them wakes.
     joinRadius: 4,
-    whistleRadius: 14,
-    followGap: 2.2,
     // A goat bleats when the player comes this close, a few times each night, with a pause in seconds after each one.
     bleatRadius: 30,
     bleatsPerNight: 2,

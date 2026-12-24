@@ -1,6 +1,6 @@
 // TOUCH CONTROLS
-// The left half of the screen walks and the right half looks. A stick appears wherever the thumb lands. The three
-// buttons at the right edge switch the light, crouch and whistle.
+// The left half of the screen walks and the right half looks. A stick appears wherever the thumb lands. The two big
+// buttons at the right edge switch the light and crouch.
 
 export interface TouchState {
   moveX: number;
@@ -8,7 +8,6 @@ export interface TouchState {
   run: boolean;
   aim: number | null;
   crouch: boolean;
-  whistle: boolean;
 }
 
 const REACH = 56;
@@ -23,7 +22,7 @@ interface Stick {
 }
 
 export class TouchControls {
-  readonly state: TouchState = { moveX: 0, moveZ: 0, run: false, aim: null, crouch: false, whistle: false };
+  readonly state: TouchState = { moveX: 0, moveZ: 0, run: false, aim: null, crouch: false };
   onLight: () => void = () => {};
   onPause: () => void = () => {};
   private readonly root = document.createElement('div');
@@ -36,13 +35,10 @@ export class TouchControls {
     this.sticks = { left: this.createStick(), right: this.createStick() };
     const light = this.createButton('Lamp', 'lamp');
     this.crouchButton = this.createButton('Crouch', 'crouch');
-    const whistle = this.createButton('Whistle', 'whistle');
     const pause = this.createButton('Pause', 'pause');
     light.addEventListener('pointerdown', () => this.onLight());
     pause.addEventListener('pointerdown', () => this.onPause());
     this.crouchButton.addEventListener('pointerdown', () => this.setCrouch(!this.state.crouch));
-    whistle.addEventListener('pointerdown', () => (this.state.whistle = true));
-    for (const kind of ['pointerup', 'pointercancel', 'pointerleave']) whistle.addEventListener(kind, () => (this.state.whistle = false));
     this.root.addEventListener('pointerdown', (event) => this.down(event));
     this.root.addEventListener('pointermove', (event) => this.move(event));
     for (const kind of ['pointerup', 'pointercancel'] as const) this.root.addEventListener(kind, (event) => this.up(event));
@@ -55,7 +51,7 @@ export class TouchControls {
   }
 
   reset(): void {
-    Object.assign(this.state, { moveX: 0, moveZ: 0, run: false, aim: null, whistle: false });
+    Object.assign(this.state, { moveX: 0, moveZ: 0, run: false, aim: null });
     this.setCrouch(false);
     for (const stick of Object.values(this.sticks)) this.release(stick);
   }

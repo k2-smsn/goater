@@ -84,12 +84,6 @@ export const HINTS: readonly Hint[] = [
     when: (sim) => sim.herds.some((herd) => herd.state === 'walking') && sim.herds.filter((herd) => herd.state !== 'home').length > 1,
   },
   {
-    id: 'whistle',
-    text: 'Hold E to whistle. A lit goat then comes to you.',
-    touchText: 'Hold the whistle. A lit goat then comes to you.',
-    when: (sim) => sim.rules.goats > 1 && sim.herds.some((herd) => herd.state === 'walking'),
-  },
-  {
     id: 'battery',
     text: 'The flashlight is running low. It charges in the light of the barn.',
     when: (sim) => sim.rules.battery && sim.player.battery < 0.35,

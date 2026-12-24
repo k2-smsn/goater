@@ -69,17 +69,6 @@ function saw(phase: number): number {
   return 2 * (phase - Math.floor(phase + 0.5));
 }
 
-function glide(points: readonly (readonly [number, number])[]): Shape {
-  return (t) => {
-    for (let i = 1; i < points.length; i++) {
-      const [t1, v1] = points[i]!;
-      const [t0, v0] = points[i - 1]!;
-      if (t <= t1) return v0 + (v1 - v0) * Math.max(0, (t - t0) / (t1 - t0));
-    }
-    return points.at(-1)![1];
-  };
-}
-
 // Scales a sound so its loudest point has the given height, and softens its first and last moments.
 function finish(out: Float32Array<ArrayBuffer>, peak: number, looped = false): Float32Array<ArrayBuffer> {
   let loudest = 1e-6;
@@ -105,23 +94,6 @@ export function loop(source: Float32Array, seconds: number, peak: number): Float
 }
 
 // THE SHEPHERD
-
-// Two rising calls, the way a shepherd whistles for a flock.
-export function whistle(): Float32Array<ArrayBuffer> {
-  const rng = new Rng(3);
-  const out = samples(0.95);
-  const pitch = glide([[0, 1450], [0.16, 1950], [0.32, 1880], [0.4, 1500], [0.62, 2350], [0.8, 2250], [0.95, 1900]]);
-  const breath = new Filter('band', 2000, 3);
-  let phase = 0;
-  for (let i = 0; i < out.length; i++) {
-    const t = i / RATE;
-    phase += pitch(t) / RATE;
-    const gap = t > 0.33 && t < 0.42 ? 0.12 : 1;
-    const tone = Math.sin(TURN * phase) + Math.sin(TURN * phase * 2) * 0.08;
-    out[i] = (tone + breath.run(rng.next() - 0.5) * 0.9) * gap * swell(0.95, 0.03, 0.12)(t);
-  }
-  return finish(out, 0.55);
-}
 
 export function stepShort(seed: number): Float32Array<ArrayBuffer> {
   return brushed(seed, 0.16, 900, 0.8, 95);

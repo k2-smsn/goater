@@ -174,7 +174,6 @@ export class Menus {
           ['Right thumb', 'Look around'],
           ['Lamp', 'Flashlight on and off'],
           ['Crouch', 'Crouch and stand up'],
-          ['Whistle', 'Hold to make a lit goat follow you'],
         ]
       : [
           ['W A S D', 'Walk'],
@@ -182,7 +181,6 @@ export class Menus {
           ['Click or F', 'Flashlight on and off'],
           ['Shift', 'Hold to run'],
           ['Space or C', 'Hold Space to crouch, or press C to stay down'],
-          ['E', 'Hold to whistle, so a lit goat follows you'],
           ['Esc', 'Pause'],
         ];
     const list = make('dl', 'keys');

@@ -142,18 +142,6 @@ describe('a goat', () => {
     expect(sim.herds[0]!.state).toBe('frozen');
   });
 
-  it('comes to the whistle while lit and goes back to the light when it stops', () => {
-    const sim = scene({ player: { x: 50, z: 66 }, goats: [{ x: 50, z: 60 }] });
-    parkMonster(sim);
-    wake(sim);
-    run(sim, 3, { toggleLight: true, aim: Math.PI, whistle: true });
-    expect(sim.herds[0]!.leading).toBe(true);
-    expect(sim.goats[0]!.z).toBeGreaterThan(62);
-    run(sim, 4, { aim: Math.PI });
-    expect(sim.herds[0]!.leading).toBe(false);
-    expect(fromMiddle(sim)).toBeLessThan(0.3);
-  });
-
   it('wins the night when goat and player are both home', () => {
     const sim = scene({ player: { x: 50, z: 14 }, goats: [{ x: 54.6, z: 13.5 }] });
     parkMonster(sim);

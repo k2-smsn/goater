@@ -220,8 +220,6 @@ export class Soundscape {
         // Only mud holds on to a boot.
         if (event.terrain === MUD && !onBoards) this.playHere('mudLift', (0.1 + amount * 0.2) * OWN_MUD_LEVEL);
         return;
-      case 'whistle':
-        return this.play('whistle', 0.5, 0, 16000, 1, 0.5);
       case 'lightOn':
         return this.playHere('click', 0.6);
       case 'lightOff':
