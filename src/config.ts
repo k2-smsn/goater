@@ -238,6 +238,4 @@ export const CONFIG = {
     speedGrowth: 0.02,
     maxSpeedUp: 0.08,
   },
-};
-
-export type Config = typeof CONFIG;
+} as const;

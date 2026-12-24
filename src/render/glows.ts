@@ -57,9 +57,8 @@ export class Glows {
     this.points.renderOrder = onTop ? 101 : 40;
   }
 
-  // The height of the picture decides how many pixels a metre covers.
-  resize(pixelHeight: number, fov: number): void {
-    this.pixels.value = pixelHeight / (2 * Math.tan((fov * Math.PI) / 360));
+  resize(pixelsPerMetre: number): void {
+    this.pixels.value = pixelsPerMetre;
   }
 
   begin(): void {

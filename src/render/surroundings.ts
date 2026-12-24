@@ -59,9 +59,9 @@ export class Surroundings {
     this.breath.clear();
   }
 
-  resize(pixelHeight: number, fov: number): void {
-    this.glows.resize(pixelHeight, fov);
-    this.eyeGlows.resize(pixelHeight, fov);
+  resize(pixelsPerMetre: number): void {
+    this.glows.resize(pixelsPerMetre);
+    this.eyeGlows.resize(pixelsPerMetre);
   }
 
   // The place is that of the shepherd.

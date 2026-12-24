@@ -8,7 +8,7 @@ import { CONFIG } from '../config.ts';
 import type { Field } from '../sim/field.ts';
 import { approach, distance, lerp, smoothstep } from '../sim/maths.ts';
 import type { Glows } from './glows.ts';
-import type { Rgb } from './shapes.ts';
+import { mixed, type Rgb } from './shapes.ts';
 
 // Calm eyes have this colour in the dark, and those of a goat also when they shine back at the flashlight. More green in it
 // would show on points as faint as these, and they should look white.
@@ -105,7 +105,7 @@ export function drawCloseEyes(glows: Glows, face: Face, red: number, lit: number
 function addEye(glows: Glows, { middle, aside }: Face, side: 1 | -1, red: number, lit: number, power: number): void {
   const apart = side * lerp(CALM.apart, HUNTING_LIT.apart, red * lit);
   const size = lerp(CALM.size, lerp(HUNTING.size, HUNTING_LIT.size, lit), red);
-  const [r, g, b] = [0, 1, 2].map((i) => lerp(EYE_SHINE[i]!, RED[i]!, red)) as unknown as Rgb;
+  const [r, g, b] = mixed(EYE_SHINE, RED, red);
   glows.add(middle.x + aside.x * apart, middle.y + aside.y * apart, middle.z + aside.z * apart, size, r, g, b, power, 1);
 }
 

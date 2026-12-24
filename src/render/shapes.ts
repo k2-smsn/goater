@@ -4,10 +4,20 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { lerp } from '../sim/maths.ts';
 import { Rng } from '../sim/rng.ts';
 
 export type Rgb = readonly [number, number, number];
 export type Vec = readonly [number, number, number];
+
+export function mixed(a: Rgb, b: Rgb, share: number): Rgb {
+  return [lerp(a[0], b[0], share), lerp(a[1], b[1], share), lerp(a[2], b[2], share)];
+}
+
+// Makes a colour darker below 1 and brighter above it.
+export function shaded(color: Rgb, amount: number): Rgb {
+  return [color[0] * amount, color[1] * amount, color[2] * amount];
+}
 
 function finish(geometry: THREE.BufferGeometry, color: Rgb, bone = 0): THREE.BufferGeometry {
   const flat = geometry.index ? geometry.toNonIndexed() : geometry;

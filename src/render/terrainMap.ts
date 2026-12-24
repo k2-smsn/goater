@@ -3,7 +3,7 @@
 // ground past trees and rocks, and alpha is a slow variation in colour. The ground and the grass both read it.
 
 import * as THREE from 'three';
-import { MUD, TALL, type Field, type Obstacle } from '../sim/field.ts';
+import { MUD, TALL, type Field, type Obstacle, type Terrain } from '../sim/field.ts';
 import type { Base } from '../sim/layout.ts';
 import { clamp, smoothstep } from '../sim/maths.ts';
 import { Rng } from '../sim/rng.ts';
@@ -29,8 +29,8 @@ const FAR_SIDE = { amount: 0.4, reach: 2.6 };
 export function createTerrainMap(field: Field, base: Base, noise: NoiseTiles): THREE.DataTexture {
   const side = field.size * DETAIL;
   const data = new Uint8Array(side * side * 4);
-  const tall = blurredCells(field, TALL);
-  const mud = blurredCells(field, MUD);
+  const tall = cellsOf(field, TALL);
+  const mud = cellsOf(field, MUD);
   const around = widened(tall, field.size);
   for (let pz = 0; pz < side; pz++) {
     for (let px = 0; px < side; px++) {
@@ -63,13 +63,9 @@ export function createTerrainMap(field: Field, base: Base, noise: NoiseTiles): T
   return texture;
 }
 
-function blurredCells(field: Field, terrain: number): Float32Array {
-  const { size } = field;
-  const out = new Float32Array(size * size);
-  for (let z = 0; z < size; z++) {
-    for (let x = 0; x < size; x++) out[z * size + x] = field.terrain[z * size + x] === terrain ? 1 : 0;
-  }
-  return out;
+// 1 where the field has this terrain, and 0 everywhere else.
+function cellsOf(field: Field, terrain: Terrain): Float32Array {
+  return Float32Array.from(field.terrain, (cell) => (cell === terrain ? 1 : 0));
 }
 
 // The average of every cell and its eight neighbours.
@@ -139,29 +135,18 @@ function shadeAlongWalls(data: Uint8Array, side: number, noise: NoiseTiles): voi
 
 // Takes a share of the light that is there, so shades that overlap get darker together. Noise makes spots in it.
 function shade(data: Uint8Array, side: number, x: number, z: number, full: number, reach: number, amount: number, noise?: NoiseTiles): void {
-  const x0 = Math.max(0, Math.floor((x - reach) * DETAIL));
-  const x1 = Math.min(side - 1, Math.ceil((x + reach) * DETAIL));
-  const z0 = Math.max(0, Math.floor((z - reach) * DETAIL));
-  const z1 = Math.min(side - 1, Math.ceil((z + reach) * DETAIL));
-  for (let pz = z0; pz <= z1; pz++) {
-    for (let px = x0; px <= x1; px++) {
-      const atX = (px + 0.5) / DETAIL;
-      const atZ = (pz + 0.5) / DETAIL;
-      const spots = noise === undefined ? 1 : 0.35 + 0.65 * smoothstep(0.3, 0.6, noise.at(atX * 0.09, atZ * 0.09, 0));
-      data[(pz * side + px) * 4 + 2]! *= 1 - amount * spots * (1 - smoothstep(full, reach, Math.hypot(atX - x, atZ - z)));
-    }
-  }
+  eachPixel(side, x, z, reach, reach, (i, atX, atZ) => {
+    const spots = noise === undefined ? 1 : 0.35 + 0.65 * smoothstep(0.3, 0.6, noise.at(atX * 0.09, atZ * 0.09, 0));
+    data[i + 2]! *= 1 - amount * spots * (1 - smoothstep(full, reach, Math.hypot(atX - x, atZ - z)));
+  });
 }
 
 // No grass grows through rocks and tree trunks.
 function clearGrass(data: Uint8Array, side: number, o: Obstacle): void {
   const reach = o.r * 0.95;
-  for (let pz = Math.floor((o.z - reach) * DETAIL); pz <= (o.z + reach) * DETAIL; pz++) {
-    for (let px = Math.floor((o.x - reach) * DETAIL); px <= (o.x + reach) * DETAIL; px++) {
-      if (px < 0 || pz < 0 || px >= side || pz >= side) continue;
-      if (Math.hypot((px + 0.5) / DETAIL - o.x, (pz + 0.5) / DETAIL - o.z) < reach) data[(pz * side + px) * 4] = 0;
-    }
-  }
+  eachPixel(side, o.x, o.z, reach, reach, (i, atX, atZ) => {
+    if (Math.hypot(atX - o.x, atZ - o.z) < reach) data[i] = 0;
+  });
 }
 
 function shadowLength(o: Obstacle): number {
@@ -176,30 +161,32 @@ function castBarnShadow(data: Uint8Array, side: number, { pen }: Base): void {
 }
 
 function darkenBox(data: Uint8Array, side: number, x: number, z: number, halfWidth: number, halfDepth: number, soft: number, amount: number): void {
-  for (let pz = Math.floor((z - halfDepth - soft) * DETAIL); pz <= (z + halfDepth + soft) * DETAIL; pz++) {
-    for (let px = Math.floor((x - halfWidth - soft) * DETAIL); px <= (x + halfWidth + soft) * DETAIL; px++) {
-      if (px < 0 || pz < 0 || px >= side || pz >= side) continue;
-      const outside = Math.max(Math.abs((px + 0.5) / DETAIL - x) - halfWidth, Math.abs((pz + 0.5) / DETAIL - z) - halfDepth);
-      const light = 255 * (1 - amount * (1 - smoothstep(-soft, soft, outside)));
-      const i = (pz * side + px) * 4 + 2;
-      if (light < data[i]!) data[i] = light;
-    }
-  }
+  eachPixel(side, x, z, halfWidth + soft, halfDepth + soft, (i, atX, atZ) => {
+    const outside = Math.max(Math.abs(atX - x) - halfWidth, Math.abs(atZ - z) - halfDepth);
+    keepDarker(data, i + 2, 255 * (1 - amount * (1 - smoothstep(-soft, soft, outside))));
+  });
 }
 
 function darken(data: Uint8Array, side: number, x: number, z: number, radius: number, amount: number): void {
   const reach = radius + 0.4;
-  const x0 = Math.max(0, Math.floor((x - reach) * DETAIL));
-  const x1 = Math.min(side - 1, Math.ceil((x + reach) * DETAIL));
-  const z0 = Math.max(0, Math.floor((z - reach) * DETAIL));
-  const z1 = Math.min(side - 1, Math.ceil((z + reach) * DETAIL));
-  for (let pz = z0; pz <= z1; pz++) {
-    for (let px = x0; px <= x1; px++) {
-      const away = Math.hypot((px + 0.5) / DETAIL - x, (pz + 0.5) / DETAIL - z);
-      const light = 255 * (1 - amount * (1 - smoothstep(radius * 0.5, reach, away)));
-      const i = (pz * side + px) * 4 + 2;
-      if (light < data[i]!) data[i] = light;
-    }
+  eachPixel(side, x, z, reach, reach, (i, atX, atZ) => {
+    const away = Math.hypot(atX - x, atZ - z);
+    keepDarker(data, i + 2, 255 * (1 - amount * (1 - smoothstep(radius * 0.5, reach, away))));
+  });
+}
+
+function keepDarker(data: Uint8Array, i: number, light: number): void {
+  if (light < data[i]!) data[i] = light;
+}
+
+// Goes over the part of the map around a place. It gives the start of every pixel in the data and its middle in metres.
+function eachPixel(side: number, x: number, z: number, reachX: number, reachZ: number, change: (i: number, atX: number, atZ: number) => void): void {
+  const left = Math.max(0, Math.floor((x - reachX) * DETAIL));
+  const right = Math.min(side - 1, Math.ceil((x + reachX) * DETAIL));
+  const top = Math.max(0, Math.floor((z - reachZ) * DETAIL));
+  const bottom = Math.min(side - 1, Math.ceil((z + reachZ) * DETAIL));
+  for (let pz = top; pz <= bottom; pz++) {
+    for (let px = left; px <= right; px++) change((pz * side + px) * 4, (px + 0.5) / DETAIL, (pz + 0.5) / DETAIL);
   }
 }
 

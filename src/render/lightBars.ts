@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 
 const MAX_BARS = 6;
+// How high a bar floats over the ground, in metres.
+export const BAR_HEIGHT = 1.72;
 
 export class LightBars {
   readonly mesh: THREE.Mesh;

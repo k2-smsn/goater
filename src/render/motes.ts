@@ -88,7 +88,7 @@ export class Motes {
     this.points.renderOrder = 39;
   }
 
-  resize(pixelHeight: number, fov: number): void {
-    this.pixels.value = pixelHeight / (2 * Math.tan((fov * Math.PI) / 360));
+  resize(pixelsPerMetre: number): void {
+    this.pixels.value = pixelsPerMetre;
   }
 }

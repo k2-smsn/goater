@@ -6,7 +6,7 @@ import { FLOOR, floorAt, RAMP_LENGTH } from '../sim/boards.ts';
 import { gateLeaf, type Base } from '../sim/layout.ts';
 import { lerp } from '../sim/maths.ts';
 import { Rng } from '../sim/rng.ts';
-import { box, curve, limb, lump, merge, type Rgb, type Vec } from './shapes.ts';
+import { box, curve, limb, lump, merge, mixed, shaded, type Rgb, type Vec } from './shapes.ts';
 
 const BOARD: Rgb = [0.18, 0.143, 0.095];
 const BOARD_GREY: Rgb = [0.19, 0.18, 0.15];
@@ -62,9 +62,8 @@ function sidesOf({ pen }: Base): Sides {
 
 // Old wood is brown in some places and grey in others, and no two boards are equally dark.
 function weathered(rng: Rng, a: Rgb, b: Rgb): Rgb {
-  const t = rng.next();
-  const shade = rng.range(0.72, 1.12);
-  return [0, 1, 2].map((i) => (a[i]! * (1 - t) + b[i]! * t) * shade) as unknown as Rgb;
+  const color = mixed(a, b, rng.next());
+  return shaded(color, rng.range(0.72, 1.12));
 }
 
 function floorParts(base: Base, rng: Rng): THREE.BufferGeometry[] {
@@ -224,8 +223,7 @@ function sheetParts(base: Base, rng: Rng): THREE.BufferGeometry[] {
         const y = roofHeight(base, z) + 0.09 - row * 0.035 + (i % 2) * 0.012;
         const turn: Vec = [side * tilt + rng.range(-0.012, 0.012), rng.range(-0.012, 0.012), rng.range(-0.01, 0.01)];
         const rusty = rng.chance(0.35) ? rng.range(0.7, 1) : rng.range(0, 0.25);
-        const shade = rng.range(0.75, 1.15);
-        const color = [0, 1, 2].map((c) => (STEEL[c]! * (1 - rusty) + RUST[c]! * rusty) * shade) as unknown as Rgb;
+        const color = shaded(mixed(STEEL, RUST, rusty), rng.range(0.75, 1.15));
         parts.push(box([wide / count + 0.03, 0.025, long], [x, y, z], color, 0, turn));
       }
     }

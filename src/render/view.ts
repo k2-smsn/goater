@@ -111,8 +111,9 @@ export class View {
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(width, height, false);
     this.cameraRig.resize(width, height);
-    this.around.resize(height * ratio, this.cameraRig.camera.fov);
-    this.motes.resize(height * ratio, this.cameraRig.camera.fov);
+    const pixels = this.cameraRig.pixelsPerMetre(height * ratio);
+    this.around.resize(pixels);
+    this.motes.resize(pixels);
     this.lens.uniforms.uAspect.value = width / height;
   }
 

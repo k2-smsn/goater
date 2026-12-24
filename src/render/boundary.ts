@@ -9,7 +9,7 @@ import type { SharedUniforms } from './materials.ts';
 import { createSceneryMaterial } from './materials.ts';
 import { bambooGeometry, bananaGeometry, bushGeometry, mangoGeometry, palmGeometry } from './plants.ts';
 import { shareOut, type Place, type Scatter } from './scatter.ts';
-import { box, leaf, merge, type Rgb, type Vec } from './shapes.ts';
+import { box, leaf, merge, mixed, shaded, type Rgb, type Vec } from './shapes.ts';
 
 const BLOCK: Rgb = [0.23, 0.225, 0.2];
 const MOSS: Rgb = [0.13, 0.155, 0.095];
@@ -171,7 +171,7 @@ function wallGeometry(variant: number): THREE.BufferGeometry {
     for (let i = 0; i < 2; i++) {
       const top = layer === 2;
       if (top && UPPER_BLOCKS[variant]![i] === 0) continue;
-      const color = mix(BLOCK, MOSS, rng.range(0, 0.85));
+      const color = mixed(BLOCK, MOSS, rng.range(0, 0.85));
       const high = 0.47 * (top ? UPPER_BLOCKS[variant]![i]! : 1);
       const loose = top ? 0.05 : 0.02;
       const at: Vec = [-0.4 + i * 0.8 - shift + 0.2, layer * 0.48 + high / 2, rng.range(-loose, loose)];
@@ -195,11 +195,7 @@ function vineGeometry(variant: number): THREE.BufferGeometry {
     const from: Vec = [x, y, over ? rng.range(-0.2, 0.2) : rng.range(0.17, 0.26)];
     const to: Vec = [x + rng.range(-0.12, 0.12), over ? y + rng.range(-0.06, 0.1) : y - rng.range(0.2, 0.32), from[2] + rng.range(0.08, 0.2)];
     const light = rng.range(0.55, 1.2);
-    parts.push(leaf(from, to, rng.range(0.18, 0.27), [VINE[0] * light, VINE[1] * light, VINE[2] * light], 0.04));
+    parts.push(leaf(from, to, rng.range(0.18, 0.27), shaded(VINE, light), 0.04));
   }
   return merge(parts);
-}
-
-function mix(a: Rgb, b: Rgb, t: number): Rgb {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 }

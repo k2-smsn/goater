@@ -146,7 +146,7 @@ function cellCost(terrain: number): number {
   return 1;
 }
 
-export function walkableCells(field: Field): Uint8Array {
+function walkableCells(field: Field): Uint8Array {
   const cells = new Uint8Array(field.size * field.size);
   for (let z = 0; z < field.size; z++) {
     for (let x = 0; x < field.size; x++) {

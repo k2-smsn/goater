@@ -10,6 +10,7 @@ import { blendFaces, createFace, DarkEyes, drawCloseEyes } from './eyes.ts';
 import type { Eyesight } from './eyesight.ts';
 import { GoatModel } from './goatModel.ts';
 import { GOAT_SHADOW } from './goatsView.ts';
+import { BAR_HEIGHT } from './lightBars.ts';
 import type { SharedUniforms } from './materials.ts';
 import { MonsterModel } from './monsterModel.ts';
 import type { Moment, Surroundings } from './surroundings.ts';
@@ -22,7 +23,6 @@ const UPRIGHT = 0.55;
 const DISGUISE_TINT = 0.045;
 const DISGUISE_HAZE = 0.4;
 const PRETENDS = { state: 'frozen' } as const;
-const BAR_HEIGHT = 1.72;
 
 // Where the monster is drawn.
 interface Place {

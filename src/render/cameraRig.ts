@@ -130,6 +130,12 @@ export class CameraRig {
     this.camera.updateMatrixWorld();
   }
 
+  // How many pixels something covers that is one metre high and one metre away, on a picture of this height. Points of light
+  // need it to work out their size.
+  pixelsPerMetre(pictureHeight: number): number {
+    return pictureHeight / (2 * Math.tan((this.camera.fov * DEG) / 2));
+  }
+
   // The place on the screen, from -1 to 1 in both directions, of a point on the ground.
   screenPoint(x: number, z: number): { x: number; y: number } {
     this.ray.set(x, 0.5, z).project(this.camera);

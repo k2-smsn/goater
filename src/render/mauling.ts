@@ -4,6 +4,7 @@
 // away. It crouches beside them, strikes, claws and bites, slams them on the ground, and drags them off as it gets dark.
 // There is no blood.
 
+import type { Spot } from '../sim/layout.ts';
 import { DEG, clamp, headingOf, lerp, smoothstep } from '../sim/maths.ts';
 
 // When each strike lands, in seconds after the catch, and which hand it is. The sound has its blows at the same times.
@@ -32,11 +33,6 @@ const CHEST_AT = 0.6;
 const BESIDE = 0.7;
 // How far it drags the shepherd away at the end, in metres.
 const DRAG = 0.9;
-
-export interface Spot {
-  x: number;
-  z: number;
-}
 
 // Something that leaves the body and lands on the ground. Free goes from 0, still in its place, to 1, on the ground.
 export interface Loose {

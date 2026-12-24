@@ -4,7 +4,7 @@
 
 import type * as THREE from 'three';
 import { Rng } from '../sim/rng.ts';
-import { bough, curve, leaf, limb, lump, merge, type Rgb, type Vec } from './shapes.ts';
+import { bough, curve, leaf, limb, lump, merge, shaded, type Rgb, type Vec } from './shapes.ts';
 
 const TURN = Math.PI * 2;
 const BARK: Rgb = [0.17, 0.14, 0.11];
@@ -17,10 +17,6 @@ const PALM_LEAF: Rgb = [0.15, 0.19, 0.075];
 const BUSH: Rgb = [0.075, 0.105, 0.045];
 const BUSH_LEAF: Rgb = [0.12, 0.17, 0.065];
 const DRY: Rgb = [0.24, 0.18, 0.09];
-
-function shade(color: Rgb, amount: number): Rgb {
-  return [color[0] * amount, color[1] * amount, color[2] * amount];
-}
 
 // A round mass of leaves. Every face gets its own brightness, or it would look like a rock.
 function foliage(size: Vec, at: Vec, color: Rgb, seed: number): THREE.BufferGeometry {
@@ -91,7 +87,7 @@ export function bambooGeometry(variant: number): THREE.BufferGeometry {
       const out = root + lean * t ** 2.2;
       return [Math.sin(angle) * out, tall * (t - 0.14 * t ** 3) - 0.1, Math.cos(angle) * out];
     };
-    parts.push(...curve([at(0), at(0.4), at(0.75), at(1)], 0.06, 0.018, shade(CANE, rng.range(0.7, 1.2)), 0, 4));
+    parts.push(...curve([at(0), at(0.4), at(0.75), at(1)], 0.06, 0.018, shaded(CANE, rng.range(0.7, 1.2)), 0, 4));
     for (let k = 0; k < 6; k++) parts.push(...bunch(at(0.16 + (k / 5) * 0.84), rng));
   }
   return merge(parts);
@@ -105,7 +101,7 @@ function bunch(from: Vec, rng: Rng): THREE.BufferGeometry[] {
     const way = angle + (i - 2) * 0.6 + rng.range(-0.2, 0.2);
     const long = rng.range(0.4, 0.68);
     const to: Vec = [tip[0] + Math.sin(way) * long * 0.8, tip[1] - long * rng.range(0.25, 0.75), tip[2] + Math.cos(way) * long * 0.8];
-    const color = rng.chance(0.1) ? DRY : shade(BAMBOO_LEAF, rng.range(0.6, 1.15));
+    const color = rng.chance(0.1) ? DRY : shaded(BAMBOO_LEAF, rng.range(0.6, 1.15));
     return leaf(tip, to, 0.11, color, 0.06);
   });
 }
@@ -132,14 +128,14 @@ function whorl(middle: Vec, radius: number, rng: Rng, size = 1): THREE.BufferGeo
   const up = rng.range(-0.15, 0.98);
   const flat = Math.sqrt(1 - up * up);
   const at: Vec = [middle[0] + Math.sin(angle) * flat * radius, middle[1] + up * radius * 0.78, middle[2] + Math.cos(angle) * flat * radius];
-  const color = shade(MANGO_LEAF, rng.range(0.75, 1.5));
+  const color = shaded(MANGO_LEAF, rng.range(0.75, 1.5));
   return Array.from({ length: 5 }, (_, i) => {
     const way = angle + (i / 5) * TURN + rng.range(-0.3, 0.3);
     const long = rng.range(0.38, 0.6) * size;
     // Leaves on the outer side of the crown reach further out than the ones that point back to its middle.
     const out = 0.65 + 0.35 * Math.cos(way - angle) * flat;
     const to: Vec = [at[0] + Math.sin(way) * long * out, at[1] + long * (up * 0.35 - 0.3), at[2] + Math.cos(way) * long * out];
-    return leaf(at, to, 0.21 * size, shade(color, rng.range(0.8, 1.2)), 0.09 * size);
+    return leaf(at, to, 0.21 * size, shaded(color, rng.range(0.8, 1.2)), 0.09 * size);
   });
 }
 
@@ -152,7 +148,7 @@ export function bananaGeometry(variant: number): THREE.BufferGeometry {
     const leaves = tall > 1.5 ? 7 : 5;
     for (let i = 0; i < leaves; i++) {
       const angle = (i / leaves) * TURN + rng.range(-0.3, 0.3);
-      const color = shade(rng.chance(0.15) ? DRY : BANANA_LEAF, rng.range(0.75, 1.2));
+      const color = shaded(rng.chance(0.15) ? DRY : BANANA_LEAF, rng.range(0.75, 1.2));
       parts.push(...tornLeaf([x, tall - 0.05, z], angle, tall * rng.range(0.8, 1.05), color, rng));
     }
   }
@@ -165,7 +161,7 @@ function tornLeaf(from: Vec, angle: number, long: number, color: Rgb, rng: Rng):
     const out = t * long * 0.95;
     return [from[0] + Math.sin(angle) * out, from[1] + long * (t * 1.05 - t * t * drop), from[2] + Math.cos(angle) * out];
   };
-  const parts = curve([at(0), at(0.5), at(1)], 0.035, 0.012, shade(color, 1.3), 0, 3);
+  const parts = curve([at(0), at(0.5), at(1)], 0.035, 0.012, shaded(color, 1.3), 0, 3);
   const strips = 6;
   for (let k = 0; k < strips; k++) {
     const rib = at(0.2 + (k / strips) * 0.8);
@@ -173,7 +169,7 @@ function tornLeaf(from: Vec, angle: number, long: number, color: Rgb, rng: Rng):
     for (const side of [-1, 1]) {
       const way = angle + side * 1.15;
       const to: Vec = [rib[0] + Math.sin(way) * wide, rib[1] - wide * rng.range(0.1, 0.6), rib[2] + Math.cos(way) * wide];
-      parts.push(leaf(rib, to, long * 0.17, shade(color, rng.range(0.85, 1.15)), 0.03));
+      parts.push(leaf(rib, to, long * 0.17, shaded(color, rng.range(0.85, 1.15)), 0.03));
     }
   }
   return parts;
@@ -191,7 +187,7 @@ export function palmGeometry(variant: number): THREE.BufferGeometry {
       const out = t * (1.1 + (1 - steep) * 1.1);
       return [Math.sin(angle) * out, 0.75 + t * (0.6 + steep * 2.2) - t * t * 1.3, Math.cos(angle) * out];
     };
-    const color = shade(PALM_LEAF, rng.range(0.75, 1.15));
+    const color = shaded(PALM_LEAF, rng.range(0.75, 1.15));
     parts.push(...curve([at(0), at(0.5), at(1)], 0.03, 0.01, CANE, 0, 3));
     // Narrow leaflets hang from both sides of the rib.
     for (let k = 0; k < 7; k++) {
@@ -219,7 +215,7 @@ export function bushGeometry(variant: number): THREE.BufferGeometry {
       const out = rng.range(0.35, 0.75);
       const from: Vec = [at[0] + Math.sin(angle) * 0.1, at[1] + wide * 0.22, at[2] + Math.cos(angle) * 0.1];
       const to: Vec = [at[0] + Math.sin(angle) * out, at[1] + wide * 0.3 + 0.3 - out * 0.55, at[2] + Math.cos(angle) * out];
-      parts.push(leaf(from, to, rng.range(0.11, 0.17), shade(BUSH_LEAF, rng.range(0.55, 1.15)), 0.14));
+      parts.push(leaf(from, to, rng.range(0.11, 0.17), shaded(BUSH_LEAF, rng.range(0.55, 1.15)), 0.14));
     }
   }
   return merge(parts);

@@ -47,7 +47,7 @@ export const CALLS = {
 export type CallName = keyof typeof CALLS;
 
 // How much of a sound is lost behind the shepherd, from 0 to 1. Turning on the spot shows where a call comes from.
-export function behindness(turn: number, away: number): number {
+function behindness(turn: number, away: number): number {
   return (0.5 - 0.5 * Math.cos(turn)) * smoothstep(1, 4, away);
 }
 

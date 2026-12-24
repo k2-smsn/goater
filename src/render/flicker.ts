@@ -148,7 +148,7 @@ export class Flicker {
 }
 
 // Whether the flashlight points at a monster whose eyes can be seen. A light that fails at a goat would give the mimic away.
-export function pointsAtMonster(sim: Simulation): boolean {
+function pointsAtMonster(sim: Simulation): boolean {
   const { monster, player, field } = sim;
   if (!player.lightOn || monster.state === 'mimic') return false;
   const away = distance(player.x, player.z, monster.x, monster.z);

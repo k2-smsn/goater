@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import type { Player } from '../sim/player.ts';
-import { clamp, lerp, smoothstep } from '../sim/maths.ts';
+import { angleDelta, clamp, lerp, smoothstep } from '../sim/maths.ts';
 import { Rng } from '../sim/rng.ts';
 import type { SharedUniforms } from './materials.ts';
 import type { Loose, Mauling } from './mauling.ts';
@@ -377,16 +377,16 @@ export class ShepherdModel {
     // The legs follow the way of walking, while the upper body keeps facing the light.
     const legs = speed > 0.3 ? Math.atan2(player.vx, player.vz) - facing : 0;
     const back = Math.cos(legs) < 0;
-    const turned = clamp(wrap(back ? legs + Math.PI : legs), -0.9, 0.9);
+    const turned = clamp(angleDelta(0, back ? legs + Math.PI : legs), -0.9, 0.9);
     this.planted ??= facing;
-    if (speed > 0.3) this.planted = facing + lerp(wrap(this.planted - facing), turned, ease * 0.8);
+    if (speed > 0.3) this.planted = facing + lerp(angleDelta(facing, this.planted), turned, ease * 0.8);
     else this.turnOnTheSpot(facing, dt);
     this.shuffle = lerp(this.shuffle, this.rounding ? 1 : 0, ease * 1.5);
     // While walking, a crouch sits back from where the shepherd looks, or the head would move to the side.
     const seat = speed > 0.3 ? facing : this.rounding || this.crouch < 0.05 ? this.planted : this.seat;
-    this.seat += wrap(seat - this.seat) * (this.crouch < 0.05 ? 1 : ease);
-    const yaw = wrap(this.planted - facing);
-    this.poseLegs(yaw, wrap(this.seat - facing), back ? -1 : 1);
+    this.seat += angleDelta(this.seat, seat) * (this.crouch < 0.05 ? 1 : ease);
+    const yaw = angleDelta(facing, this.planted);
+    this.poseLegs(yaw, angleDelta(facing, this.seat), back ? -1 : 1);
     this.poseBody(yaw, time);
     this.poseArms(yaw);
     rig.sync();
@@ -405,7 +405,7 @@ export class ShepherdModel {
   // The feet and the hips stay while the upper body follows the aim. Once the aim is further round than a body can twist,
   // the feet step round until the whole body faces the new way.
   private turnOnTheSpot(facing: number, dt: number): void {
-    const behind = wrap(facing - this.planted!);
+    const behind = angleDelta(this.planted!, facing);
     if (Math.abs(behind) > TWIST) this.rounding = true;
     if (!this.rounding) return;
     const least = Math.max(Math.abs(behind) * ROUND_RATE, ROUND_SLOWEST) * dt;
@@ -447,7 +447,7 @@ export class ShepherdModel {
     const sway = lerp(Math.sin(phase) * 0.012 * stride, -Math.cos(phase * way) * SNEAK_SWAY * steps, c);
     rig.bone(HIPS).position.set(Math.cos(yaw) * sway - Math.sin(seat) * back * c, lerp(height + flight, low, c), -Math.sin(yaw) * sway - Math.cos(seat) * back * c);
     rig.turn(HIPS, 0, yaw, Math.cos(phase) * 0.035 * stride * (1 - c));
-    if (c > 0.001) this.bendLegs(wrap(seat - yaw), back, low, way, sway);
+    if (c > 0.001) this.bendLegs(angleDelta(yaw, seat), back, low, way, sway);
   }
 
   // Moves the legs from standing or walking into the crouch. The feet are placed on the ground, and the knees follow. The
@@ -599,7 +599,7 @@ export class ShepherdModel {
     hips.position.lerpVectors(stood.hips, this.spot.set(0, 0.14 + Math.sin(shaken * Math.PI) * 0.07 + lifted * 0.05, 0), fallen);
     const around = Math.min(1, fallen * 1.6);
     rig.root.position.set(x, rig.lift, z);
-    rig.root.rotation.y = stood.facing + wrap(mauling.heading + Math.PI - stood.facing) * around;
+    rig.root.rotation.y = stood.facing + angleDelta(stood.facing, mauling.heading + Math.PI) * around;
     rig.root.updateMatrixWorld(true);
     this.letGo(HAT, mauling.hat, 0.12 + mauling.hat.roll, 0);
     this.letGo(TORCH, mauling.torch, -Math.PI / 2, 0.36 * rig.root.scale.y);
@@ -645,8 +645,4 @@ export class ShepherdModel {
   lens(place: THREE.Vector3): THREE.Vector3 {
     return place.set(0, -0.52, 0).applyMatrix4(this.rig.bone(TORCH).matrixWorld);
   }
-}
-
-function wrap(angle: number): number {
-  return Math.atan2(Math.sin(angle), Math.cos(angle));
 }

@@ -2,12 +2,12 @@
 
 import * as THREE from 'three';
 import type { Goat, Herd } from '../sim/herd.ts';
-import { approach, clamp, lerp, smoothstep } from '../sim/maths.ts';
+import { angleDelta, approach, clamp, headingOf, lerp, smoothstep } from '../sim/maths.ts';
 import { Rng } from '../sim/rng.ts';
 import { readFace, type Face } from './eyes.ts';
 import type { SharedUniforms } from './materials.ts';
 import { Rig, type BoneSpec } from './rig.ts';
-import { ball, limb, merge, skin, type Rgb, type Ring, type Vec } from './shapes.ts';
+import { ball, limb, merge, mixed, skin, type Rgb, type Ring, type Vec } from './shapes.ts';
 
 const BODY = 0;
 const NECK = 1;
@@ -82,10 +82,6 @@ function horn(side: number, thick: number, tip: number, color: Rgb, bone: number
     rings.push({ at: [at.x, at.y, at.z], wide: reach * 0.85, deep: reach, light: (i % 2 === 0 ? 1.12 : 0.72) * lerp(0.75, 1.15, i / 14) });
   }
   return [skin(rings, color, bone, { sides: 8 })];
-}
-
-function mixed(a: Rgb, b: Rgb, share: number): Rgb {
-  return [lerp(a[0], b[0], share), lerp(a[1], b[1], share), lerp(a[2], b[2], share)];
 }
 
 function body({ main, dark, belly, mane }: Coat, rng: Rng): THREE.BufferGeometry[] {
@@ -307,9 +303,8 @@ export class GoatModel {
   private poseHead(goat: GoatPose, x: number, z: number, heading: number, eyeX: number, eyeZ: number, t: number, phase: number, speed: number): void {
     const { rig } = this;
     const neck = rig.bone(NECK);
-    const toLight = Math.atan2(eyeX - x, eyeZ - z) - heading;
-    const wrapped = Math.atan2(Math.sin(toLight), Math.cos(toLight));
-    const look = goat.lit && goat.speed < 0.2 ? clamp(wrapped, -1.25, 1.25) : Math.sin(t * 0.23) * Math.sin(t * 0.31) * 0.5 * (1 - Math.min(speed, 1));
+    const toLight = angleDelta(heading, headingOf(eyeX - x, eyeZ - z));
+    const look = goat.lit && goat.speed < 0.2 ? clamp(toLight, -1.25, 1.25) : Math.sin(t * 0.23) * Math.sin(t * 0.31) * 0.5 * (1 - Math.min(speed, 1));
     neck.rotation.y = lerp(neck.rotation.y, look * 0.75, 0.05);
     neck.rotation.x = 0.1 + Math.sin(phase * 2) * 0.05 * speed + this.alarm * 0.25;
     // Every now and then it shakes its head, with the ears flying. In between it chews, unless it is frozen with fear.

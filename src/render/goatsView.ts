@@ -9,11 +9,11 @@ import type { Player } from '../sim/player.ts';
 import { createFace, DarkEyes, EYE_SHINE } from './eyes.ts';
 import type { Eyesight } from './eyesight.ts';
 import { GOAT_HEAD, GoatModel, goatShape } from './goatModel.ts';
+import { BAR_HEIGHT } from './lightBars.ts';
 import type { SharedUniforms } from './materials.ts';
 import type { Moment, Surroundings } from './surroundings.ts';
 
 export const GOAT_SHADOW = { halfWidth: 0.5, halfLength: 0.9, height: 1.2 };
-const BAR_HEIGHT = 1.72;
 
 interface Shown {
   model: GoatModel;
