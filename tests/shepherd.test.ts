@@ -70,6 +70,7 @@ describe('the flashlight in the hand', () => {
 
 const HIPS = 0;
 const HEAD = 2;
+const TORCH = 12;
 const FEET = [13, 14];
 const FRAME = 1 / 60;
 
@@ -99,6 +100,20 @@ function body(changes: Partial<Player> = {}) {
 }
 
 const apart = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+describe('the barrel of the flashlight', () => {
+  it.each([['standing', {}], ['running', { gait: 'run', vz: 5.4 }], ['crouched', { gait: 'crouch', crouching: true }], ['walking sideways', { vx: 3 }]] as const)('points along the light while %s', (_, changes) => {
+    const { step, model } = body({ lightOn: true, ...changes });
+    step(0, 90);
+    model.flinch(1);
+    for (let facing = 0; facing < 1.3; facing += 0.02) {
+      step(facing);
+      const barrel = new THREE.Vector3(0, -1, 0).transformDirection(model.rig.bone(TORCH).matrixWorld);
+      expect(apart(model.aim(), facing)).toBeLessThan(0.04);
+      expect(Math.abs(Math.asin(barrel.y))).toBeLessThan(0.06);
+    }
+  });
+});
 
 describe('the way the body leans', () => {
   const ways = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8);
@@ -136,7 +151,7 @@ describe('turning on the spot', () => {
     step(1.3, 60);
     FEET.forEach((foot, i) => expect(place(foot).distanceTo(before[i]!)).toBeLessThan(0.02));
     expect(apart(hips(), 0)).toBeLessThan(0.02);
-    expect(apart(model.aim(), 1.3)).toBeLessThan(0.2);
+    expect(apart(model.aim(), 1.3)).toBeLessThan(0.04);
   });
 
   it.each([['standing', false], ['crouched', true]] as const)('steps round until the whole body faces the new way after half a turn while %s', (_, crouching) => {

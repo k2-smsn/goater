@@ -26,7 +26,7 @@ import { LightBars } from './lightBars.ts';
 import type { SharedUniforms } from './materials.ts';
 import { Mauling } from './mauling.ts';
 import { MonsterModel } from './monsterModel.ts';
-import { createNightUniforms, feetLight } from './nightShader.ts';
+import { createNightUniforms, DRAWN_WIDER, feetLight } from './nightShader.ts';
 import { Scenery } from './scenery.ts';
 import { Prints } from './prints.ts';
 import type { Quality } from './quality.ts';
@@ -210,7 +210,6 @@ export class View {
     this.breath.draw(this.glows, dt);
     this.glows.end();
     this.beam.mesh.visible = this.lightMix > 0.01;
-    this.beam.standOn(this.shepherd.rig.lift);
     this.cameraRig.update(x, z, facing, this.lightMix, this.framing, this.time, dt);
     this.updateLens(sim, x, z, dt);
     this.scenery?.update(this.cameraRig.focus.x, this.cameraRig.focus.z, this.cameraRig.shows);
@@ -279,7 +278,7 @@ export class View {
     night.uGlare.value = this.lightMix;
     night.uFeet.value = feetLight(Math.hypot(x - sim.layout.base.lantern.x, z - sim.layout.base.lantern.z));
     night.uCone.value.set(Math.cos(half * 0.72), Math.cos(half), range, v.nearRadius);
-    const beamHalf = CONFIG.light.halfAngle * DEG;
+    const beamHalf = CONFIG.light.halfAngle * DEG * DRAWN_WIDER;
     night.uBeam.value.set(Math.cos(beamHalf * 0.8), Math.cos(beamHalf * 1.12), CONFIG.light.range, this.beamPower(sim) * (this.mauling?.light ?? 1));
     night.uReveal.value = this.reveal ? 1 : 0;
     night.uLamp.value.w = 1 + Math.sin(this.time * 9.1) * 0.03 + Math.sin(this.time * 23.7) * 0.025;

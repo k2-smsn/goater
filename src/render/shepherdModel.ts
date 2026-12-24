@@ -67,6 +67,9 @@ const SHANK = 0.37;
 const SOLE = 0.06;
 const TOES = 0.17;
 const HEEL = 0.08;
+// The flashlight points a little down and inwards, at the place where the light and the eyes meet, in radians.
+const POINTS_DOWN = 0.04;
+const POINTS_IN = 0.03;
 // How far the upper body twists against the hips before the feet have to step round, in radians. While they do, the hips
 // turn faster the further they have to go, but never slower than this many radians per second.
 const TWIST = 1.5;
@@ -299,6 +302,7 @@ export class ShepherdModel {
   private readonly free = new THREE.Matrix4();
   private readonly spot = new THREE.Vector3();
   private readonly turn = new THREE.Quaternion();
+  private readonly held = new THREE.Quaternion();
   private readonly size = new THREE.Vector3();
   private readonly angles = new THREE.Euler(0, 0, 0, 'YXZ');
 
@@ -432,10 +436,14 @@ export class ShepherdModel {
     const { rig, phase, stride, running, crouch: c, aimed } = this;
     const duck = this.fright ** 2;
     const swing = Math.sin(phase) * lerp(0.42, 0.2, running) * stride * (1 - c * 0.7);
-    // The arm that holds the flashlight. The forearm makes up for the lean of the body, so the light always points where it
-    // is drawn.
+    // The arm that holds the flashlight. The forearm makes up for everything the body does, so the flashlight always points
+    // along its light.
     rig.turn(ARM_R, lerp(0.05 - swing * 0.9 - c * 0.6 - running * 0.1, -0.62 - c * 0.55, aimed), 0, -0.14);
-    rig.turn(FORE_R, lerp(-0.25 - running * 1 - c * 0.7, -0.72 - c * 0.2 - this.lean - this.heave() - duck * 0.2, aimed), 0, 0);
+    rig.turn(FORE_R, -0.25 - running * 1 - c * 0.7, 0, 0);
+    this.held.identity();
+    for (const bone of [HIPS, CHEST, ARM_R]) this.held.multiply(rig.bone(bone).quaternion);
+    this.turn.setFromEuler(this.angles.set(POINTS_DOWN - Math.PI / 2, POINTS_IN, 0));
+    rig.bone(FORE_R).quaternion.slerp(this.turn.premultiply(this.held.invert()), aimed);
     // The free arm swings. It holds the hat while running, pushes the grass aside, and goes to the mouth for a whistle.
     rig.turn(ARM_L, 0.02 + swing - c * 0.75 - duck * 0.7, 0, 0.13 + duck * 0.2);
     rig.turn(FORE_L, -0.22 - Math.max(0, -swing) * 0.6 - c * 0.45 - duck * 1.3, 0, 0);

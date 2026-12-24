@@ -22,6 +22,13 @@ const AT_FEET_BY_LANTERN = 0.3;
 // metres away, because that is how close the monster comes.
 const LAMP = { strength: 0.62, reach: 19, fade: 3.8 };
 
+// THE CONE OF THE FLASHLIGHT
+// It starts at the lens, but the light that wakes a goat is measured from the middle of the shepherd. The two agree best
+// when the middle of the cone points at the body of a goat at the end of the light, which is this high above the ground,
+// and when the cone is drawn this much wider.
+const GOAT_BODY = 0.7;
+export const DRAWN_WIDER = 1.08;
+
 // How much brighter than the unseen parts the ground at the feet is, from 0 to 1.
 export function feetLight(gapToLantern: number): number {
   const wanted = AT_FEET_BY_LANTERN + (AT_FEET - AT_FEET_BY_LANTERN) * smoothstep(7, 16, gapToLantern);
@@ -111,16 +118,19 @@ vec2 openTo(vec2 away, float gap, float height) {
   return vec2(way.r * mix(1.0, ${CONFIG.light.leftInShadow.toFixed(2)}, shadow), way.g);
 }
 
-// How well a place lies inside the cone of the flashlight, as the cosine of its angle to the middle of the cone. The cone
-// starts where the lens is seen on the screen, not at the ground below it. So every place is first moved along the line
-// of sight up to the height of the lens. The ground, the grass and the light in the air then share one outline with two
-// straight edges. Places above the lens stay where they are. Towards the end the cone becomes the beam that wakes a goat,
-// which is measured from the shepherd.
-float beamTurn(vec3 place, float gap) {
+// Moves a place along the line of sight up to the height of the lens. Places above the lens stay where they are.
+vec2 atLens(vec3 place) {
   float up = (cameraPosition.y - uHand.y) / (cameraPosition.y - min(place.y, uHand.y));
-  vec2 seen = cameraPosition.xz + (place.xz - cameraPosition.xz) * up;
-  vec2 ray = mix(seen - uHand.xz, place.xz - uEye, clamp(gap / uBeam.z, 0.0, 1.0));
-  float along = dot(ray, uAim);
+  return cameraPosition.xz + (place.xz - cameraPosition.xz) * up;
+}
+
+// How well a place lies inside the cone of the flashlight, as the cosine of its angle to the middle of the cone. The cone
+// lies at the height of the lens, and every place is compared with it where it is seen on the screen. So its tip is always
+// on the lens, and the ground, the grass and the light in the air share one outline with two straight edges.
+float beamTurn(vec3 place) {
+  vec2 ray = atLens(place) - uHand.xz;
+  vec2 middle = atLens(vec3(uEye.x + uAim.x * uBeam.z, ${GOAT_BODY.toFixed(1)}, uEye.y + uAim.y * uBeam.z)) - uHand.xz;
+  float along = dot(ray, normalize(middle));
   return along <= 0.0 ? -1.0 : along / length(ray);
 }
 
@@ -149,7 +159,7 @@ Sight sightAt(vec3 place, float bias) {
   vec2 open = openTo(away, s.gap - bias, place.y);
   float cone = smoothstep(uCone.y, uCone.x, turn) * (1.0 - smoothstep(uCone.z * 0.7, uCone.z, s.gap));
   float near = 1.0 - smoothstep(uCone.w * 0.55, uCone.w, s.gap);
-  float lit = beamTurn(place, s.gap);
+  float lit = beamTurn(place);
   float spot = smoothstep(uBeam.y, uBeam.x, lit);
   // While the flashlight is on, the eyes follow the cone that is drawn, so there is no second outline beside it.
   cone = mix(cone, smoothstep(uCone.y, uCone.x, lit) * (1.0 - smoothstep(uCone.z * 0.7, uCone.z, s.gap)), uGlare);
