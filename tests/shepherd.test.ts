@@ -67,3 +67,105 @@ describe('the flashlight in the hand', () => {
     expect(forward).toBeLessThan(0.3);
   });
 });
+
+const HIPS = 0;
+const HEAD = 2;
+const FEET = [13, 14];
+const FRAME = 1 / 60;
+
+// A shepherd at 50, 50 who is drawn frame by frame. The middle of the head is given as seen by the shepherd.
+function body(changes: Partial<Player> = {}) {
+  const { player } = scene();
+  Object.assign(player, changes);
+  const model = new ShepherdModel({ night: createNightUniforms(), uFrameSeed: { value: 0 } });
+  const place = (bone: number) => new THREE.Vector3().setFromMatrixPosition(model.rig.bone(bone).matrixWorld);
+  let time = 0;
+  const step = (facing: number, frames = 1) => {
+    for (let i = 0; i < frames; i++) {
+      time += FRAME;
+      player.walked += player.speed * FRAME;
+      model.pose(player, 50, 50, facing, 0, time, FRAME);
+    }
+  };
+  const head = (facing: number) => {
+    const { x, z } = new THREE.Vector3(0, 0.1, 0).applyMatrix4(model.rig.bone(HEAD).matrixWorld);
+    return { side: (x - 50) * Math.cos(facing) - (z - 50) * Math.sin(facing), ahead: (x - 50) * Math.sin(facing) + (z - 50) * Math.cos(facing) };
+  };
+  const hips = () => {
+    const way = new THREE.Vector3(0, 0, 1).transformDirection(model.rig.bone(HIPS).matrixWorld);
+    return Math.atan2(way.x, way.z);
+  };
+  return { player, model, step, place, head, hips };
+}
+
+const apart = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+describe('the way the body leans', () => {
+  const ways = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8);
+
+  it.each([['walk', 3], ['run', 5.4], ['crouch', 1.6]] as const)('never moves the head to the side in a %s', (gait, speed) => {
+    const facing = 0.7;
+    let furthest = 0;
+    for (const lightOn of [false, true]) {
+      for (const way of ways) {
+        const { step, head } = body({ gait, lightOn, crouching: gait === 'crouch', vx: Math.sin(facing + way) * speed, vz: Math.cos(facing + way) * speed });
+        step(facing, 60);
+        for (let i = 0; i < 60; i++) {
+          step(facing);
+          furthest = Math.max(furthest, Math.abs(head(facing).side));
+        }
+      }
+    }
+    expect(furthest).toBeLessThan(0.05);
+  });
+
+  it('bends forward in a crouch, also when the hips point another way', () => {
+    const { step, head } = body({ gait: 'crouch', crouching: true });
+    step(0, 60);
+    step(1.2, 60);
+    expect(head(1.2).ahead).toBeGreaterThan(0.25);
+  });
+});
+
+describe('turning on the spot', () => {
+  it.each([['standing', false], ['crouched', true]] as const)('only turns the upper body for a small turn while %s', (_, crouching) => {
+    const { step, place, hips, model } = body({ crouching, lightOn: true });
+    step(0, 90);
+    const before = FEET.map(place);
+    for (let facing = 0; facing < 1.3; facing += 0.05) step(facing);
+    step(1.3, 60);
+    FEET.forEach((foot, i) => expect(place(foot).distanceTo(before[i]!)).toBeLessThan(0.02));
+    expect(apart(hips(), 0)).toBeLessThan(0.02);
+    expect(apart(model.aim(), 1.3)).toBeLessThan(0.2);
+  });
+
+  it.each([['standing', false], ['crouched', true]] as const)('steps round until the whole body faces the new way after half a turn while %s', (_, crouching) => {
+    const { step, place, hips } = body({ crouching });
+    step(0, 90);
+    let lifted = 0;
+    for (let i = 1; i <= 60; i++) {
+      step(Math.min(Math.PI, i * 0.157));
+      lifted = Math.max(lifted, ...FEET.map((foot) => place(foot).y));
+    }
+    expect(apart(hips(), Math.PI)).toBeLessThan(0.05);
+    expect(lifted).toBeGreaterThan(0.12);
+  });
+
+  it('never twists further than a body can', () => {
+    const { step, hips } = body();
+    step(0, 30);
+    for (let i = 1; i < 200; i++) {
+      step(i * 0.157);
+      expect(apart(hips(), i * 0.157)).toBeLessThan(1.8);
+    }
+  });
+
+  it('lines the legs up with the way of walking again', () => {
+    const { player, step, hips } = body();
+    step(0, 30);
+    step(1.4, 30);
+    Object.assign(player, { vx: Math.sin(1.4) * 3, vz: Math.cos(1.4) * 3 });
+    step(1.4, 60);
+    expect(apart(hips(), 1.4)).toBeLessThan(0.05);
+  });
+});

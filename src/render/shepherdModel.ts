@@ -67,6 +67,14 @@ const SHANK = 0.37;
 const SOLE = 0.06;
 const TOES = 0.17;
 const HEEL = 0.08;
+// How far the upper body twists against the hips before the feet have to step round, in radians. While they do, the hips
+// turn faster the further they have to go, but never slower than this many radians per second.
+const TWIST = 1.5;
+const MOST_TWIST = 1.75;
+const ROUND_RATE = 7;
+const ROUND_SLOWEST = 4;
+// How far the hips move back in a crouch, so the shepherd stays above the feet.
+const SIT_BACK = 0.12;
 
 function shirt(): THREE.BufferGeometry[] {
   const front = (y: number) => lerp(0.142, 0.128, clamp((y + 0.1) / 0.5, 0, 1));
@@ -275,6 +283,13 @@ export class ShepherdModel {
   // Where the legs are in their step. It is counted from the distance walked, so the feet do not slide.
   private phase = 0;
   private lastWalked = 0;
+  // The direction in the world that the hips face, which is null before the first pose, and the direction that a crouch
+  // sits back from. Both stay as they are while the shepherd stands still, so the feet stay in their place.
+  private planted: number | null = null;
+  private seat = 0;
+  // Whether the feet are stepping round to a new direction, and how much the steps show, from 0 to 1.
+  private rounding = false;
+  private shuffle = 0;
   private readonly target = new THREE.Vector3();
   private readonly pole = new THREE.Vector3();
   private readonly swung = [new THREE.Quaternion(), new THREE.Quaternion()] as const;
@@ -292,6 +307,8 @@ export class ShepherdModel {
     this.rig.uniforms.uRim.value = 0.3;
     this.rig.uniforms.uHaze.value = 0.35;
     this.rig.root.scale.setScalar(1.08);
+    // The chest turns first and bends after that, so the shepherd bends towards where they look, wherever the hips point.
+    this.rig.bone(CHEST).rotation.order = 'YXZ';
   }
 
   // Grass is how tall the grass is where the shepherd stands, from 0 to 1.
@@ -322,15 +339,36 @@ export class ShepherdModel {
     const legs = speed > 0.3 ? Math.atan2(player.vx, player.vz) - facing : 0;
     const back = Math.cos(legs) < 0;
     const turned = clamp(wrap(back ? legs + Math.PI : legs), -0.9, 0.9);
-    const yaw = lerp(rig.bone(HIPS).rotation.y, turned, ease * 0.8);
-    this.poseLegs(yaw, back ? -1 : 1);
+    this.planted ??= facing;
+    if (speed > 0.3) this.planted = facing + lerp(wrap(this.planted - facing), turned, ease * 0.8);
+    else this.turnOnTheSpot(facing, dt);
+    this.shuffle = lerp(this.shuffle, this.rounding ? 1 : 0, ease * 1.5);
+    // While walking, a crouch sits back from where the shepherd looks, or the head would move to the side.
+    const seat = speed > 0.3 ? facing : this.rounding || this.crouch < 0.05 ? this.planted : this.seat;
+    this.seat += wrap(seat - this.seat) * (this.crouch < 0.05 ? 1 : ease);
+    const yaw = wrap(this.planted - facing);
+    this.poseLegs(yaw, wrap(this.seat - facing), back ? -1 : 1);
     this.poseBody(yaw, time);
     this.poseArms();
     rig.sync();
   }
 
-  private poseLegs(yaw: number, way: number): void {
+  // The feet and the hips stay while the upper body follows the aim. Once the aim is further round than a body can twist,
+  // the feet step round until the whole body faces the new way.
+  private turnOnTheSpot(facing: number, dt: number): void {
+    const behind = wrap(facing - this.planted!);
+    if (Math.abs(behind) > TWIST) this.rounding = true;
+    if (!this.rounding) return;
+    const least = Math.max(Math.abs(behind) * ROUND_RATE, ROUND_SLOWEST) * dt;
+    const step = Math.min(Math.abs(behind), Math.max(least, Math.abs(behind) - MOST_TWIST));
+    this.planted! += Math.sign(behind) * step;
+    this.phase += step * 3;
+    if (Math.abs(behind) - step < 0.02) this.rounding = false;
+  }
+
+  private poseLegs(yaw: number, seat: number, way: number): void {
     const { rig, phase, stride, running, crouch: c } = this;
+    const shuffle = this.shuffle * (1 - stride);
     const reach = lerp(lerp(0.42, 0.72, running), 0.26, c) * stride;
     let height = 0;
     for (const [leg, shin, foot, side] of [[LEG_L, SHIN_L, FOOT_L, 1], [LEG_R, SHIN_R, FOOT_R, -1]] as const) {
@@ -338,7 +376,7 @@ export class ShepherdModel {
       const forward = Math.sin(at) * reach + 0.06 * stride * running;
       // The knee bends while the foot is in the air, which is when the leg moves forward.
       const inAir = Math.max(0, Math.cos(at));
-      const fold = inAir * lerp(0.95, 1.65, running) * stride + 0.1 * stride;
+      const fold = inAir * (lerp(0.95, 1.65, running) * stride + 0.75 * shuffle) + 0.1 * stride;
       const squat = side > 0 ? 1.45 : 1.1;
       const thigh = -forward - fold * 0.35 - c * squat;
       const shank = thigh + fold * (1 - c * 0.5) + c * (side > 0 ? 1.9 : 2);
@@ -354,7 +392,8 @@ export class ShepherdModel {
     }
     // The hips are as high as the leg that carries them, so that foot is always on the ground. A run has a short flight.
     const flight = Math.cos(phase) ** 2 * 0.05 * running * stride;
-    rig.bone(HIPS).position.set(Math.sin(phase) * 0.012 * stride, height + flight, -c * 0.12);
+    const back = c * SIT_BACK;
+    rig.bone(HIPS).position.set(Math.sin(phase) * 0.012 * stride - Math.sin(seat) * back, height + flight, -Math.cos(seat) * back);
     rig.turn(HIPS, 0, yaw, Math.cos(phase) * 0.035 * stride * (1 - c));
   }
 
@@ -473,6 +512,8 @@ export class ShepherdModel {
   // Puts everything back in its place for a new night.
   standUp(): void {
     this.stood = null;
+    this.planted = null;
+    this.rounding = false;
     for (const index of [HAT, TORCH]) {
       const bone = this.rig.bone(index);
       bone.position.set(...BONES[index]!.at);
