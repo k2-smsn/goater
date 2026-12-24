@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config.ts';
 import { createNightUniforms } from '../src/render/nightShader.ts';
-import { ARM_L, ARM_R, CHEST, FOOT_L, FOOT_R, FORE_L, FORE_R, HAND_L, HAT, HEAD, HEM, HIPS, SHIN_L, SHIN_R, SPINE, TORCH } from '../src/render/shepherdBody.ts';
+import {
+  ARM_L, ARM_R, BENDS_AT, CHEST, FOOT_L, FOOT_R, FORE_L, FORE_R, HAND_L, HAT, HEAD, HEM, HIPS, SHIN_L, SHIN_R, SPINE, TOES_L, TOES_R, TORCH,
+} from '../src/render/shepherdBody.ts';
 import { ShepherdModel } from '../src/render/shepherdModel.ts';
 import type { Player } from '../src/sim/player.ts';
 import { HEADING_EAST, HEADING_SOUTH, scene } from './scene.ts';
@@ -72,11 +74,16 @@ describe('the flashlight in the hand', () => {
 const FEET = [FOOT_L, FOOT_R];
 const FRAME = 1 / 60;
 
+// The soles under the toes, which stay in their place while the heels come up.
+function toesOf(model: ShepherdModel): THREE.Vector3[] {
+  return [TOES_L, TOES_R].map((bone) => new THREE.Vector3(0, -BENDS_AT, 0.04).applyMatrix4(model.rig.bone(bone).matrixWorld));
+}
+
 // A shepherd who is drawn frame by frame and walks over the ground while they have a speed. Every place is measured from where
 // they are, and spot gives the same place on the ground. The middle of the head is given as seen by the shepherd.
 function body(changes: Partial<Player> = {}) {
   const { player } = scene();
-  Object.assign(player, changes);
+  Object.assign(player, { moving: Boolean(changes.vx || changes.vz) }, changes);
   const model = new ShepherdModel({ night: createNightUniforms(), uFrameSeed: { value: 0 } });
   const at = { x: 50, z: 50, facing: 0, paces: 0.2, grass: 0 };
   const spot = (bone: number) => new THREE.Vector3().setFromMatrixPosition(model.rig.bone(bone).matrixWorld);
@@ -193,16 +200,14 @@ describe('the crouch', () => {
   it.each([['ahead', 0], ['backwards', Math.PI]])('sneaks %s without sliding its feet or pushing them into the ground', (_, way) => {
     const { step, place, model } = body({ gait: 'crouch', crouching: true, vx: Math.sin(way) * 1.6, vz: Math.cos(way) * 1.6 });
     step(0, 120);
-    // The tip of the boot, which stays in its place while the heel comes up.
-    const toes = () => FEET.map((foot) => new THREE.Vector3(0, -0.06, 0.17).applyMatrix4(model.rig.bone(foot).matrixWorld));
     let slid = 0;
     let held = 0;
     for (let i = 0; i < 120; i++) {
-      const before = toes();
+      const before = toesOf(model);
       step(0);
       for (const knee of [SHIN_L, SHIN_R]) expect(place(knee).y).toBeGreaterThan(0.05);
-      toes().forEach((now, foot) => {
-        expect(now.y).toBeGreaterThan(-0.02);
+      toesOf(model).forEach((now, foot) => {
+        expect(now.y).toBeGreaterThan(-0.005);
         if (now.y > 0.02 || before[foot]!.y > 0.02) return;
         slid += Math.abs(now.z - before[foot]!.z);
         held += 1.6 * FRAME;
@@ -276,7 +281,7 @@ describe('turning on the spot', () => {
     const { player, step, hips } = body();
     step(0, 30);
     step(1.4, 30);
-    Object.assign(player, { vx: Math.sin(1.4) * 3, vz: Math.cos(1.4) * 3 });
+    Object.assign(player, { moving: true, vx: Math.sin(1.4) * 3, vz: Math.cos(1.4) * 3 });
     step(1.4, 60);
     // They swing a little with every step, so a whole round of both legs counts.
     let turned = 0;
@@ -290,7 +295,7 @@ describe('turning on the spot', () => {
 
 // Walks with a speed for a while and calls back after every frame.
 function goes(shepherd: ReturnType<typeof body>, speed: number, seconds: number, each: () => void = () => {}, gait: 'walk' | 'run' = 'walk') {
-  Object.assign(shepherd.player, { gait, vz: speed });
+  Object.assign(shepherd.player, { gait, moving: speed > 0, vz: speed });
   for (let i = 0; i < seconds * 60; i++) {
     shepherd.step(0);
     each();
@@ -301,13 +306,11 @@ describe('walking upright', () => {
   it.each([['walk', 1.6], ['walk', 3], ['run', 5.4]] as const)('keeps the foot that carries the body in its place in a %s of %s m/s', (gait, speed) => {
     const shepherd = body();
     goes(shepherd, speed, 1, undefined, gait);
-    // The toes stay down longest.
-    const toes = () => FEET.map((foot) => new THREE.Vector3(0, -0.06, 0.17).applyMatrix4(shepherd.model.rig.bone(foot).matrixWorld));
-    let [slid, held, before] = [0, 0, toes()];
+    let [slid, held, before] = [0, 0, toesOf(shepherd.model)];
     goes(shepherd, speed, 2, () => {
-      const now = toes();
+      const now = toesOf(shepherd.model);
       now.forEach((toe, i) => {
-        expect(toe.y).toBeGreaterThan(-0.03);
+        expect(toe.y).toBeGreaterThan(-0.005);
         if (toe.y > 0.015 || before[i]!.y > 0.015) return;
         slid += Math.hypot(toe.x - before[i]!.x, toe.z - before[i]!.z);
         held += speed * FRAME;
@@ -315,7 +318,7 @@ describe('walking upright', () => {
       before = now;
     }, gait);
     expect(held).toBeGreaterThan(speed * 0.8);
-    expect(slid / held).toBeLessThan(0.12);
+    expect(slid / held).toBeLessThan(0.08);
   });
 
   it('lands on every whole pace, when the step is heard', () => {
@@ -387,7 +390,7 @@ describe('coming to rest', () => {
         const speeds = 14 * FRAME;
         player.vx += Math.max(-speeds, Math.min(speeds, vx - player.vx));
         player.vz += Math.max(-speeds, Math.min(speeds, vz - player.vz));
-        Object.assign(player, { gait: player.speed > 3.2 ? 'run' : 'walk' });
+        Object.assign(player, { gait: player.speed > 3.2 ? 'run' : 'walk', moving: vx !== 0 || vz !== 0 });
         step(0);
         const now = bones.map(place);
         if (before !== null) now.forEach((at, bone) => expect(at.distanceTo(before![bone]!), `bone ${bones[bone]}`).toBeLessThan(0.17));

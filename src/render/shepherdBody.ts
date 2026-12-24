@@ -26,6 +26,8 @@ export const FOOT_R = 14;
 export const HEM = 15;
 export const SPINE = 16;
 export const HAND_L = 17;
+export const TOES_L = 18;
+export const TOES_R = 19;
 
 // How far the shoulders and the hips are from the middle.
 export const SHOULDER = 0.158;
@@ -33,9 +35,17 @@ export const HIP = 0.085;
 // The distance from the elbow to the palm.
 export const FOREARM = 0.3;
 // The lengths of the leg, from the hip to the knee, to the ankle and to the sole.
-export const THIGH = 0.43;
-export const SHANK = 0.37;
-export const SOLE = 0.06;
+export const THIGH = 0.415;
+export const SHANK = 0.395;
+export const SOLE = 0.08;
+// The foot. How far the heel is behind the ankle, how far the ball of the foot is in front of it, and how far the toes reach.
+// The boot bends at the ball, this high above the ground.
+export const HEEL = 0.075;
+export const BALL = 0.12;
+export const TOES = 0.19;
+export const BENDS_AT = 0.02;
+// The shepherd is a little larger than life, like the monster. Everything here is measured before that.
+export const SCALE = 1.08;
 
 export const BONES: BoneSpec[] = [
   { parent: -1, at: [0, THIGH + SHANK + SOLE, 0] },
@@ -56,6 +66,8 @@ export const BONES: BoneSpec[] = [
   { parent: HIPS, at: [0, 0.08, 0] },
   { parent: HIPS, at: [0, 0.08, 0] },
   { parent: FORE_L, at: [0, -0.225, 0] },
+  { parent: FOOT_L, at: [0, BENDS_AT - SOLE, BALL] },
+  { parent: FOOT_R, at: [0, BENDS_AT - SOLE, BALL] },
 ];
 const REST = restPlaces(BONES);
 
@@ -102,17 +114,17 @@ function shirt(): THREE.BufferGeometry[] {
   return [
     // It hangs loose over the trousers and is a little longer at the back.
     softSkin([
-      { at: [0, 0.728, -0.004], wide: 0.158, deep: 0.122, light: 0.5, follows: 0 },
-      { at: [0, 0.752, -0.004], wide: 0.163, deep: 0.127, light: 0.75, follows: 0 },
-      { at: [0, 0.84, -0.004], wide: 0.158, deep: 0.122, light: 0.95, follows: 0.05 },
-      { at: [0, 0.95, 0.004], wide: 0.147, deep: 0.108, light: 0.95, follows: 0.5 },
-      { at: [0, 1.06, 0.008], wide: 0.146, deep: 0.106, follows: 1.15, round: 0.88 },
-      { at: [0, 1.17, 0], wide: 0.15, deep: 0.112, follows: 1.6, round: 0.76 },
-      { at: [0, 1.27, -0.01], wide: 0.156, deep: 0.108, light: 1.04, follows: 1.95, round: 0.66 },
-      { at: [0, 1.345, -0.012], wide: 0.148, deep: 0.092, light: 1.08, follows: 2, round: 0.68 },
-      { at: [0, 1.398, -0.002], wide: 0.104, deep: 0.076, light: 1.06, follows: 2, round: 0.85 },
-      { at: [0, 1.437, 0.014], wide: 0.066, deep: 0.063, light: 0.9, follows: 2 },
-      { at: [0, 1.456, 0.021], wide: 0.055, deep: 0.056, light: 0.7, follows: 2 },
+      { at: [0, 0.758, -0.004], wide: 0.158, deep: 0.122, light: 0.5, follows: 0 },
+      { at: [0, 0.782, -0.004], wide: 0.163, deep: 0.127, light: 0.75, follows: 0 },
+      { at: [0, 0.87, -0.004], wide: 0.158, deep: 0.122, light: 0.95, follows: 0.05 },
+      { at: [0, 0.98, 0.004], wide: 0.147, deep: 0.108, light: 0.95, follows: 0.5 },
+      { at: [0, 1.09, 0.008], wide: 0.146, deep: 0.106, follows: 1.15, round: 0.88 },
+      { at: [0, 1.2, 0], wide: 0.15, deep: 0.112, follows: 1.6, round: 0.76 },
+      { at: [0, 1.3, -0.01], wide: 0.156, deep: 0.108, light: 1.04, follows: 1.95, round: 0.66 },
+      { at: [0, 1.375, -0.012], wide: 0.148, deep: 0.092, light: 1.08, follows: 2, round: 0.68 },
+      { at: [0, 1.428, -0.002], wide: 0.104, deep: 0.076, light: 1.06, follows: 2, round: 0.85 },
+      { at: [0, 1.467, 0.014], wide: 0.066, deep: 0.063, light: 0.9, follows: 2 },
+      { at: [0, 1.486, 0.021], wide: 0.055, deep: 0.056, light: 0.7, follows: 2 },
     ], SHIRT, chain, REST, {
       sides: 44,
       steps: 5,
@@ -125,10 +137,10 @@ function shirt(): THREE.BufferGeometry[] {
       },
     }),
     softSkin([
-      { at: [0, 1.39, 0.006], wide: 0.044, deep: 0.046, light: 0.4, follows: 0 },
-      { at: [0, 1.44, 0.02], wide: 0.042, deep: 0.044, light: 0.55, follows: 0.2 },
-      { at: [0, 1.485, 0.038], wide: 0.042, deep: 0.046, light: 0.6, follows: 0.8 },
-      { at: [0, 1.535, 0.05], wide: 0.044, deep: 0.048, light: 0.5, follows: 1 },
+      { at: [0, 1.42, 0.006], wide: 0.044, deep: 0.046, light: 0.4, follows: 0 },
+      { at: [0, 1.47, 0.02], wide: 0.042, deep: 0.044, light: 0.55, follows: 0.2 },
+      { at: [0, 1.515, 0.038], wide: 0.042, deep: 0.046, light: 0.6, follows: 0.8 },
+      { at: [0, 1.565, 0.05], wide: 0.044, deep: 0.048, light: 0.5, follows: 1 },
     ], SKIN, [CHEST, HEAD], REST, { sides: 12, hollow: true }),
   ];
 }
@@ -140,17 +152,17 @@ function sleeve(side: number, arm: number, fore: number, seed: number): THREE.Bu
   return [
     // It starts inside the shirt, so the shoulder is one slope from the neck to the arm.
     softSkin([
-      { at: [side * 0.045, 1.4, -0.004], wide: 0.05, deep: 0.042, follows: 0 },
-      { at: [side * 0.096, 1.374, -0.008], wide: 0.06, deep: 0.05, light: 1.05, follows: 0.12 },
-      { at: [side * 0.14, 1.35, -0.007], wide: 0.064, deep: 0.055, light: 1.05, follows: 0.5 },
-      { at: [x * 1.02, 1.3, -0.003], wide: 0.061, deep: 0.053, light: 1.02, follows: 0.9 },
-      { at: [x * 1.03, 1.22, 0], wide: 0.056, deep: 0.05, follows: 1 },
-      { at: [x, 1.13, 0], wide: 0.051, deep: 0.047, follows: 1.1 },
-      { at: [x, 1.07, 0], wide: 0.049, deep: 0.046, light: 0.95, follows: 1.5 },
-      { at: [x, 1.01, 0], wide: 0.048, deep: 0.044, follows: 1.9 },
-      { at: [x, 0.93, 0], wide: 0.045, deep: 0.042, follows: 2 },
-      { at: [x, 0.868, 0], wide: 0.041, deep: 0.039, light: 0.9, follows: 2 },
-      { at: [x, 0.836, 0], wide: 0.043, deep: 0.041, light: 0.65, follows: 2 },
+      { at: [side * 0.045, 1.43, -0.004], wide: 0.05, deep: 0.042, follows: 0 },
+      { at: [side * 0.096, 1.404, -0.008], wide: 0.06, deep: 0.05, light: 1.05, follows: 0.12 },
+      { at: [side * 0.14, 1.38, -0.007], wide: 0.064, deep: 0.055, light: 1.05, follows: 0.5 },
+      { at: [x * 1.02, 1.33, -0.003], wide: 0.061, deep: 0.053, light: 1.02, follows: 0.9 },
+      { at: [x * 1.03, 1.25, 0], wide: 0.056, deep: 0.05, follows: 1 },
+      { at: [x, 1.16, 0], wide: 0.051, deep: 0.047, follows: 1.1 },
+      { at: [x, 1.1, 0], wide: 0.049, deep: 0.046, light: 0.95, follows: 1.5 },
+      { at: [x, 1.04, 0], wide: 0.048, deep: 0.044, follows: 1.9 },
+      { at: [x, 0.96, 0], wide: 0.045, deep: 0.042, follows: 2 },
+      { at: [x, 0.898, 0], wide: 0.041, deep: 0.039, light: 0.9, follows: 2 },
+      { at: [x, 0.866, 0], wide: 0.043, deep: 0.041, light: 0.65, follows: 2 },
     ], SHIRT, [CHEST, arm, fore], REST, {
       sides: 22,
       steps: 5,
@@ -225,57 +237,72 @@ function torch(): THREE.BufferGeometry[] {
   ].map(stiff);
 }
 
+// A leg under old slacks. The thigh gets narrower towards the knee, the kneecap shows, and the cloth hangs from the calf. Only
+// the few centimetres around the knee bend, so both halves of the leg stay straight and the knee is a corner.
 function trousers(side: number, leg: number, shin: number, seed: number): THREE.BufferGeometry {
   const x = side * HIP;
-  // The cloth gathers at the knee, and most of all where it lies on the boot.
-  const cloth: Cloth = { x, seed, depth: 0.013, round: 2, winds: 5, where: (along) => 0.3 + 0.7 * Math.max(smoothstep(0.4, 0.52, along) * smoothstep(0.7, 0.58, along), smoothstep(0.72, 0.9, along)) };
+  const knee = REST[shin]![1];
+  // The cloth gathers behind the knee, and most of all where it lies on the boot.
+  const cloth: Cloth = { x, seed, depth: 0.01, round: 2, winds: 4, where: (along) => 0.2 + 0.8 * Math.max(smoothstep(0.34, 0.46, along) * smoothstep(0.66, 0.56, along) * 0.35, smoothstep(0.8, 0.95, along)) };
   return softSkin([
-    { at: [side * 0.05, 0.94, -0.002], wide: 0.06, deep: 0.082, light: 0.8, follows: 0 },
-    { at: [side * 0.056, 0.87, -0.004], wide: 0.071, deep: 0.094, follows: 0.3 },
-    { at: [side * 0.07, 0.79, -0.004], wide: 0.073, deep: 0.092, follows: 0.8 },
-    { at: [x, 0.67, 0], wide: 0.075, deep: 0.085, follows: 1 },
-    { at: [x, 0.53, 0.002], wide: 0.066, deep: 0.073, follows: 1.1 },
-    { at: [x, 0.43, 0.004], wide: 0.062, deep: 0.068, light: 1.06, follows: 1.5 },
-    { at: [x, 0.33, 0], wide: 0.06, deep: 0.067, follows: 1.9 },
-    { at: [x, 0.21, -0.006], wide: 0.057, deep: 0.065, follows: 2 },
-    { at: [x, 0.13, -0.004], wide: 0.063, deep: 0.071, light: 0.9, follows: 2 },
-    { at: [x, 0.088, -0.002], wide: 0.059, deep: 0.068, light: 0.6, follows: 2 },
+    { at: [side * 0.05, 0.97, -0.014], wide: 0.056, deep: 0.068, light: 0.8, follows: 0 },
+    { at: [side * 0.056, 0.9, -0.011], wide: 0.07, deep: 0.086, follows: 0.3 },
+    { at: [side * 0.07, 0.82, -0.004], wide: 0.075, deep: 0.093, follows: 0.8 },
+    { at: [x, 0.72, 0.003], wide: 0.074, deep: 0.084, follows: 1 },
+    { at: [x, 0.62, 0.006], wide: 0.067, deep: 0.074, follows: 1 },
+    // The bend is short, so the knee keeps its corner.
+    { at: [x, knee + 0.085, 0.006], wide: 0.061, deep: 0.069, follows: 1 },
+    { at: [x, knee + 0.045, 0.007], wide: 0.058, deep: 0.067, light: 1.02, follows: 1 },
+    { at: [x, knee, 0.009], wide: 0.0565, deep: 0.0655, light: 1.06, follows: 1.5 },
+    { at: [x, knee - 0.045, 0.003], wide: 0.0555, deep: 0.063, light: 1.01, follows: 2 },
+    { at: [x, knee - 0.09, -0.003], wide: 0.055, deep: 0.063, follows: 2 },
+    { at: [x, knee - 0.145, -0.008], wide: 0.055, deep: 0.063, follows: 2 },
+    { at: [x, knee - 0.23, -0.0075], wide: 0.051, deep: 0.059, follows: 2 },
+    { at: [x, knee - 0.31, -0.004], wide: 0.05, deep: 0.0575, follows: 2 },
+    { at: [x, knee - 0.36, 0], wide: 0.053, deep: 0.062, light: 0.9, follows: 2 },
+    { at: [x, knee - 0.385, 0.002], wide: 0.05, deep: 0.059, light: 0.6, follows: 2 },
   ], TROUSERS, [HIPS, leg, shin], REST, {
     sides: 24,
     steps: 5,
     hollow: true,
     change: (spot, angle, along) => {
-      const light = along < 0.25 ? 1 : crease(cloth, spot, angle, along);
+      const light = along < 0.2 ? 1 : crease(cloth, spot, angle, along);
       // Between the legs it is darker.
-      return light * (side * Math.cos(angle) < -0.4 && along < 0.75 ? 0.7 : 1);
+      return light * (side * Math.cos(angle) < -0.4 && along < 0.5 ? 0.7 : 1);
     },
   });
 }
 
-function boot(side: number, shin: number, foot: number): THREE.BufferGeometry[] {
+function boot(side: number, shin: number, foot: number, toes: number): THREE.BufferGeometry[] {
   const x = side * HIP;
-  const y = REST[foot]![1];
+  // The sole is flat, a little wider than the leather, and leaves the ground between the heel and the ball of the foot.
+  const sole = (spot: THREE.Vector3) => {
+    const arch = 0.009 * smoothstep(-0.028, -0.016, spot.z) * smoothstep(0.075, 0.03, spot.z);
+    spot.y = Math.max(spot.y, arch);
+    const low = smoothstep(0.024, 0.018, spot.y);
+    spot.x = x + (spot.x - x) * (1 + 0.07 * low);
+    return 1 - 0.45 * low;
+  };
   return [
     softSkin([
-      { at: [x, 0.2, -0.006], wide: 0.043, deep: 0.05, follows: 0 },
-      { at: [x, 0.12, -0.008], wide: 0.04, deep: 0.047, follows: 0.1 },
-      { at: [x, 0.07, -0.004], wide: 0.04, deep: 0.05, follows: 0.6 },
-      { at: [x, 0.045, 0], wide: 0.038, deep: 0.05, follows: 1 },
-    ], BOOT, [shin, foot], REST, { sides: 14 }),
+      { at: [x, 0.25, -0.01], wide: 0.043, deep: 0.05, follows: 0 },
+      { at: [x, 0.14, -0.01], wide: 0.04, deep: 0.048, follows: 0 },
+      { at: [x, 0.105, -0.007], wide: 0.04, deep: 0.049, follows: 0.4 },
+      { at: [x, 0.075, -0.003], wide: 0.041, deep: 0.051, follows: 0.8 },
+      { at: [x, 0.05, 0], wide: 0.04, deep: 0.05, follows: 1 },
+    ], BOOT, [shin, foot], REST, { sides: 16 }),
     softSkin([
-      { at: [x, y - 0.022, -0.082], wide: 0.022, deep: 0.024 },
-      { at: [x, y - 0.018, -0.062], wide: 0.037, deep: 0.04 },
-      { at: [x, y - 0.012, 0], wide: 0.041, deep: 0.047 },
-      { at: [x + side * 0.002, y - 0.016, 0.07], wide: 0.046, deep: 0.044, round: 0.8 },
-      { at: [x + side * 0.003, y - 0.022, 0.128], wide: 0.046, deep: 0.037, round: 0.8 },
-      { at: [x + side * 0.001, y - 0.03, 0.17], wide: 0.027, deep: 0.024 },
-    ], BOOT, [foot], REST, {
-      sides: 14,
-      change: (spot) => {
-        spot.y = Math.max(spot.y, y - SOLE);
-        return 1;
-      },
-    }),
+      { at: [x, 0.036, -HEEL - 0.018], wide: 0.003, deep: 0.004, follows: 0 },
+      { at: [x, 0.037, -HEEL - 0.013], wide: 0.022, deep: 0.029, follows: 0, round: 0.95 },
+      { at: [x, 0.041, -HEEL + 0.004], wide: 0.036, deep: 0.046, follows: 0, round: 0.85 },
+      { at: [x, 0.046, -0.03], wide: 0.04, deep: 0.054, follows: 0, round: 0.85 },
+      { at: [x + side * 0.002, 0.045, 0.03], wide: 0.042, deep: 0.054, follows: 0, round: 0.85 },
+      { at: [x + side * 0.004, 0.035, 0.08], wide: 0.046, deep: 0.042, follows: 0, round: 0.8 },
+      { at: [x + side * 0.004, 0.029, BALL], wide: 0.047, deep: 0.036, follows: 0.5, round: 0.8 },
+      { at: [x + side * 0.002, 0.026, BALL + 0.035], wide: 0.044, deep: 0.033, follows: 1, round: 0.8 },
+      { at: [x - side * 0.002, 0.024, TOES - 0.009], wide: 0.03, deep: 0.027, follows: 1, round: 0.9 },
+      { at: [x - side * 0.004, 0.022, TOES], wide: 0.013, deep: 0.013, follows: 1 },
+    ], BOOT, [foot, toes], REST, { sides: 20, steps: 4, change: sole }),
   ];
 }
 
@@ -389,8 +416,8 @@ export function shepherdGeometry(): THREE.BufferGeometry {
     ...torch(),
     trousers(1, LEG_L, SHIN_L, 2),
     trousers(-1, LEG_R, SHIN_R, 5),
-    ...boot(1, SHIN_L, FOOT_L),
-    ...boot(-1, SHIN_R, FOOT_R),
+    ...boot(1, SHIN_L, FOOT_L, TOES_L),
+    ...boot(-1, SHIN_R, FOOT_R, TOES_R),
     ...head(),
     ...hat(),
   ]);

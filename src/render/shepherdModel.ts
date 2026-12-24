@@ -7,19 +7,17 @@ import * as THREE from 'three';
 import type { Player } from '../sim/player.ts';
 import { angleDelta, clamp, lerp, smoothstep } from '../sim/maths.ts';
 import { Rng } from '../sim/rng.ts';
-import { Footwork } from './footwork.ts';
+import { Footwork, type Joint } from './footwork.ts';
+import { ankleAhead, ankleUp, legLength } from './gait.ts';
 import type { SharedUniforms } from './materials.ts';
 import type { Loose, Mauling } from './mauling.ts';
 import { Rig } from './rig.ts';
 import {
-  ARM_L, ARM_R, BONES, CHEST, FOOT_L, FOOT_R, FORE_L, FORE_R, FOREARM, HAND_L, HAT, HEAD, HEM, HIP, HIPS, LEG_L, LEG_R, SHANK, shepherdGeometry,
-  SHIN_L, SHIN_R, SOLE, SPINE, THIGH, TORCH,
+  ARM_L, ARM_R, BONES, CHEST, FOOT_L, FOOT_R, FORE_L, FORE_R, FOREARM, HAND_L, HAT, HEAD, HEM, HIP, HIPS, LEG_L, LEG_R, SCALE, SHANK,
+  shepherdGeometry, SHIN_L, SHIN_R, SPINE, TOES_L, TOES_R, TORCH,
 } from './shepherdBody.ts';
 import { Spring } from './spring.ts';
 
-// How far the toes and the heel are from the ankle.
-const TOES = 0.17;
-const HEEL = 0.08;
 // The flashlight points a little down and inwards, at the place where the light and the eyes meet, in radians.
 const POINTS_DOWN = 0.04;
 const POINTS_IN = 0.03;
@@ -30,15 +28,24 @@ const MOST_TWIST = 1.75;
 const ROUND_RATE = 7;
 const ROUND_SLOWEST = 4;
 // STANDING AND WALKING
-// How high the hips are with straight legs, and how far a leg reaches without looking stiff.
-const TALL = THIGH + SHANK + SOLE;
-const LEG_REACH = (THIGH + SHANK) * 0.995;
-// The hips never sink further than this to reach a foot, and never rise or sink faster than this in a second.
-const SINKS = 0.17;
-const SINKS_FAST = 1.7;
+// How far the knees bend while standing, in radians, first of the leg that carries the weight and then of the other one.
+const STANDING_KNEES = [0.06, 0.3] as const;
+// How high the hips stay while one foot is far from the other, and how far they sink at most when a leg does not reach the
+// ground, in metres.
+const LUNGE = 0.9;
+const SINKS = 0.2;
 // Standing, the hips turn this share of the way that the upper body turns, and are never further away from it than this.
 const HIPS_TURN = 0.4;
 const HIPS_BEHIND = 1.2;
+// Walking, they turn towards the way of the body by this much at most, and never faster than this in radians per second. To the
+// side, they could face either way, and only change once the way agrees this much better with the other one.
+const HIPS_ASIDE = 0.9;
+const HIPS_ROUND = 8;
+const CLEARLY = 0.2;
+// The legs get back in time with the steps that are heard by so much of a step at most with every step. They would rather be faster
+// than slower for that, because slow steps are long.
+const CATCHES_UP = 0.25;
+const WAITS = 0.08;
 // The shortest and the longest time in seconds before the weight goes to the other leg while standing.
 const SHIFTS = [2.6, 5.5] as const;
 // THE CROUCH
@@ -49,8 +56,8 @@ const CROUCH_HIPS = [0.24, 0.5] as const;
 const SIT_BACK = [0.16, 0.14] as const;
 const CROUCH_LEAN = [0.45, 0.62] as const;
 // Where a foot would stand flat, how far its heel is up, in radians, and how far its knee points out.
-const FLAT_FOOT = { x: 0.13, z: 0.15, tip: 0, out: 0.3 };
-const HEEL_SEAT = { x: 0.11, z: -0.25, tip: 1, out: 0.3 };
+const FLAT_FOOT = { x: 0.125, z: 0.105, tip: 0, out: 0.31 };
+const HEEL_SEAT = { x: 0.1, z: -0.27, tip: 1, out: 0.3 };
 // Metres between two steps, as they are heard, how far ahead of the middle the feet step, and the share of the time that a
 // foot stays on the ground. The body goes this far to the side and down with every step.
 const SNEAK_STEP = 0.7;
@@ -60,8 +67,6 @@ const SNEAK_SWAY = 0.022;
 const SNEAK_DIP = 0.02;
 // From this much of a crouch on, its own steps move the feet.
 const DOWN = 0.97;
-// A little larger than life, like the monster.
-const SCALE = 1.08;
 // How much of the bend of the chest the hem of the shirt follows. The rest of it hangs down.
 const HEM_FOLLOWS = 0.3;
 // How much of the brightness is left without the flashlight, in the open and while hidden deep in the grass.
@@ -76,6 +81,11 @@ export interface Whereabouts {
   facing: number;
   paces: number;
   grass: number;
+}
+
+// The same step within a round of two, so that it is never further than one step away.
+function halfRound(steps: number): number {
+  return steps - Math.round(steps / 2) * 2;
 }
 
 export class ShepherdModel {
@@ -97,8 +107,23 @@ export class ShepherdModel {
   private fright = 0;
   // Seconds since they last walked.
   private waited = 0;
-  // The step the body is in. It stops with the last step, so nothing jumps while the body settles.
+  // THE STEPS
+  // The step the legs are in. It stops with the last step, so nothing jumps while the body settles. The body swings with it, and
+  // comes after when the legs change to another step.
   private beat = 0;
+  private swings = 0;
+  // How many steps were heard, how far the legs are ahead of that, and how far they went and jumped since the last picture.
+  private heard = 0;
+  private shift = 0;
+  private went = 0;
+  private slips = 0;
+  private pace = 1;
+  // Whether they run, from 0 to 1, how much of the height of the hips comes from walking, and how high the walk has them.
+  private runs = 0;
+  private strides = 0;
+  private walked = 0;
+  // Whether the hips face away from where the body goes.
+  private backs = false;
   // Turning round in a crouch takes steps as well, although nobody walks.
   private turnedRound = 0;
   // How well the way of walking agrees with the way the shepherd faces, from 1 for ahead to -1 for backwards.
@@ -108,13 +133,22 @@ export class ShepherdModel {
   private turning = 0;
   private lastX = 0;
   private lastZ = 0;
+  // Where they were in the last picture, and how fast they really go, in metres per second.
+  private wasX = 0;
+  private wasZ = 0;
+  private goesX = 0;
+  private goesZ = 0;
   private lastFacing: number | null = null;
   // The direction in the world that the hips face, which is null before the first pose, and the direction that a crouch
   // sits back from.
   private planted: number | null = null;
   private seat = 0;
-  // How high the hips are while upright, which is null before the first pose.
-  private high: number | null = null;
+  // How high the hips are while standing, which is null before the first pose, and how far they are below their usual height
+  // because a leg would not reach the ground otherwise.
+  private tall: number | null = null;
+  private sunk = 0;
+  // Where both legs start.
+  private readonly joints: readonly [Joint, Joint] = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
   // Whether the feet are stepping round in a crouch, and how much the steps show, from 0 to 1.
   private rounding = false;
   private shuffle = 0;
@@ -171,7 +205,8 @@ export class ShepherdModel {
     const { rig } = this;
     const { x, z, facing } = place;
     const ease = 1 - Math.exp(-dt * 11);
-    const { speed } = player;
+    this.measure(player, x, z, dt);
+    const speed = Math.hypot(this.goesX, this.goesZ);
     const walks = speed > 0.3;
     this.crouch = lerp(this.crouch, player.crouching ? 1 : 0, ease);
     this.stride = lerp(this.stride, clamp(speed / 2.6, 0, 1), ease);
@@ -182,18 +217,19 @@ export class ShepherdModel {
     this.whistling = lerp(this.whistling, player.whistling ? 1 : 0, ease);
     this.hidden = lerp(this.hidden, player.hidden ? 1 : 0, ease * 0.4);
     rig.uniforms.uInDark.value = lerp(IN_DARK, HIDDEN, this.hidden);
-    const runs = player.gait === 'run' && speed > 3.2;
+    const runs = player.gait === 'run' && player.speed > 3.2;
     this.tired = clamp(this.tired + (runs ? dt / 4 : -dt / 5), 0, 1);
     this.breath += dt * lerp(1.9, 7.5, this.tired);
     this.fright = Math.max(0, this.fright - dt * 1.6);
     this.waited = speed > 0.2 ? 0 : this.waited + dt;
-    if (walks) this.beat = place.paces;
+    if (player.moving) this.runs = lerp(this.runs, player.gait === 'run' ? 1 : 0, 1 - Math.exp(-dt * 9));
+    this.countSteps(player, place, walks, dt);
 
     rig.root.position.set(x, rig.lift, z);
     rig.root.rotation.y = facing;
     this.feel(player, facing, dt);
     // The hips follow the way of walking, while the upper body keeps facing the light.
-    const legs = walks ? Math.atan2(player.vx, player.vz) - facing : 0;
+    const legs = walks ? Math.atan2(this.goesX, this.goesZ) - facing : 0;
     if (walks) this.ahead = lerp(this.ahead, Math.cos(legs), ease);
     this.turnHips(player, facing, walks, legs, dt);
     this.shuffle = lerp(this.shuffle, this.rounding ? 1 : 0, ease * 1.5);
@@ -201,13 +237,43 @@ export class ShepherdModel {
     const seat = walks ? facing : this.rounding || this.crouch < 0.05 ? this.planted! : this.seat;
     this.seat += angleDelta(this.seat, seat) * (this.crouch < 0.05 ? 1 : ease);
     const yaw = angleDelta(facing, this.planted!);
-    // Something else puts the feet down in a crouch.
-    if (this.crouch < DOWN) this.footwork.update({ x, z, facing, heading: this.planted!, vx: player.vx, vz: player.vz, paces: place.paces, paceLength: player.paceLength }, dt);
-    else this.footwork.stands = this.planted!;
-    this.poseLegs(place, yaw, angleDelta(facing, this.seat), Math.cos(legs) < 0 ? -1 : 1, dt);
+    this.poseLegs(player, place, yaw, angleDelta(facing, this.seat), walks && this.backs ? -1 : 1, dt);
     this.poseBody(time, dt);
     this.poseArms(yaw, dt);
     rig.sync();
+  }
+
+  // A foot lands with every step that is heard. When a walk begins or turns, another step can fit the feet better. The legs change to
+  // that at once, and get back in time with the sound over the next steps.
+  private countSteps(player: Player, place: Whereabouts, walks: boolean, dt: number): void {
+    const { footwork, goesX, goesZ } = this;
+    const heard = clamp(place.paces - this.heard, 0, 1);
+    this.heard = place.paces;
+    this.slips = 0;
+    this.went = 0;
+    if (walks) {
+      if (this.crouch < 0.5 && footwork.walks) this.slips = footwork.turned(place.x, place.z, goesX, goesZ);
+      else if (this.crouch < 0.5 && player.moving) this.slips = halfRound(footwork.fits(place.x, place.z, goesX, goesZ) - place.paces - this.shift);
+      this.shift += this.slips;
+      const faster = clamp(Math.round(this.shift + 0.35) - this.shift, -WAITS, CATCHES_UP);
+      this.shift += faster * heard;
+      this.went = heard * (1 + faster);
+      this.pace = player.paceLength / (1 + faster);
+      this.beat = place.paces + this.shift;
+    }
+    this.swings = this.beat + halfRound(this.swings + this.went - this.beat) * Math.exp(-dt * 8);
+  }
+
+  // Finds out how fast the body really goes. With something in the way, that is less than the shepherd wants.
+  private measure(player: Player, x: number, z: number, dt: number): void {
+    const [wentX, wentZ] = [x - this.wasX, z - this.wasZ];
+    this.wasX = x;
+    this.wasZ = z;
+    const jumped = this.planted === null || Math.hypot(wentX, wentZ) > 1.5;
+    const share = jumped ? 1 : 1 - Math.exp(-dt * 90);
+    const step = Math.max(dt, 0.001);
+    this.goesX = lerp(this.goesX, jumped ? player.vx : wentX / step, share);
+    this.goesZ = lerp(this.goesZ, jumped ? player.vz : wentZ / step, share);
   }
 
   // Finds out how hard the shepherd starts, stops and turns. All springs are pushed by that.
@@ -250,10 +316,17 @@ export class ShepherdModel {
   }
 
   private turnHips(player: Player, facing: number, walks: boolean, legs: number, dt: number): void {
-    this.planted ??= facing;
+    if (this.planted === null) {
+      this.planted = facing;
+      this.seat = facing;
+    }
     if (walks) {
-      const turned = clamp(angleDelta(0, Math.cos(legs) < 0 ? legs + Math.PI : legs), -0.9, 0.9);
-      this.planted = facing + lerp(angleDelta(facing, this.planted), turned, 1 - Math.exp(-dt * 9));
+      const along = Math.cos(legs);
+      if (this.moving < 0.2 || Math.abs(along) > CLEARLY) this.backs = along < 0;
+      const turned = clamp(angleDelta(0, this.backs ? legs + Math.PI : legs), -HIPS_ASIDE, HIPS_ASIDE);
+      const most = HIPS_ROUND * dt;
+      this.planted += clamp(angleDelta(this.planted, facing + turned) * (1 - Math.exp(-dt * 9)), -most, most);
+      this.planted = facing + clamp(angleDelta(facing, this.planted), -HIPS_BEHIND, HIPS_BEHIND);
       this.rounding = false;
     } else if (player.crouching) this.turnOnTheSpot(facing, dt);
     else {
@@ -279,69 +352,60 @@ export class ShepherdModel {
   }
 
   // THE LEGS
-  // The feet are placed first. The hips are as high as the legs allow, and the knees follow.
-  private poseLegs(place: Whereabouts, yaw: number, seat: number, way: number, dt: number): void {
-    const { rig, beat, moving, fast, weight, crouch: c, ankles, soles, pole, target, turn } = this;
-    const { feet } = this.footwork;
+  // The hips are placed first, as high as the leg on the ground holds them. Then the feet follow, and the knees come last.
+  private poseLegs(player: Player, place: Whereabouts, yaw: number, seat: number, way: number, dt: number): void {
+    const { rig, swings, moving, fast, weight, crouch: c, ankles, soles, pole, target, turn, footwork, joints } = this;
+    const { feet, gait } = footwork;
     const [sin, cos] = [Math.sin(place.facing), Math.cos(place.facing)];
     const upright = 1 - c;
+    const body = { x: place.x, z: place.z, facing: place.facing, heading: this.planted!, vx: this.goesX, vz: this.goesZ, backwards: this.backs, paces: this.beat, slips: this.slips, paceLength: this.pace, runs: this.runs, stops: !player.moving };
+    // Something else puts the feet down in a crouch.
+    if (c < DOWN) footwork.begin(body);
+    else footwork.stands = this.planted!;
     // The leg that swings ahead takes its side of the hips along, and the hips sink on that side.
-    this.hipsYaw = yaw - Math.cos(beat * Math.PI) * lerp(0.13, 0.25, fast) * this.ahead * moving * upright;
-    this.hipsRoll = (Math.sin(beat * Math.PI) * lerp(0.085, 0.06, fast) * moving + weight.value * 0.085) * upright;
-    let [middleX, middleZ] = [0, 0];
-    feet.forEach((foot, i) => {
-      const [offX, offZ] = [(foot.x - place.x) / SCALE, (foot.z - place.z) / SCALE];
-      const [x, z] = [offX * cos - offZ * sin, offX * sin + offZ * cos];
-      middleX += x / 2;
-      middleZ += z / 2;
-      // The foot turns around the toes while the heel is up, and around the heel while the toes are up.
-      const tip = Math.abs(foot.pitch);
-      const [length, sign] = foot.pitch > 0 ? [TOES, 1] : [HEEL, -1];
-      const up = SOLE * Math.cos(tip) + length * Math.sin(tip);
-      const along = sign * (length * (1 - Math.cos(tip)) + SOLE * Math.sin(tip));
-      const heading = foot.yaw - place.facing;
-      ankles[i]!.set(x + Math.sin(heading) * along, up + foot.height / SCALE, z + Math.cos(heading) * along);
-      soles[i]!.setFromEuler(this.angles.set(foot.pitch, heading, 0));
-    });
+    this.hipsYaw = yaw - Math.cos(swings * Math.PI) * gait.turns * this.ahead * moving * upright;
+    this.hipsRoll = (Math.sin(swings * Math.PI) * gait.tips * moving + weight.value * 0.085) * upright;
     // Standing, the body rests over both feet, also while one of them still has to come after.
-    const still = 0.6 * (1 - moving);
-    const offX = this.offsetX.follow(clamp(middleX, -0.18, 0.18) * still, dt);
-    const offZ = this.offsetZ.follow(clamp(middleZ, -0.18, 0.18) * still, dt);
-    const sway = Math.sin(beat * Math.PI) * lerp(0.03, 0.014, fast) * moving + weight.value * 0.045;
-    const hipsX = offX + Math.cos(yaw) * sway;
-    const hipsZ = offZ - Math.sin(yaw) * sway;
-    // A walk goes over a straight leg and is highest in the middle of a step. A run sinks into the leg and flies after it.
-    const bob = -Math.cos((beat - lerp(0.08, 0.32, fast)) * Math.PI * 2) * lerp(0.016, 0.05, fast) * moving;
-    let high = TALL - lerp(0.01, lerp(0.02, 0.085, fast), moving) + bob - clamp(-this.push, 0, 14) * 0.005;
-    feet.forEach((foot, i) => {
-      const x = ankles[i]!.x - hipsX - Math.cos(yaw) * foot.side * HIP;
-      const z = ankles[i]!.z - hipsZ + Math.sin(yaw) * foot.side * HIP;
-      const reach = Math.sqrt(Math.max(0.04, LEG_REACH ** 2 - x * x - z * z));
-      high = Math.min(high, ankles[i]!.y + reach - foot.side * HIP * Math.sin(this.hipsRoll) + (1 - foot.carries) * 0.25);
+    const [middleX, middleZ] = [(feet[0].x + feet[1].x) / 2 - place.x, (feet[0].z + feet[1].z) / 2 - place.z];
+    const still = (0.6 * (1 - moving)) / SCALE;
+    const offX = this.offsetX.follow(clamp(middleX * cos - middleZ * sin, -0.18, 0.18) * still, dt);
+    const offZ = this.offsetZ.follow(clamp(middleX * sin + middleZ * cos, -0.18, 0.18) * still, dt);
+    const sway = Math.sin(swings * Math.PI) * lerp(0.03, 0.014, fast) * moving + weight.value * 0.045;
+    const hips = rig.bone(HIPS);
+    hips.position.set(offX + Math.cos(yaw) * sway, 0, offZ - Math.sin(yaw) * sway);
+    this.lean.follow(lerp(0.075 + clamp(this.stride * 2.6 * this.ahead * 0.055, -0.1, 0.32) + fast * 0.12 * this.ahead + this.push * 0.016, 0.1, c), dt);
+    this.tilt(hips.quaternion, this.lean.value * 0.4 * upright, this.hipsYaw, this.hipsRoll);
+    joints.forEach((joint, i) => {
+      target.set(i === 0 ? HIP : -HIP, 0, 0).applyQuaternion(hips.quaternion).add(hips.position).multiplyScalar(SCALE);
+      Object.assign(joint, { x: place.x + target.x * cos + target.z * sin, y: target.y, z: place.z + target.z * cos - target.x * sin });
     });
-    this.high ??= high;
-    this.high += clamp(Math.max(high, TALL - SINKS) - this.high, -SINKS_FAST * dt, SINKS_FAST * dt);
+    const high = this.hipsHeight(place, dt);
+    for (const joint of joints) joint.y += high;
+    if (c < DOWN) footwork.update(body, joints, dt);
+    feet.forEach((foot, i) => {
+      const [x, z] = [(foot.ankle.x - place.x) / SCALE, (foot.ankle.z - place.z) / SCALE];
+      ankles[i]!.set(x * cos - z * sin, foot.ankle.y / SCALE, x * sin + z * cos);
+      soles[i]!.setFromEuler(this.angles.set(foot.pitch, foot.yaw - place.facing, 0));
+    });
     // The crouch. The weight is over the foot on the ground, and the body is lowest while both feet carry it.
     const { sneaks, phase, stride } = this;
     const back = lerp(SIT_BACK[0], SIT_BACK[1], sneaks);
     const steps = smoothstep(0, 0.35, stride);
     const low = lerp(CROUCH_HIPS[0], CROUCH_HIPS[1], sneaks) + Math.cos((phase * way - 0.25) * 2) * SNEAK_DIP * steps;
     const lowSway = -Math.cos(phase * way) * SNEAK_SWAY * steps;
-    const hips = rig.bone(HIPS);
     hips.position.set(
-      lerp(hipsX, Math.cos(yaw) * lowSway - Math.sin(seat) * back, c),
-      lerp(this.high, low, c),
-      lerp(hipsZ, -Math.sin(yaw) * lowSway - Math.cos(seat) * back, c),
+      lerp(hips.position.x, Math.cos(yaw) * lowSway - Math.sin(seat) * back, c),
+      lerp(high / SCALE, low, c),
+      lerp(hips.position.z, -Math.sin(yaw) * lowSway - Math.cos(seat) * back, c),
     );
-    this.lean.follow(lerp(0.075 + clamp(this.stride * 2.6 * this.ahead * 0.055, -0.1, 0.32) + fast * 0.12 * this.ahead + this.push * 0.016, 0.1, c), dt);
-    this.tilt(hips.quaternion, this.lean.value * 0.4 * upright, this.hipsYaw, this.hipsRoll);
     this.soFar.copy(hips.quaternion).invert();
-    for (const [i, leg, shin, sole, side] of [[0, LEG_L, SHIN_L, FOOT_L, 1], [1, LEG_R, SHIN_R, FOOT_R, -1]] as const) {
+    for (const [i, leg, shin, sole, toes, side] of [[0, LEG_L, SHIN_L, FOOT_L, TOES_L, 1], [1, LEG_R, SHIN_R, FOOT_R, TOES_R, -1]] as const) {
       const foot = feet[i];
       const tip = this.placeLow(side, way, yaw);
       ankles[i].lerp(this.low, c);
       soles[i].slerp(turn.setFromEuler(this.angles.set(tip, yaw, 0)), c);
-      if (c > DOWN) this.footwork.put(foot, place.x + (this.low.x * cos + this.low.z * sin) * SCALE, place.z + (this.low.z * cos - this.low.x * sin) * SCALE, this.planted!);
+      rig.turn(toes, -lerp(foot.bend, tip, c));
+      if (c > DOWN) footwork.put(foot, place.x + (this.low.x * cos + this.low.z * sin) * SCALE, place.z + (this.low.z * cos - this.low.x * sin) * SCALE, this.planted!);
       target.copy(ankles[i]).sub(hips.position).applyQuaternion(this.soFar);
       target.x -= side * HIP;
       const out = lerp(yaw * 0.5 + (foot.yaw - place.facing) * 0.5 + side * 0.08, yaw + side * lerp(side > 0 ? FLAT_FOOT.out : HEEL_SEAT.out, 0.18, sneaks), c);
@@ -349,6 +413,36 @@ export class ShepherdModel {
       turn.copy(rig.bone(leg).quaternion).multiply(rig.bone(shin).quaternion).invert();
       rig.bone(sole).quaternion.copy(soles[i]).premultiply(this.soFar).premultiply(turn);
     }
+  }
+
+  // How high the middle of the hips is while upright, in metres in the world. Standing, the leg that carries the weight is
+  // straight and the other one is relaxed. Walking, the gait knows it.
+  private hipsHeight(place: Whereabouts, dt: number): number {
+    const { footwork, joints, weight } = this;
+    const { feet, gait } = footwork;
+    const begins = this.strides < 0.05;
+    this.strides = lerp(this.strides, footwork.walks ? 1 : 0, 1 - Math.exp(-dt * 16));
+    const bears = clamp(0.5 + weight.value / 2, 0, 1);
+    let [stands, borne, highest] = [0, 0, Infinity];
+    feet.forEach((foot, i) => {
+      const joint = joints[i]!;
+      if (foot.airborne || footwork.stays(foot, place, this.beat)) highest = Math.min(highest, foot.highest(joint) - joint.y);
+      if (foot.airborne) return;
+      const share = 0.001 + (i === 0 ? bears : 1 - bears);
+      const aside = Math.hypot(foot.ankle.x - joint.x, foot.ankle.z - joint.z);
+      const knee = lerp(STANDING_KNEES[1], STANDING_KNEES[0], share);
+      // The heel comes up before a foot that was left behind pulls the hips down further than this.
+      stands += share * (Math.max(LUNGE, foot.ankle.y + Math.sqrt(Math.max(0, legLength(knee) ** 2 - aside ** 2))) - joint.y);
+      borne += share;
+    });
+    if (borne > 0) this.tall = this.tall === null ? stands / borne : lerp(this.tall, stands / borne, 1 - Math.exp(-dt * 14));
+    // When the legs change to another step, the hips go over to that a little later.
+    const [was, is] = [gait.height(footwork.at(1, this.beat - this.went)), gait.height(footwork.at(1, this.beat))];
+    this.walked = begins ? is : is + (this.walked - was) * Math.exp(-dt * 10);
+    const wanted = lerp(this.tall ?? LUNGE, this.walked, this.strides) - clamp(-this.push, 0, 14) * 0.002;
+    const needed = clamp(wanted - highest, 0, SINKS);
+    this.sunk = lerp(this.sunk, needed, 1 - Math.exp(-dt * (needed > this.sunk ? 40 : 9)));
+    return wanted - this.sunk;
   }
 
   // Works out where the ankle is in a crouch, and returns how far the heel is up.
@@ -370,8 +464,8 @@ export class ShepherdModel {
     // While the heel is up, the toes stay where they are.
     const flat = lerp(rest.z, SNEAK_AHEAD + ahead * steps, sneaks);
     const x = side * lerp(rest.x, 0.1, sneaks);
-    const y = SOLE * Math.cos(tip) + TOES * Math.sin(tip) + inAir * 0.1 * sneaks;
-    const z = flat + TOES * (1 - Math.cos(tip)) + SOLE * Math.sin(tip);
+    const y = ankleUp(tip) / SCALE + inAir * 0.1 * sneaks;
+    const z = flat + ankleAhead(tip) / SCALE;
     this.low.set(x * Math.cos(yaw) + z * Math.sin(yaw), y, z * Math.cos(yaw) - x * Math.sin(yaw));
     return tip;
   }
@@ -394,7 +488,7 @@ export class ShepherdModel {
   }
 
   private poseBody(time: number, dt: number): void {
-    const { beat, moving, fast, bend, aimed, push, crouch: c } = this;
+    const { swings, moving, fast, bend, aimed, push, crouch: c } = this;
     const upright = 1 - c;
     const lean = this.lean.value;
     const heave = this.heave();
@@ -403,8 +497,8 @@ export class ShepherdModel {
     const search = smoothstep(2.5, 4, this.waited) * (1 - aimed) * (1 - duck) * Math.sin(time * 0.53) * Math.sin(time * 0.29) * 0.9;
     this.gaze.follow(search * 0.4, dt);
     // The shoulders turn against the hips. With the light on they are held more still.
-    const twist = Math.cos(beat * Math.PI) * lerp(0.17, 0.34, fast) * this.ahead * moving * upright * lerp(1, 0.45, aimed) + Math.sin(this.phase) * 0.14 * this.stride * (1 - aimed) * c;
-    const roll = -Math.sin(beat * Math.PI) * 0.05 * moving * upright - this.weight.value * 0.06;
+    const twist = Math.cos(swings * Math.PI) * lerp(0.17, 0.34, fast) * this.ahead * moving * upright * lerp(1, 0.45, aimed) + Math.sin(this.phase) * 0.14 * this.stride * (1 - aimed) * c;
+    const roll = -Math.sin(swings * Math.PI) * 0.05 * moving * upright - this.weight.value * 0.06;
     this.chestYaw = this.lag.value + twist + this.gaze.value;
     this.chestPitch = lean + bend + heave + duck * 0.2;
     // The shirt hangs from the waist and swings after the body.
@@ -416,7 +510,7 @@ export class ShepherdModel {
     this.face(CHEST, this.chestPitch, this.chestYaw, roll);
     this.soFar.copy(this.turn).invert();
     // The face stays up and looks ahead, and nods a little with every step.
-    const nod = Math.cos((beat - 0.3) * Math.PI * 2) * lerp(0.02, 0.045, fast) * moving * upright;
+    const nod = Math.cos((swings - 0.3) * Math.PI * 2) * lerp(0.02, 0.045, fast) * moving * upright;
     const pitch = this.nod.follow(0.03 + lean * 0.35 + bend * 0.1 - push * 0.005, dt) + nod + heave * 0.4 + duck * 0.42;
     this.rig.bone(HEAD).quaternion.setFromEuler(this.angles.set(pitch, search + this.chestYaw * 0.12, roll * 0.3 + this.weight.value * 0.035)).premultiply(this.soFar);
   }
@@ -443,11 +537,11 @@ export class ShepherdModel {
   // The arms hang down from the shoulders, whatever the back does. The upper arm swings first, then the lower arm and then the
   // hand.
   private poseArms(yaw: number, dt: number): void {
-    const { rig, beat, moving, fast, push, turning, aimed, chestPitch, crouch: c } = this;
+    const { rig, swings, moving, fast, push, turning, aimed, chestPitch, crouch: c } = this;
     const duck = this.fright ** 2;
     const hands = this.sneaks;
     // Each arm swings against the leg on its side. Starting leaves the arms behind, and stopping lets them swing on.
-    const swing = Math.cos((beat + 0.14) * Math.PI) * lerp(0.26, 0.72, fast) * moving * this.ahead;
+    const swing = Math.cos((swings + 0.14) * Math.PI) * lerp(0.26, 0.72, fast) * moving * this.ahead;
     const sneak = Math.sin(this.phase) * 0.42 * this.stride;
     const trail = clamp(push * 0.03, -0.45, 0.45) + moving * fast * 0.14;
     const bent = 0.3 + moving * lerp(0.12, 1.35, fast ** 1.6);
@@ -483,8 +577,7 @@ export class ShepherdModel {
     if (share < 0.01) return;
     const { rig, spot } = this;
     rig.root.updateMatrixWorld(true);
-    spot.setFromMatrixPosition(rig.bone(SHIN_L).matrixWorld);
-    spot.y += 0.1;
+    spot.set(-0.01, 0.085, 0.045).applyMatrix4(rig.bone(SHIN_L).matrixWorld);
     spot.applyMatrix4(this.free.copy(rig.bone(CHEST).matrixWorld).invert()).sub(rig.bone(ARM_L).position);
     this.reachWith(share, spot.x, spot.y, spot.z, 1, 0.1, -0.5);
   }
@@ -532,6 +625,8 @@ export class ShepherdModel {
     rig.turn(SHIN_R, lerp(0.95, 1, struggle) - fight(16, 1) * 0.55, 0, 0);
     rig.turn(FOOT_L, 0.55);
     rig.turn(FOOT_R, 0.4);
+    rig.turn(TOES_L, 0);
+    rig.turn(TOES_R, 0);
     rig.bones.forEach((bone, i) => bone.quaternion.slerpQuaternions(stood.turns[i]!, this.turn.copy(bone.quaternion), fallen));
     hips.position.lerpVectors(stood.hips, this.spot.set(0, 0.14 + Math.sin(shaken * Math.PI) * 0.07 + lifted * 0.05, 0), fallen);
     const around = Math.min(1, fallen * 1.6);
@@ -565,7 +660,10 @@ export class ShepherdModel {
     this.planted = null;
     this.rounding = false;
     this.lastFacing = null;
-    this.high = null;
+    this.tall = null;
+    this.sunk = 0;
+    this.strides = 0;
+    this.runs = 0;
     this.footwork.forget();
     for (const spring of this.springs) spring.rest();
     for (const index of [HAT, TORCH]) {
