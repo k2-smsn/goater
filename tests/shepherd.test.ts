@@ -135,13 +135,13 @@ describe('the way the body leans', () => {
     expect(furthest).toBeLessThan(0.05);
   });
 
-  it('gets lower than the tall grass in a crouch, and stays above it while standing', () => {
+  it('gets lower than most of the tall grass in a crouch, and stays above it while standing', () => {
     const top = (crouching: boolean) => {
       const { step, model } = body({ crouching });
       step(0, 90);
       return new THREE.Vector3(0, 0.17, 0).applyMatrix4(model.rig.bone(HAT).matrixWorld).y;
     };
-    expect(top(true)).toBeLessThan(1.2);
+    expect(top(true)).toBeLessThan(1.35);
     expect(top(false)).toBeGreaterThan(1.9);
   });
 
@@ -165,11 +165,11 @@ describe('the way the body leans', () => {
 describe('the crouch', () => {
   const [CHEST, ARM_L, FORE_L, SHIN_L, SHIN_R, HEM] = [1, 3, 4, 8, 10, 15];
 
-  it('sits low with the back up, one knee near the ground and the other one raised', () => {
+  it('sits low with a nearly straight back, one knee near the ground and the other one raised', () => {
     const { step, place } = body({ gait: 'crouch', crouching: true });
     step(0, 90);
     const back = place(HEAD).sub(place(CHEST));
-    expect(Math.atan2(back.z, back.y)).toBeLessThan(1.05);
+    expect(Math.atan2(back.z, back.y)).toBeLessThan(0.7);
     expect(place(SHIN_R).y).toBeGreaterThan(0.05);
     expect(place(SHIN_R).y).toBeLessThan(0.2);
     expect(place(SHIN_L).y).toBeGreaterThan(place(SHIN_R).y + 0.2);

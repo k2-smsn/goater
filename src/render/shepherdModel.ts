@@ -82,9 +82,9 @@ const ROUND_SLOWEST = 4;
 // Keeping still, the shepherd sits on the right heel with that knee near the ground, and the left knee is up. Sneaking, they
 // get up a little and step with bent knees. How high the hips are, how far they are behind the middle, and how far the
 // upper body leans, for keeping still and for sneaking.
-const CROUCH_HIPS = [0.27, 0.38] as const;
+const CROUCH_HIPS = [0.24, 0.35] as const;
 const SIT_BACK = [0.16, 0.18] as const;
-const CROUCH_LEAN = [0.89, 1.08] as const;
+const CROUCH_LEAN = [0.45, 0.62] as const;
 // Where a foot would stand flat, how far its heel is up, in radians, and how far its knee points out.
 const FLAT_FOOT = { x: 0.13, z: 0.15, tip: 0, out: 0.3 };
 const HEEL_SEAT = { x: 0.11, z: -0.25, tip: 1, out: 0.3 };
@@ -288,7 +288,7 @@ function createGeometry(): THREE.BufferGeometry {
     box([0.045, 0.04, 0.012], [0, 0.032, 0.136], METAL, HIPS),
     ...slacks(LEG_L, SHIN_L, FOOT_L, 51),
     ...slacks(LEG_R, SHIN_R, FOOT_R, 57),
-    box([0.1, 0.11, 0.012], [0.005, -0.4, 0.077], SLACKS_PATCH, LEG_L, [0.1, 0.05, 0.1]),
+    box([0.085, 0.1, 0.01], [0.005, -0.3, 0.09], SLACKS_PATCH, LEG_L, [0.09, 0.05, 0.1]),
     ...head(),
     ...hat(),
   ]);
@@ -393,6 +393,11 @@ export class ShepherdModel {
     return Math.max(smoothstep(0, 0.35, this.stride), this.shuffle);
   }
 
+  // How far the back leans forward because of the crouch, in radians.
+  private get bend(): number {
+    return this.crouch * lerp(CROUCH_LEAN[0], CROUCH_LEAN[1], this.sneaks);
+  }
+
   // The feet and the hips stay while the upper body follows the aim. Once the aim is further round than a body can twist,
   // the feet step round until the whole body faces the new way.
   private turnOnTheSpot(facing: number, dt: number): void {
@@ -471,14 +476,13 @@ export class ShepherdModel {
   }
 
   private poseBody(yaw: number, time: number): void {
-    const { rig, phase, stride, crouch: c } = this;
+    const { rig, phase, stride, bend, crouch: c } = this;
     const heave = this.heave();
     const duck = this.fright ** 2;
     // Standing still for a while, they look around.
     const search = smoothstep(2.5, 4, this.waited) * (1 - this.aimed) * (1 - duck) * Math.sin(time * 0.53) * Math.sin(time * 0.29) * 0.9;
     // The shoulders turn against the hips. With the light on they are held still, so the beam does not swing.
     const twist = Math.sin(phase) * 0.1 * stride * (1 - this.aimed) * (1 - c);
-    const bend = c * lerp(CROUCH_LEAN[0], CROUCH_LEAN[1], this.sneaks);
     const lean = this.lean + bend + heave + duck * 0.2;
     rig.turn(CHEST, lean, twist - yaw, Math.sin(phase) * 0.03 * stride * (1 - c));
     rig.turn(HEM, lean * HEM_FOLLOWS, (twist - yaw) * 0.4, 0);
@@ -506,19 +510,20 @@ export class ShepherdModel {
   }
 
   private poseArms(yaw: number): void {
-    const { rig, phase, stride, running, crouch: c, aimed } = this;
+    const { rig, phase, stride, running, bend, crouch: c, aimed } = this;
     const duck = this.fright ** 2;
     const swing = Math.sin(phase) * lerp(0.42, 0.2, running) * stride * (1 - c * 0.7);
+    // In a crouch, the arms make up for the bend of the back.
     // The arm that holds the flashlight. The forearm makes up for everything the body does, so the flashlight always points
     // along its light.
-    rig.turn(ARM_R, lerp(0.05 - swing * 0.9 - c * 1.25 - running * 0.1, -0.62 - c * 1.3, aimed), 0, -0.14);
+    rig.turn(ARM_R, lerp(0.05 - swing * 0.9 - bend - c * 0.3 - running * 0.1, -0.62 - bend - c * 0.35, aimed), 0, -0.14);
     rig.turn(FORE_R, -0.25 - running * 1 - c * 0.75, 0, 0);
     this.held.identity();
     for (const bone of [HIPS, CHEST, ARM_R]) this.held.multiply(rig.bone(bone).quaternion);
     this.turn.setFromEuler(this.angles.set(POINTS_DOWN - Math.PI / 2, POINTS_IN, 0));
     rig.bone(FORE_R).quaternion.slerp(this.turn.premultiply(this.held.invert()), aimed);
     // The free arm swings. It holds the hat while running, pushes the grass aside, and goes to the mouth for a whistle.
-    rig.turn(ARM_L, 0.02 + swing - c * 1.45 - duck * 0.7, 0, 0.13 + duck * 0.2);
+    rig.turn(ARM_L, 0.02 + swing - bend - c * 0.4 - duck * 0.7, 0, 0.13 + duck * 0.2);
     rig.turn(FORE_L, -0.22 - Math.max(0, -swing) * 0.6 - c * 0.45 - duck * 1.3, 0, 0);
     this.reachWith(running * (1 - this.whistling), 0.09, 0.33, 0.16, 0.8, 0.1, -0.35);
     const sweep = Math.sin(phase * 0.5) * 0.12;
