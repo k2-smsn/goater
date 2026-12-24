@@ -66,8 +66,8 @@ const COATS: Coat[] = [
 
 const JUMP_SECONDS = 0.42;
 
-// A horn that curves back, with rings around it. The monster has this exact shape as well.
-export function horn(side: number, thick: number, tip: number, color: Rgb, bone: number): THREE.BufferGeometry[] {
+// A horn that curves back, with rings around it.
+function horn(side: number, thick: number, tip: number, color: Rgb, bone: number): THREE.BufferGeometry[] {
   const curve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(side * 0.045, 0.08, -0.01),
     new THREE.Vector3(side * 0.075, 0.25, -0.05),
@@ -230,6 +230,10 @@ function createGeometry(coat: Coat, id: number): THREE.BufferGeometry {
   return merge(parts);
 }
 
+// What decides how a goat holds itself. The monster uses it as well when it pretends to be one.
+export type GoatPose = Pick<Goat, 'speed' | 'walked' | 'lit' | 'home'>;
+export type HerdPose = Pick<Herd, 'state'>;
+
 export class GoatModel {
   readonly rig: Rig;
   private readonly offset: number;
@@ -250,7 +254,7 @@ export class GoatModel {
     this.rig.uniforms.uTint.value.setScalar(0.62);
   }
 
-  pose(goat: Goat, herd: Herd, x: number, z: number, heading: number, eyeX: number, eyeZ: number, time: number, dt: number): void {
+  pose(goat: GoatPose, herd: HerdPose, x: number, z: number, heading: number, eyeX: number, eyeZ: number, time: number, dt: number): void {
     const { rig } = this;
     const t = time + this.offset;
     const speed = clamp(goat.speed / 1.6, 0, 1.6);
@@ -297,7 +301,7 @@ export class GoatModel {
   }
 
   // A lit goat slowly turns its head towards the light.
-  private poseHead(goat: Goat, x: number, z: number, heading: number, eyeX: number, eyeZ: number, t: number, phase: number, speed: number): void {
+  private poseHead(goat: GoatPose, x: number, z: number, heading: number, eyeX: number, eyeZ: number, t: number, phase: number, speed: number): void {
     const { rig } = this;
     const neck = rig.bone(NECK);
     const toLight = Math.atan2(eyeX - x, eyeZ - z) - heading;

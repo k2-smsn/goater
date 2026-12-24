@@ -1,7 +1,8 @@
 // GLOWS
-// Small points of light: the eyes of a goat in the beam, the lens of the flashlight and the halo of the lantern. Clouds of
-// breath are drawn here as well, without a bright middle.
-// The monster never gets an eye glow, which is one of the signs that tell it apart from a goat.
+// Small points of light: the eyes of a goat in the beam, the eyes of the monster in a chase, the lens of the flashlight and
+// the halo of the lantern. Clouds of breath are drawn here as well, without a bright middle.
+// The eyes of the monster never shine back at the flashlight, which is one of the signs that tell it apart from a goat. They
+// only glow while it is after the shepherd.
 
 import * as THREE from 'three';
 

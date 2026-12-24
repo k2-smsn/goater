@@ -1,14 +1,30 @@
 // THE MONSTER MODEL
-// A small starved figure on all fours with the horns of a goat. From a distance only the horns and the back show. Up
-// close the ribs stand out, the elbows and knees point the wrong way, the hands are hands, and the jaw opens too far.
+// A thin human who moves in ways a person should not be able to. Long black hair hangs over the face, the arms are too
+// long, and the back bends too far. It is almost black, so even the flashlight only picks out some hair, a shoulder or a
+// hand. It crawls on hands and feet, gets up to run, and stands up straight to roar.
 
 import * as THREE from 'three';
 import { angleDelta, approach, clamp, headingOf, lerp, smoothstep } from '../sim/maths.ts';
 import { bobHeight, type Monster } from '../sim/monster.ts';
-import { horn } from './goatModel.ts';
+import { Rng } from '../sim/rng.ts';
 import type { SharedUniforms } from './materials.ts';
 import { Rig, type BoneSpec } from './rig.ts';
-import { ball, limb, merge, skin, type Rgb, type Ring, type Vec } from './shapes.ts';
+import { ball, limb, merge, skin, type Rgb, type Vec } from './shapes.ts';
+
+// THREE LOOKS
+// How long the hair is in metres, how far a torn cloth hangs down from the hips, and how long the arms are compared to the
+// first look.
+interface Look {
+  hair: number;
+  cloth: number;
+  arms: number;
+}
+const LOOKS = {
+  A: { hair: 0.52, cloth: 0, arms: 1 },
+  B: { hair: 0.42, cloth: 0.5, arms: 0.96 },
+  C: { hair: 0.92, cloth: 0, arms: 1.12 },
+} satisfies Record<string, Look>;
+const LOOK: Look = LOOKS.A;
 
 const PELVIS = 0;
 const BELLY = 1;
@@ -18,183 +34,190 @@ const HEAD = 4;
 const JAW = 5;
 const ARMS = [6, 9] as const;
 const LEGS = [12, 15] as const;
+const HAIR_FRONT = 18;
+const HAIR_BACK = 19;
+const CLOTH = 20;
 // Each limb has three bones in a row: the upper part, the lower part, and the hand or foot.
-const UPPER_ARM = 0.34;
-const FOREARM = 0.35;
-const THIGH = 0.4;
-const SHANK = 0.4;
+const UPPER_ARM = 0.37 * LOOK.arms;
+const FOREARM = 0.41 * LOOK.arms;
+const THIGH = 0.42;
+const SHANK = 0.42;
 
+// The spine runs forward along z, and the back faces up, as it does while the monster crawls.
 const BONES: BoneSpec[] = [
   { parent: -1, at: [0, 0.43, -0.3] },
-  { parent: PELVIS, at: [0, 0.03, 0.12] },
-  { parent: BELLY, at: [0, 0.02, 0.2] },
-  { parent: CHEST, at: [0, 0.05, 0.34] },
-  { parent: NECK, at: [0, 0.02, 0.17] },
-  { parent: HEAD, at: [0, -0.035, 0.03] },
-  { parent: CHEST, at: [0.17, 0.02, 0.26] },
+  { parent: PELVIS, at: [0, 0.02, 0.11] },
+  { parent: BELLY, at: [0, 0.01, 0.17] },
+  { parent: CHEST, at: [0, 0.03, 0.33] },
+  { parent: NECK, at: [0, 0.01, 0.12] },
+  { parent: HEAD, at: [0, 0.01, 0.035] },
+  { parent: CHEST, at: [0.175, 0.01, 0.27] },
   { parent: ARMS[0], at: [0, -UPPER_ARM, 0] },
   { parent: ARMS[0] + 1, at: [0, -FOREARM, 0] },
-  { parent: CHEST, at: [-0.17, 0.02, 0.26] },
+  { parent: CHEST, at: [-0.175, 0.01, 0.27] },
   { parent: ARMS[1], at: [0, -UPPER_ARM, 0] },
   { parent: ARMS[1] + 1, at: [0, -FOREARM, 0] },
-  { parent: PELVIS, at: [0.1, -0.01, 0] },
+  { parent: PELVIS, at: [0.085, -0.01, 0] },
   { parent: LEGS[0], at: [0, -THIGH, 0] },
   { parent: LEGS[0] + 1, at: [0, -SHANK, 0] },
-  { parent: PELVIS, at: [-0.1, -0.01, 0] },
+  { parent: PELVIS, at: [-0.085, -0.01, 0] },
   { parent: LEGS[1], at: [0, -THIGH, 0] },
   { parent: LEGS[1] + 1, at: [0, -SHANK, 0] },
+  { parent: HEAD, at: [0, 0.13, 0.015] },
+  { parent: HEAD, at: [0, 0.13, 0.005] },
+  { parent: PELVIS, at: [0, 0, -0.02] },
 ];
 
-const SKIN: Rgb = [0.017, 0.014, 0.0145];
-const BONY: Rgb = [0.033, 0.027, 0.026];
-const HANDS: Rgb = [0.036, 0.028, 0.027];
-const HOLLOW: Rgb = [0.004, 0.003, 0.003];
-const MOUTH: Rgb = [0.09, 0.012, 0.012];
-const TEETH: Rgb = [0.5, 0.44, 0.31];
-const HORN: Rgb = [0.27, 0.23, 0.17];
-// A little larger than life, so its horns and back can be read from the camera above.
-const SCALE = 1.32;
+// The body is as black as soot and swallows the light. Only the hands, the feet and a few hairs are grey like ash, so the
+// flashlight finds them.
+const SKIN: Rgb = [0.0035, 0.0038, 0.0046];
+const PALE: Rgb = [0.034, 0.036, 0.04];
+const HAIR: Rgb = [0.0024, 0.0026, 0.0034];
+const HAIR_LIT: Rgb = [0.014, 0.015, 0.018];
+const HOLLOW: Rgb = [0.001, 0.001, 0.0012];
+const TEETH: Rgb = [0.09, 0.088, 0.08];
+const RAGS: Rgb = [0.0046, 0.0048, 0.0056];
+// A little larger than life, so it can be read from the camera above.
+const SCALE = 1.18;
 
 // THE BODY
 
 function torso(): THREE.BufferGeometry[] {
   const parts = [
     skin([
-      { at: [0, 0, -0.15], wide: 0.05, deep: 0.05, light: 0.7 },
-      { at: [0, 0.005, -0.09], wide: 0.115, deep: 0.085 },
-      { at: [0, 0.01, 0], wide: 0.135, deep: 0.1, light: 1.1 },
-      { at: [0, 0.02, 0.09], wide: 0.1, deep: 0.085, light: 0.9 },
-      { at: [0, 0.03, 0.17], wide: 0.075, deep: 0.068, light: 0.75 },
-    ], SKIN, PELVIS, { sides: 12, folds: 0.05, seed: 3 }),
-    // The hips stick out of the skin.
-    ball([0.085, 0.06, 0.12], [0.092, 0.07, 0.02], BONY, PELVIS),
-    ball([0.085, 0.06, 0.12], [-0.092, 0.07, 0.02], BONY, PELVIS),
+      { at: [0, 0, -0.1], wide: 0.06, deep: 0.05, light: 0.8 },
+      { at: [0, 0.005, -0.05], wide: 0.1, deep: 0.068 },
+      { at: [0, 0.01, 0.02], wide: 0.102, deep: 0.07 },
+      { at: [0, 0.012, 0.1], wide: 0.092, deep: 0.066, light: 0.9 },
+      { at: [0, 0.014, 0.16], wide: 0.086, deep: 0.062, light: 0.85 },
+    ], SKIN, PELVIS, { sides: 14, folds: 0.03, seed: 3 }),
     skin([
-      { at: [0, 0, -0.06], wide: 0.078, deep: 0.07, light: 0.8 },
-      { at: [0, 0.002, 0.03], wide: 0.072, deep: 0.06, light: 0.7 },
-      { at: [0, 0.008, 0.12], wide: 0.08, deep: 0.066, light: 0.8 },
-      { at: [0, 0.015, 0.22], wide: 0.105, deep: 0.09 },
-    ], SKIN, BELLY, { sides: 12, folds: 0.07, seed: 4 }),
+      { at: [0, 0, -0.05], wide: 0.09, deep: 0.066, light: 0.9 },
+      { at: [0, 0, 0.04], wide: 0.088, deep: 0.06, light: 0.85 },
+      { at: [0, 0.004, 0.13], wide: 0.096, deep: 0.068 },
+      { at: [0, 0.008, 0.2], wide: 0.114, deep: 0.082 },
+    ], SKIN, BELLY, { sides: 14, folds: 0.03, seed: 4 }),
+    skin([
+      { at: [0, 0, -0.03], wide: 0.104, deep: 0.076 },
+      { at: [0, 0.006, 0.07], wide: 0.13, deep: 0.092 },
+      { at: [0, 0.01, 0.17], wide: 0.146, deep: 0.095 },
+      { at: [0, 0.014, 0.26], wide: 0.148, deep: 0.082, light: 1.1 },
+      { at: [0, 0.02, 0.32], wide: 0.09, deep: 0.06, light: 1.1 },
+      { at: [0, 0.024, 0.36], wide: 0.045, deep: 0.045 },
+    ], SKIN, CHEST, { sides: 16, folds: 0.025, seed: 6 }),
+    skin([
+      { at: [0, -0.005, -0.05], wide: 0.055, deep: 0.052 },
+      { at: [0, 0.002, 0.04], wide: 0.038, deep: 0.04 },
+      { at: [0, 0.012, 0.14], wide: 0.042, deep: 0.045 },
+    ], SKIN, NECK, { sides: 10, folds: 0.05, seed: 9 }),
   ];
-  // The ribs are rings that stand out and in by turns.
-  const ribs: Ring[] = [];
-  const width = (t: number) => lerp(0.095, 0.172, Math.sin(Math.min(t * 1.5, 1) * Math.PI * 0.5)) * (1 - smoothstep(0.78, 1, t) * 0.5);
-  const DEPTH = 0.72;
-  for (let i = 0; i < 15; i++) {
-    const t = i / 14;
-    const out = i % 2 === 0;
-    ribs.push({ at: [0, 0.01 + t * 0.02, -0.05 + t * 0.4], wide: width(t) * (out ? 1.03 : 0.93), deep: width(t) * DEPTH * (out ? 1.03 : 0.94), light: out ? 1.35 : 0.5 });
-  }
-  parts.push(skin(ribs, SKIN, CHEST, { sides: 16, folds: 0.02, seed: 6 }));
   for (const side of [1, -1]) {
-    // The shoulder blades push up from under the skin.
+    // The shoulder blades move under the skin, and the flashlight catches their edge.
     parts.push(skin([
-      { at: [side * 0.055, 0.11, 0.06], wide: 0.02, deep: 0.012 },
-      { at: [side * 0.085, 0.135, 0.14], wide: 0.055, deep: 0.03, light: 1.15 },
-      { at: [side * 0.12, 0.125, 0.23], wide: 0.06, deep: 0.034, light: 1.25 },
-      { at: [side * 0.16, 0.07, 0.29], wide: 0.04, deep: 0.04 },
+      { at: [side * 0.05, 0.07, 0.07], wide: 0.02, deep: 0.01 },
+      { at: [side * 0.078, 0.094, 0.15], wide: 0.044, deep: 0.02, light: 1.6 },
+      { at: [side * 0.11, 0.086, 0.23], wide: 0.046, deep: 0.024, light: 2.2 },
+      { at: [side * 0.155, 0.045, 0.275], wide: 0.03, deep: 0.03, light: 2.4 },
     ], SKIN, CHEST, { sides: 8 }));
-    parts.push(limb([side * 0.02, 0.05, 0.34], [side * 0.17, 0.05, 0.28], 0.02, 0.026, BONY, CHEST, 6));
+    parts.push(limb([side * 0.02, -0.03, 0.33], [side * 0.16, 0.02, 0.29], 0.014, 0.02, SKIN, CHEST, 6));
   }
-  // Every joint of the spine shows, which catches the moonlight from above.
-  for (let i = 0; i < 3; i++) parts.push(ball([0.045, 0.05, 0.04], [0, 0.1 - Math.abs(i - 1) * 0.008, -0.07 + i * 0.07], BONY, PELVIS, 1));
-  for (let i = 0; i < 3; i++) parts.push(ball([0.042, 0.05, 0.038], [0, 0.068 + i * 0.008, i * 0.065], BONY, BELLY, 1));
-  for (let i = 0; i < 6; i++) {
-    const t = 0.06 + i * 0.165;
-    parts.push(ball([0.046, 0.06, 0.042], [0, 0.012 + t * 0.02 + width(t) * DEPTH, -0.05 + t * 0.4], BONY, CHEST, 1));
-  }
-  parts.push(skin([
-    { at: [0, -0.01, -0.07], wide: 0.085, deep: 0.075, light: 0.8 },
-    { at: [0, 0, 0.02], wide: 0.05, deep: 0.055, light: 0.75 },
-    { at: [0, 0.01, 0.1], wide: 0.043, deep: 0.05 },
-    { at: [0, 0.02, 0.19], wide: 0.05, deep: 0.055 },
-  ], SKIN, NECK, { sides: 10, folds: 0.1, seed: 9 }));
-  for (let i = 0; i < 3; i++) parts.push(ball([0.034, 0.04, 0.034], [0, 0.055 + i * 0.006, 0.005 + i * 0.055], BONY, NECK, 1));
+  for (let i = 0; i < 5; i++) parts.push(ball([0.026, 0.026, 0.03], [0, 0.088 + Math.sin(i * 0.8) * 0.008, 0.02 + i * 0.062], SKIN, CHEST, 1));
   return parts;
 }
 
 function head(): THREE.BufferGeometry[] {
   const parts = [
-    ball([0.165, 0.165, 0.21], [0, 0.045, 0.01], SKIN, HEAD),
-    // The face is long like that of a goat, with the skin tight over the bone.
+    // The hair starts right on this skull, so there is hardly any skin to see.
+    ball([0.158, 0.19, 0.19], [0, 0.062, 0.012], HAIR, HEAD),
     skin([
-      { at: [0, 0.03, 0.03], wide: 0.076, deep: 0.068 },
-      { at: [0, 0.018, 0.1], wide: 0.057, deep: 0.05, light: 1.1 },
-      { at: [0, 0.004, 0.17], wide: 0.043, deep: 0.034, light: 1.2 },
-      { at: [0, -0.006, 0.235], wide: 0.034, deep: 0.024, light: 1.15 },
-    ], BONY, HEAD, { sides: 12, folds: 0.05, seed: 11 }),
-    ball([0.075, 0.02, 0.19], [0, -0.022, 0.13], MOUTH, HEAD),
-    ...horn(1, 0.05, 0.012, HORN, HEAD),
-    ...horn(-1, 0.05, 0.012, HORN, HEAD),
+      { at: [0, 0.12, 0.066], wide: 0.052, deep: 0.03 },
+      { at: [0, 0.06, 0.084], wide: 0.056, deep: 0.03 },
+      { at: [0, 0.005, 0.076], wide: 0.043, deep: 0.028 },
+    ], SKIN, HEAD, { sides: 12 }),
+    ball([0.02, 0.045, 0.03], [0, 0.048, 0.112], SKIN, HEAD, 1),
+    ball([0.056, 0.03, 0.05], [0, 0.004, 0.086], HOLLOW, HEAD),
+    // The jaw is that of a person, but it opens too far.
+    skin([
+      { at: [0, 0.012, -0.012], wide: 0.052, deep: 0.022 },
+      { at: [0, -0.016, 0.03], wide: 0.046, deep: 0.024 },
+      { at: [0, -0.026, 0.066], wide: 0.03, deep: 0.02 },
+    ], SKIN, JAW, { sides: 10 }),
+    ball([0.056, 0.014, 0.06], [0, 0, 0.034], HOLLOW, JAW),
   ];
-  for (const side of [1, -1]) {
-    parts.push(ball([0.058, 0.056, 0.05], [side * 0.044, 0.052, 0.096], HOLLOW, HEAD));
-    parts.push(limb([side * 0.012, 0.07, 0.125], [side * 0.082, 0.09, 0.062], 0.017, 0.014, BONY, HEAD, 6));
-    parts.push(limb([side * 0.035, 0.012, 0.15], [side * 0.08, 0.02, 0.05], 0.012, 0.017, BONY, HEAD, 6));
-    parts.push(ball([0.013, 0.011, 0.02], [side * 0.013, 0.012, 0.236], HOLLOW, HEAD, 1));
+  for (const side of [1, -1]) parts.push(ball([0.034, 0.026, 0.022], [side * 0.033, 0.066, 0.1], HOLLOW, HEAD));
+  for (let i = 0; i < 6; i++) {
+    const x = (i - 2.5) * 0.0105;
+    parts.push(limb([x, -0.004, 0.106 - x * x * 14], [x, -0.016 - (i % 2) * 0.003, 0.106 - x * x * 14], 0.0045, 0.0025, TEETH, HEAD, 4));
   }
-  for (const place of teeth(0.034, 0.222)) parts.push(limb([place[0], -0.014, place[1]], [place[0] * 0.95, -0.02 - place[2], place[1]], 0.0075, 0.0012, TEETH, HEAD, 5));
   return parts;
 }
 
-function jaw(): THREE.BufferGeometry[] {
-  const parts = [
-    skin([
-      { at: [0, 0.01, -0.02], wide: 0.064, deep: 0.03 },
-      { at: [0, -0.012, 0.06], wide: 0.05, deep: 0.022, light: 1.1 },
-      { at: [0, -0.012, 0.13], wide: 0.038, deep: 0.017, light: 1.15 },
-      { at: [0, -0.006, 0.185], wide: 0.028, deep: 0.013, light: 1.1 },
-    ], BONY, JAW, { sides: 10, folds: 0.05, seed: 12 }),
-    ball([0.066, 0.016, 0.16], [0, 0.007, 0.09], MOUTH, JAW),
-    // The tongue lies back in the mouth.
-    ball([0.036, 0.018, 0.12], [0, 0.017, 0.075], [0.16, 0.03, 0.03], JAW),
-  ];
-  for (const place of teeth(0.028, 0.172)) parts.push(limb([place[0], 0.002, place[1]], [place[0], 0.008 + place[2] * 0.85, place[1] + 0.004], 0.007, 0.0012, TEETH, JAW, 5));
-  return parts;
+// The hair hangs like a curtain, so nothing shows between the strands.
+function curtain(bone: number, z: number, wide: number, deep: number): THREE.BufferGeometry {
+  const long = LOOK.hair;
+  return skin([
+    { at: [0, 0.055, z * 0.2], wide: wide * 0.45, deep: deep * 0.6 },
+    { at: [0, 0.03, z * 0.7], wide: wide * 0.9, deep },
+    { at: [0, -0.06, z], wide, deep },
+    { at: [0, -long * 0.4, z], wide: wide * 0.97, deep: deep * 0.8 },
+    { at: [0, -long * 0.72, z], wide: wide * 0.84, deep: deep * 0.6 },
+    { at: [0, -long * 0.9, z], wide: wide * 0.5, deep: deep * 0.25 },
+  ], HAIR, bone, { sides: 22, folds: 0.07, seed: 31 + bone });
 }
 
-// Where the teeth of one jaw stand and how long they are. The second tooth on each side is a fang.
-function teeth(halfWidth: number, front: number): Vec[] {
-  const places: Vec[] = [];
-  for (const side of [1, -1]) {
-    [0.011, 0.031, 0.018, 0.02, 0.017, 0.014].forEach((length, i) => places.push([side * halfWidth * Math.min(0.3 + i * 0.24, 1 + i * 0.05), front - i * i * 0.0038 - i * 0.004, length]));
-  }
-  return places;
+// Strands that start at the parting, go round the skull and hang down in uneven lengths. The front ones cover the face.
+function hair(bone: number, from: number, to: number, count: number, seed: number): THREE.BufferGeometry[] {
+  const rng = new Rng(seed);
+  return Array.from({ length: count }, (_, i) => {
+    const angle = lerp(from, to, (i + rng.range(0.1, 0.9)) / count);
+    const x = Math.sin(angle);
+    const z = Math.cos(angle);
+    const long = LOOK.hair * rng.range(0.8, 1.08);
+    const loose = () => rng.range(-0.016, 0.016);
+    const thick = rng.range(0.003, 0.006);
+    return skin([
+      { at: [x * 0.02, 0.058, z * 0.025], wide: thick * 0.7, deep: 0.004 },
+      { at: [x * 0.074, 0.03, z * 0.088], wide: thick, deep: 0.005, light: 1.2 },
+      { at: [x * 0.094, -0.06, z * 0.118], wide: thick, deep: 0.005, light: 1.25 },
+      { at: [x * 0.096 + loose(), -long * 0.45, z * 0.125 + loose()], wide: thick, deep: 0.005 },
+      { at: [x * 0.086 + loose(), -long * 0.75, z * 0.12 + loose()], wide: thick * 0.8, deep: 0.004, light: 0.9 },
+      { at: [x * 0.074 + loose() * 1.8, -long, z * 0.112 + loose() * 1.8], wide: 0.002, deep: 0.002, light: 0.8 },
+    ], rng.chance(0.12) ? HAIR_LIT : HAIR, bone, { sides: 4, seed: seed + i });
+  });
 }
 
 function arm(first: number, side: number): THREE.BufferGeometry[] {
   const fore = first + 1;
   const hand = first + 2;
   const parts = [
-    ball([0.1, 0.1, 0.1], [0, 0, 0], SKIN, first),
+    ball([0.082, 0.082, 0.082], [0, 0, 0], SKIN, first),
     skin([
-      { at: [0, 0.02, 0], wide: 0.046, deep: 0.05 },
-      { at: [0, -0.1, 0], wide: 0.043, deep: 0.048, light: 1.1 },
-      { at: [0, -0.24, 0], wide: 0.031, deep: 0.033, light: 0.9 },
-      { at: [0, -0.35, 0], wide: 0.034, deep: 0.036 },
-    ], SKIN, first, { sides: 9, folds: 0.09, seed: 14 }),
-    ball([0.074, 0.074, 0.084], [0, -UPPER_ARM, -0.008], BONY, first),
+      { at: [0, 0.02, 0], wide: 0.036, deep: 0.04, light: 1.7 },
+      { at: [0, -0.1, 0], wide: 0.034, deep: 0.037 },
+      { at: [0, -0.26, 0], wide: 0.025, deep: 0.027 },
+      { at: [0, -UPPER_ARM, 0], wide: 0.027, deep: 0.029, light: 1.2 },
+    ], SKIN, first, { sides: 9, folds: 0.04, seed: 14 }),
+    ball([0.054, 0.054, 0.06], [0, -UPPER_ARM, -0.004], SKIN, first),
     skin([
-      { at: [0, 0.01, 0], wide: 0.033, deep: 0.036 },
-      { at: [0, -0.09, 0], wide: 0.037, deep: 0.04, light: 1.1 },
-      { at: [0, -0.24, 0], wide: 0.024, deep: 0.023, light: 0.95 },
-      { at: [0, -0.35, 0], wide: 0.026, deep: 0.022 },
-    ], SKIN, fore, { sides: 9, folds: 0.1, seed: 15 }),
-    ball([0.09, 0.044, 0.11], [0, -0.022, 0.04], HANDS, hand),
+      { at: [0, 0.01, 0], wide: 0.026, deep: 0.028 },
+      { at: [0, -0.1, 0], wide: 0.029, deep: 0.031 },
+      { at: [0, -0.28, 0], wide: 0.019, deep: 0.018, light: 1.3 },
+      { at: [0, -FOREARM, 0], wide: 0.02, deep: 0.017, light: 2.2 },
+    ], SKIN, fore, { sides: 9, folds: 0.04, seed: 15 }),
+    ball([0.07, 0.032, 0.095], [0, -0.022, 0.036], PALE, hand),
   ];
-  // Four long fingers with the knuckles up, and a thumb. All of them end in a claw.
+  // The hand of a person, only with fingers that are too long.
   for (let i = 0; i < 4; i++) {
-    const x = (i - 1.5) * 0.025;
-    const long = i === 1 || i === 2 ? 1.12 : 0.92;
-    const knuckle: Vec = [x * 1.5, 0.006, 0.08 + 0.075 * long];
-    const tip: Vec = [x * 2, -0.042, 0.08 + 0.15 * long];
-    parts.push(limb([x, -0.022, 0.075], knuckle, 0.0125, 0.0125, HANDS, hand, 6));
-    parts.push(limb(knuckle, tip, 0.0125, 0.009, HANDS, hand, 6));
-    parts.push(limb(tip, [tip[0], -0.056, tip[2] + 0.034], 0.009, 0.001, HORN, hand, 5));
+    const x = (i - 1.5) * 0.019;
+    const long = i === 1 || i === 2 ? 1.1 : 0.9;
+    const knuckle: Vec = [x * 1.4, -0.004, 0.075 + 0.066 * long];
+    const tip: Vec = [x * 1.8, -0.043, 0.075 + 0.14 * long];
+    parts.push(limb([x, -0.022, 0.068], knuckle, 0.0105, 0.0095, PALE, hand, 6));
+    parts.push(limb(knuckle, tip, 0.0095, 0.005, PALE, hand, 6));
   }
-  const thumb: Vec = [side * -0.085, -0.03, 0.075];
-  parts.push(limb([side * -0.03, -0.025, 0.02], thumb, 0.014, 0.0105, HANDS, hand, 6));
-  parts.push(limb(thumb, [side * -0.1, -0.05, 0.115], 0.01, 0.001, HORN, hand, 5));
+  const thumb: Vec = [side * -0.066, -0.03, 0.07];
+  parts.push(limb([side * -0.026, -0.024, 0.016], thumb, 0.012, 0.009, PALE, hand, 6));
+  parts.push(limb(thumb, [side * -0.074, -0.042, 0.108], 0.009, 0.005, PALE, hand, 6));
   return parts;
 }
 
@@ -203,29 +226,78 @@ function leg(first: number): THREE.BufferGeometry[] {
   const foot = first + 2;
   const parts = [
     skin([
-      { at: [0, 0.04, 0], wide: 0.06, deep: 0.065, light: 0.8 },
-      { at: [0, -0.08, 0], wide: 0.066, deep: 0.074, light: 1.05 },
-      { at: [0, -0.25, 0], wide: 0.043, deep: 0.048, light: 0.95 },
-      { at: [0, -0.41, 0], wide: 0.04, deep: 0.042 },
-    ], SKIN, first, { sides: 10, folds: 0.07, seed: 16 }),
-    ball([0.085, 0.085, 0.095], [0, -THIGH, 0.008], BONY, first),
+      { at: [0, 0.03, 0], wide: 0.05, deep: 0.054 },
+      { at: [0, -0.09, 0], wide: 0.05, deep: 0.055 },
+      { at: [0, -0.28, 0], wide: 0.038, deep: 0.042 },
+      { at: [0, -THIGH, 0], wide: 0.037, deep: 0.04 },
+    ], SKIN, first, { sides: 10, folds: 0.03, seed: 16 }),
+    ball([0.07, 0.074, 0.076], [0, -THIGH, 0.004], SKIN, first),
     skin([
-      { at: [0, 0.01, 0], wide: 0.038, deep: 0.042 },
-      { at: [0, -0.1, -0.008], wide: 0.042, deep: 0.05, light: 1.05 },
-      { at: [0, -0.28, 0], wide: 0.026, deep: 0.028, light: 0.9 },
-      { at: [0, -0.41, 0], wide: 0.029, deep: 0.03 },
-    ], SKIN, shin, { sides: 9, folds: 0.09, seed: 17 }),
+      { at: [0, 0.01, 0], wide: 0.035, deep: 0.038 },
+      { at: [0, -0.11, -0.01], wide: 0.038, deep: 0.046 },
+      { at: [0, -0.3, 0], wide: 0.023, deep: 0.025 },
+      { at: [0, -SHANK, 0], wide: 0.025, deep: 0.027, light: 1.3 },
+    ], SKIN, shin, { sides: 9, folds: 0.04, seed: 17 }),
     skin([
-      { at: [0, -0.02, -0.05], wide: 0.026, deep: 0.024 },
-      { at: [0, -0.014, 0.01], wide: 0.034, deep: 0.034 },
-      { at: [0, -0.03, 0.1], wide: 0.04, deep: 0.02 },
-      { at: [0, -0.036, 0.15], wide: 0.044, deep: 0.013 },
-    ], HANDS, foot, { sides: 9, folds: 0.05, seed: 18 }),
+      { at: [0, -0.024, -0.05], wide: 0.025, deep: 0.022 },
+      { at: [0, -0.014, 0.01], wide: 0.031, deep: 0.034 },
+      { at: [0, -0.03, 0.1], wide: 0.038, deep: 0.018, light: 1.6 },
+      { at: [0, -0.037, 0.155], wide: 0.04, deep: 0.012, light: 1.8 },
+      { at: [0, -0.04, 0.19], wide: 0.03, deep: 0.008, light: 1.8 },
+    ], SKIN, foot, { sides: 9 }),
   ];
-  for (let i = 0; i < 4; i++) {
-    const x = (i - 1.5) * 0.023;
-    parts.push(limb([x, -0.033, 0.14], [x * 1.4, -0.04, 0.205], 0.0115, 0.009, HANDS, foot, 6));
-    parts.push(limb([x * 1.4, -0.04, 0.205], [x * 1.5, -0.05, 0.232], 0.008, 0.001, HORN, foot, 5));
+  return parts;
+}
+
+// A torn cloth around the hips that hangs down in strips.
+function cloth(long: number): THREE.BufferGeometry[] {
+  const rng = new Rng(91);
+  return Array.from({ length: 16 }, (_, i) => {
+    const angle = (i / 16) * Math.PI * 2;
+    const [x, z] = [Math.sin(angle), Math.cos(angle)];
+    const end = long * rng.range(0.6, 1.05);
+    return skin([
+      { at: [x * 0.105, 0.05, z * 0.1], wide: 0.034, deep: 0.02 },
+      { at: [x * 0.13, -end * 0.4, z * 0.135], wide: 0.042, deep: 0.022, light: 1.2 },
+      { at: [x * 0.14 + rng.range(-0.02, 0.02), -end * 0.8, z * 0.15], wide: 0.036, deep: 0.014 },
+      { at: [x * 0.145 + rng.range(-0.04, 0.04), -end, z * 0.155], wide: 0.006, deep: 0.003, light: 0.8 },
+    ], RAGS, CLOTH, { sides: 5, seed: 91 + i });
+  });
+}
+
+// What is left of a shirt and of trousers, with torn ends.
+function rags(): THREE.BufferGeometry[] {
+  const rng = new Rng(77);
+  const parts = [
+    skin([
+      { at: [0, 0, -0.06], wide: 0.112, deep: 0.082, light: 0.8 },
+      { at: [0, 0.004, 0.08], wide: 0.14, deep: 0.1 },
+      { at: [0, 0.01, 0.19], wide: 0.156, deep: 0.103, light: 1.15 },
+      { at: [0, 0.016, 0.29], wide: 0.162, deep: 0.088, light: 1.5 },
+      { at: [0, 0.02, 0.33], wide: 0.1, deep: 0.07 },
+    ], RAGS, CHEST, { sides: 16, folds: 0.09, seed: 71, openStart: true, openEnd: true }),
+    skin([
+      { at: [0, 0, -0.15], wide: 0.05, deep: 0.04 },
+      { at: [0, 0.004, -0.115], wide: 0.1, deep: 0.074 },
+      { at: [0, 0.008, -0.04], wide: 0.122, deep: 0.086 },
+      { at: [0, 0.01, 0.1], wide: 0.124, deep: 0.09, light: 0.9 },
+    ], RAGS, PELVIS, { sides: 14, folds: 0.07, seed: 72, openEnd: true }),
+  ];
+  for (const first of LEGS) {
+    parts.push(skin([
+      { at: [0, 0.04, 0], wide: 0.066, deep: 0.07 },
+      { at: [0, -0.12, 0], wide: 0.063, deep: 0.068 },
+      { at: [0, -0.3, 0], wide: 0.056, deep: 0.061, light: 0.85 },
+    ], RAGS, first, { sides: 12, folds: 0.1, seed: 73 + first, openEnd: true }));
+    for (let i = 0; i < 9; i++) {
+      const angle = (i / 9) * Math.PI * 2;
+      parts.push(limb([Math.sin(angle) * 0.053, -0.28, Math.cos(angle) * 0.058], [Math.sin(angle) * 0.056, -0.33 - rng.range(0, 0.1), Math.cos(angle) * 0.061], 0.02, 0.004, RAGS, first, 4));
+    }
+  }
+  for (const first of ARMS) parts.push(skin([{ at: [0, 0.03, 0], wide: 0.052, deep: 0.056, light: 1.3 }, { at: [0, -0.1, 0], wide: 0.046, deep: 0.05 }, { at: [0, -0.2, 0], wide: 0.042, deep: 0.046, light: 0.8 }], RAGS, first, { sides: 10, folds: 0.12, seed: 79 + first, openEnd: true }));
+  for (let i = 0; i < 14; i++) {
+    const angle = (i / 14) * Math.PI * 2;
+    parts.push(limb([Math.sin(angle) * 0.13, Math.cos(angle) * 0.098, 0], [Math.sin(angle) * 0.12, Math.cos(angle) * 0.09, -0.08 - rng.range(0, 0.1)], 0.026, 0.004, RAGS, CHEST, 4));
   }
   return parts;
 }
@@ -242,7 +314,7 @@ const TWIST = 5;
 const ROLL = 6;
 const PITCH_NECK = 7;
 const PITCH_HEAD = 8;
-const LOOK = 9;
+const LOOKS_TO = 9;
 const TILT = 10;
 const OPEN = 11;
 const BREATH = 12;
@@ -276,13 +348,15 @@ function setEnd(s: Shape, end: number, x: number, y: number, z: number, pitch: n
 // How high the wrist and the ankle are above the ground.
 const WRIST = 0.055;
 const ANKLE = 0.052;
-// Metres for one full round of all four limbs while it crawls and while it hunts, and the share of that round in which a
-// hand or foot stays on the ground.
+// Metres for one full round of all limbs while it crawls and while it hunts, and the share of that round in which a hand or
+// foot stays on the ground.
 const ROUND = [1.4, 2.7] as const;
 const GROUNDED = [0.62, 0.36] as const;
 // When each hand and foot takes its turn. Crawling, a hand moves with the foot of the other side. Hunting, it gallops.
 const TURN_CRAWL = [0, 0.5, 0.5, 1] as const;
 const TURN_HUNT = [0, 0.13, 0.5, 0.62] as const;
+// How much of its movement the hair makes by itself. The rest it takes over from the head.
+const HANGS = 0.82;
 
 // What the monster does in the picture after it has caught the shepherd, which the rules know nothing about.
 export interface Attack {
@@ -292,12 +366,18 @@ export interface Attack {
   strikes: readonly [number, number];
 }
 
+// What it walks on, which decides how it moves in a chase. In tall grass it runs up and down, and drops to its hands in
+// between. In mud it stays on its hands, because the prints it leaves there are those of hands.
+export type Footing = 'open' | 'grass' | 'mud';
+
 export class MonsterModel {
   readonly rig: Rig;
   // The height of the highest point, which decides whether it shows above the grass.
   rise = 0;
   // How loud it roars right now in the picture, from 0 to 1.
   roaring = 0;
+  // How bright its eyes glow, from 0 to 1. They only do while it is after the shepherd.
+  glare = 0;
   private readonly now: Shape = new Float32Array(NUMBERS);
   private readonly other: Shape = new Float32Array(NUMBERS);
   private phase = 0;
@@ -306,47 +386,58 @@ export class MonsterModel {
   private going = 0;
   private hunt = 0;
   private sniff = 0;
-  private still = 0;
+  // How far it has got up to run, from 0 for on its hands to 1.
+  private upright = 0;
   private attacking = 0;
   private roll = 0;
   private look = 0;
   private lastRoar = 0;
   private roarTotal = 1;
   private sinceRoar = 99;
+  // How far the hair swings back and to the side, in radians.
+  private hairBack = 0;
+  private hairSide = 0;
   private readonly end = new THREE.Vector3();
   private readonly pole = new THREE.Vector3();
   private readonly toParent = new THREE.Matrix4();
+  private readonly unscaled = new THREE.Matrix4();
   private readonly turned = new THREE.Quaternion();
   private readonly wanted = new THREE.Quaternion();
   private readonly angles = new THREE.Euler();
 
   constructor(shared: SharedUniforms) {
-    const parts = [...torso(), ...head(), ...jaw(), ...arm(ARMS[0], 1), ...arm(ARMS[1], -1), ...leg(LEGS[0]), ...leg(LEGS[1])];
+    const parts = [
+      ...torso(), ...head(), ...arm(ARMS[0], 1), ...arm(ARMS[1], -1), ...leg(LEGS[0]), ...leg(LEGS[1]),
+      curtain(HAIR_FRONT, 0.068, 0.084, 0.05), curtain(HAIR_BACK, -0.03, 0.09, 0.08),
+      ...hair(HAIR_FRONT, -1.75, 1.75, 74, 501), ...hair(HAIR_BACK, 1.75, Math.PI * 2 - 1.75, 60, 701),
+      ...rags(), ...(LOOK.cloth > 0 ? cloth(LOOK.cloth) : []),
+    ];
     this.rig = new Rig(BONES, merge(parts), shared);
-    this.rig.uniforms.uRim.value = 0.55;
-    this.rig.uniforms.uHaze.value = 0.12;
-    this.rig.uniforms.uWet.value = 1;
+    this.rig.uniforms.uRim.value = 0.05;
+    this.rig.uniforms.uHaze.value = 0.04;
     this.rig.root.scale.setScalar(SCALE);
   }
 
   // The player is given to let it look at them.
-  pose(monster: Monster, x: number, z: number, heading: number, alpha: number, time: number, dt: number, player: { x: number; z: number }, attack: Attack | null = null): void {
+  pose(monster: Monster, x: number, z: number, heading: number, alpha: number, time: number, dt: number, player: { x: number; z: number }, footing: Footing = 'open', attack: Attack | null = null): void {
     const { rig, now, other } = this;
     const chasing = monster.state === 'chase';
     this.follow(monster, heading, dt, attack !== null);
-    const bob = bobHeight(lerp(monster.prevBobPhase, monster.bobPhase, alpha));
+    const bob = footing === 'grass' ? bobHeight(lerp(monster.prevBobPhase, monster.bobPhase, alpha)) : 1;
     const rear = this.rearing(monster, dt);
     const wanted = attack !== null || rear > 0.4 ? 1.25 : chasing ? bob : monster.state === 'search' ? 0.12 : 0.34;
     this.rise = lerp(this.rise, wanted, 1 - Math.exp(-dt * (chasing ? 16 : 4)));
+    this.upright = lerp(this.upright, chasing && footing !== 'mud' ? smoothstep(0.15, 0.6, bob) : 0, 1 - Math.exp(-dt * (chasing ? 13 : 5)));
+    this.glare = approach(this.glare, chasing || attack !== null ? 1 : 0, dt * (chasing ? 3.5 : 0.8));
 
-    const aware = attack !== null || chasing || monster.warns || (this.sinceRoar < 2.2 && monster.state !== 'mimic');
+    const aware = attack !== null || chasing || monster.warns || this.sinceRoar < 2.2;
     const towards = clamp(angleDelta(heading, headingOf(player.x - x, player.z - z)), -1.15, 1.15);
     this.look = lerp(this.look, aware && attack === null ? towards : 0, 1 - Math.exp(-dt * 7));
 
     this.crawl(monster, time);
-    this.stand(other, time);
-    mix(now, other, this.still);
-    this.rearUp(other, time);
+    this.run(other, time);
+    mix(now, other, this.upright);
+    this.standUp(other, time);
     mix(now, other, rear);
     if (attack !== null) {
       this.strike(other, attack, time);
@@ -354,7 +445,8 @@ export class MonsterModel {
     }
     rig.root.position.set(x, attack?.lift ?? 0, z);
     rig.root.rotation.y = heading;
-    this.apply(rear);
+    this.apply(Math.max(rear, this.attacking, this.upright));
+    this.hangLoose(time, dt);
     rig.sync();
   }
 
@@ -363,7 +455,6 @@ export class MonsterModel {
     const chasing = monster.state === 'chase';
     this.hunt = approach(this.hunt, chasing ? 1 : 0, dt * 4);
     this.sniff = approach(this.sniff, monster.state === 'search' ? 1 : 0, dt * 2.5);
-    this.still = approach(this.still, monster.state === 'mimic' && monster.speed < 0.3 ? 1 : 0, dt * 2);
     this.attacking = approach(this.attacking, attacks ? 1 : 0, dt * 6);
     this.going = approach(this.going, clamp(monster.speed / 1.3, 0, 1), dt * 5);
     this.phase += clamp(monster.walked - this.lastWalked, 0, 1) / lerp(ROUND[0], ROUND[1], this.hunt);
@@ -372,9 +463,13 @@ export class MonsterModel {
     const turning = dt > 0 ? clamp(angleDelta(this.lastHeading, heading) / dt, -5, 5) : 0;
     this.roll = lerp(this.roll, -turning * 0.075 * this.going, 1 - Math.exp(-dt * 8));
     this.lastHeading = heading;
+    // The air pushes the hair back while it runs.
+    const wind = clamp(monster.speed / 6, 0, 1) * 0.85 * this.going;
+    this.hairBack = lerp(this.hairBack, wind, 1 - Math.exp(-dt * 5));
+    this.hairSide = lerp(this.hairSide, clamp(turning * 0.12, -0.5, 0.5), 1 - Math.exp(-dt * 5));
   }
 
-  // How far it has risen for a roar, from 0 to 1. The jaw opens a moment after that, and it drops back at the end.
+  // How far it has stood up for a roar, from 0 to 1. The jaw opens a moment after that, and it bends down again at the end.
   private rearing(monster: Monster, dt: number): number {
     if (monster.roar > this.lastRoar + 0.01) this.roarTotal = monster.roar;
     this.lastRoar = monster.roar;
@@ -389,65 +484,72 @@ export class MonsterModel {
     return smoothstep(0, 0.26, passed) * smoothstep(0, 0.24, monster.roar);
   }
 
-  // On all fours, from a slow crawl to a gallop.
+  // On hands and feet, from a slow crawl to a gallop. The back sags between the hips and the shoulders.
   private crawl(monster: Monster, time: number): void {
     const { now: s, hunt, sniff, going } = this;
-    const up = this.rise;
+    const up = Math.min(1, this.rise);
     const turn = this.phase * Math.PI * 2;
     const curious = monster.state === 'investigate' ? 1 : 0;
-    setBody(s, 0.4 + up * 0.07 + curious * 0.03 + hunt * 0.04, -0.3, 0.05 - up * 0.1, -0.05 - up * 0.08, 0.1 - up * 0.1 + sniff * 0.12, -0.3 + sniff * 0.55, 0.12 + sniff * 0.1);
+    setBody(s, 0.45 + up * 0.05 + curious * 0.05 + hunt * 0.03, -0.3, 0.34 - up * 0.08, -0.36, -0.24 - up * 0.06 + sniff * 0.16, -0.1 + sniff * 0.5 - curious * 0.15, 0.26 + sniff * 0.2);
     s[HIP_Y]! += Math.cos(turn * 2) * 0.012 * going * (1 - hunt) + Math.sin(turn) * 0.045 * hunt * going;
     s[PITCH_HIPS]! += Math.sin(turn + 0.6) * 0.2 * hunt * going;
     s[PITCH_CHEST]! -= Math.sin(turn + 0.1) * 0.26 * hunt * going;
     s[PITCH_NECK]! += Math.sin(turn) * 0.12 * hunt * going;
-    s[TWIST] = Math.sin(turn) * 0.16 * going * (1 - hunt);
-    s[ROLL] = this.roll + Math.cos(turn) * 0.05 * going * (1 - hunt);
-    // It looks around while it wanders, and sweeps its nose over the ground while it searches.
-    const scan = lerp(Math.sin(time * 0.43) * Math.sin(time * 0.71) * 0.55, Math.sin(time * 2.3) * 0.75, sniff);
-    s[LOOK] = scan * (1 - hunt) * (1 - Math.min(1, Math.abs(this.look) * 4)) + this.look;
-    s[TILT] = Math.sin(time * 0.6) * 0.1 * (1 - hunt) + sniff * Math.sin(time * 1.1) * 0.15;
-    s[PITCH_HEAD]! += sniff * Math.max(0, Math.sin(time * 17)) * Math.max(0, Math.sin(time * 1.3)) * 0.07;
-    s[OPEN] = 0.05 + hunt * (0.3 + 0.1 * Math.sin(time * 9)) + this.roaring * 0.75;
+    s[TWIST] = Math.sin(turn) * 0.2 * going * (1 - hunt);
+    s[ROLL] = this.roll + Math.cos(turn) * 0.07 * going * (1 - hunt);
+    // It looks around while it wanders, and sweeps its face over the ground while it searches.
+    const scan = lerp(Math.sin(time * 0.43) * Math.sin(time * 0.71) * 0.7, Math.sin(time * 2.3) * 0.75, sniff);
+    s[LOOKS_TO] = scan * (1 - hunt) * (1 - Math.min(1, Math.abs(this.look) * 4)) + this.look;
+    // The head hangs to one side and jerks upright now and then.
+    s[TILT] = (0.24 + Math.sin(time * 0.6) * 0.2) * (1 - hunt) * smoothstep(-0.96, -0.8, Math.sin(time * 1.13)) + sniff * Math.sin(time * 1.1) * 0.15;
+    s[OPEN] = 0.05 + hunt * 0.25 + this.roaring * 0.75;
     s[BREATH] = Math.sin(time * lerp(2.1, 8, hunt)) * 0.5;
     const round = lerp(ROUND[0], ROUND[1], hunt);
     const grounded = lerp(GROUNDED[0], GROUNDED[1], hunt);
     const half = ((round * grounded) / SCALE) * 0.5 * going;
     for (let i = 0; i < 4; i++) {
-      const at = this.phase + lerp(TURN_CRAWL[i]!, TURN_HUNT[i]!, hunt);
-      const part = at - Math.floor(at);
-      const swing = Math.max(0, (part - grounded) / (1 - grounded));
-      const z = part < grounded ? lerp(half, -half, part / grounded) : lerp(-half, half, smoothstep(0, 1, swing));
-      const lift = Math.sin(swing * Math.PI) * going;
+      const { z, lift } = pace(this.phase + lerp(TURN_CRAWL[i]!, TURN_HUNT[i]!, hunt), grounded, half);
+      const high = lift * going;
       const side = i % 2 === 0 ? 1 : -1;
-      if (i < 2) setEnd(s, i, side * (0.25 - hunt * 0.06), WRIST + lift * lerp(0.1, 0.17, hunt), 0.36 + z, lift * 0.9);
-      else setEnd(s, i, side * (0.23 - hunt * 0.05), ANKLE + lift * lerp(0.08, 0.15, hunt), -0.2 + z, lift * 0.8 + Math.max(0, -z) * 0.9);
+      if (i < 2) setEnd(s, i, side * (0.27 - hunt * 0.05), WRIST + high * lerp(0.1, 0.17, hunt), 0.38 + z, high * 0.9);
+      else setEnd(s, i, side * (0.24 - hunt * 0.05), ANKLE + high * lerp(0.08, 0.15, hunt), -0.24 + z, high * 0.8 + Math.max(0, -z) * 0.9);
     }
   }
 
-  // Standing still it holds itself like a goat: level back, straight legs, head up. Only the proportions are wrong.
-  private stand(s: Shape, time: number): void {
-    setBody(s, 0.665 + Math.sin(time * 1.6) * 0.004, -0.3, 0.02, 0, -0.03, -0.85, 0.72);
-    s[LOOK] = Math.sin(time * 0.23) * Math.sin(time * 0.31) * 0.5;
-    s[BREATH] = Math.sin(time * 1.6) * 0.3;
-    setEnd(s, 0, 0.12, WRIST, 0.3, 0);
-    setEnd(s, 1, -0.12, WRIST, 0.33, 0);
-    setEnd(s, 2, 0.11, ANKLE, -0.3, 0);
-    setEnd(s, 3, -0.11, ANKLE, -0.34, 0);
+  // On its feet but bent over, with the long arms hanging in front of it.
+  private run(s: Shape, time: number): void {
+    const { going } = this;
+    const turn = this.phase * Math.PI * 2;
+    setBody(s, 0.76 + Math.cos(turn * 2) * 0.02 * going, -0.14, -0.5, -0.24, -0.2, 0.42, 0.42);
+    s[TWIST] = Math.sin(turn) * 0.2 * going;
+    s[ROLL] = this.roll;
+    s[LOOKS_TO] = this.look + Math.sin(time * 9.7) * 0.05;
+    s[TILT] = 0.18 + Math.sin(time * 1.9) * 0.14;
+    s[OPEN] = 0.3 + 0.1 * Math.sin(time * 9);
+    s[BREATH] = Math.sin(time * 8) * 0.5;
+    const half = ((ROUND[1] * GROUNDED[1]) / SCALE) * 0.5 * going;
+    for (let i = 0; i < 2; i++) {
+      const side = i === 0 ? 1 : -1;
+      const { z, lift } = pace(this.phase + i * 0.5, GROUNDED[1], half);
+      const high = lift * going;
+      setEnd(s, 2 + i, side * 0.1, ANKLE + high * 0.24, -0.1 + z, high * 0.7 + Math.max(0, -z) * 1.1);
+      setEnd(s, i, side * (0.25 + Math.sin(time * 3.1 + i) * 0.02), 0.52 + Math.abs(z) * 0.18, 0.42 - z * 0.75, 0.85 - z * 0.7);
+    }
   }
 
-  // On its hind legs, with the arms wide and the jaw open.
-  private rearUp(s: Shape, time: number): void {
+  // It stands up straight like a person, bends back and roars. The hands hang open beside it.
+  private standUp(s: Shape, time: number): void {
     const { roaring } = this;
     const shake = Math.sin(time * 43) * roaring;
-    setBody(s, 0.64, -0.2, -0.78, -0.2, -0.12 - roaring * 0.06, 0.2 + roaring * 0.16, 0.66 - roaring * 0.05);
-    s[LOOK] = this.look + shake * 0.1 + Math.sin(time * 5.3) * 0.14 * roaring;
-    s[TILT] = Math.sin(time * 37 + 1) * 0.06 * roaring;
+    setBody(s, 0.872, -0.02, -1.26, -0.16 - roaring * 0.08, -0.1 - roaring * 0.14, 0.42 - roaring * 0.1, 1.06 - roaring * 0.22);
+    s[LOOKS_TO] = this.look + shake * 0.08 + Math.sin(time * 5.3) * 0.12 * roaring;
+    s[TILT] = 0.16 + Math.sin(time * 37 + 1) * 0.06 * roaring;
     s[OPEN] = 0.1 + roaring * 0.95;
     s[BREATH] = 1.3 - roaring * 0.9;
     for (const side of [1, -1]) {
       const tremble = Math.sin(time * 39 + side) * 0.012 * roaring;
-      setEnd(s, side > 0 ? 0 : 1, side * (0.53 + roaring * 0.05), 1.02 + tremble + side * 0.05, 0.36 + tremble, -0.5);
-      setEnd(s, side > 0 ? 2 : 3, side * 0.21, ANKLE, -0.17 + side * 0.05, 0);
+      setEnd(s, side > 0 ? 0 : 1, side * (0.3 + roaring * 0.16), 0.7 + roaring * 0.08 + tremble, 0.06 + roaring * 0.1 + tremble, 1.25 - roaring * 0.45);
+      setEnd(s, side > 0 ? 2 : 3, side * 0.12, ANKLE, 0.02 + side * 0.05, 0);
     }
   }
 
@@ -455,9 +557,9 @@ export class MonsterModel {
   private strike(s: Shape, attack: Attack, time: number): void {
     const { strikes } = attack;
     const hit = Math.max(strikes[0], strikes[1]);
-    setBody(s, 0.47, -0.36, -0.5 + hit * 0.16, -0.12, 0.1 + hit * 0.2, 0.42, 0.42 + hit * 0.12);
+    setBody(s, 0.47, -0.36, -0.52 + hit * 0.16, -0.2, 0.06 + hit * 0.2, 0.4, 0.42 + hit * 0.12);
     s[TWIST] = (strikes[1] - strikes[0]) * 0.32;
-    s[LOOK] = (strikes[0] - strikes[1]) * 0.25;
+    s[LOOKS_TO] = (strikes[0] - strikes[1]) * 0.25;
     s[TILT] = Math.sin(time * 6.1) * 0.22;
     s[OPEN] = 0.75 - hit * 0.45;
     s[BREATH] = 1;
@@ -465,37 +567,35 @@ export class MonsterModel {
       const end = side > 0 ? 0 : 1;
       const down = strikes[end as 0 | 1];
       // The hand goes up and back in a bow, and comes down in front.
-      setEnd(s, end, side * lerp(0.42, 0.1, down), lerp(1.06, 0.3, down), lerp(0.2, 0.62, down) + Math.sin(down * Math.PI) * 0.14, lerp(-0.9, 0.5, down));
+      setEnd(s, end, side * lerp(0.42, 0.1, down), lerp(1.12, 0.3, down), lerp(0.2, 0.62, down) + Math.sin(down * Math.PI) * 0.14, lerp(-0.9, 0.5, down));
       setEnd(s, end + 2, side * 0.3, ANKLE, -0.3 + side * 0.04, 0);
     }
   }
 
-  // Turns the bones into the shape, and lets the hands and feet reach their places.
-  private apply(rear: number): void {
+  // Turns the bones into the shape, and lets the hands and feet reach their places. Upright goes from 0 to 1.
+  private apply(upright: number): void {
     const { rig, now: s } = this;
     rig.bone(PELVIS).position.set(0, s[HIP_Y]!, s[HIP_Z]!);
     rig.turn(PELVIS, s[PITCH_HIPS]!, s[TWIST]!, s[ROLL]!);
     rig.turn(BELLY, s[PITCH_BELLY]!, -s[TWIST]! * 0.8, 0);
     rig.turn(CHEST, s[PITCH_CHEST]!, -s[TWIST]!, -s[ROLL]! * 0.4);
-    rig.turn(NECK, s[PITCH_NECK]!, s[LOOK]! * 0.4, 0);
-    rig.turn(HEAD, s[PITCH_HEAD]!, s[LOOK]! * 0.6, s[TILT]!);
+    rig.turn(NECK, s[PITCH_NECK]!, s[LOOKS_TO]! * 0.4, 0);
+    rig.turn(HEAD, s[PITCH_HEAD]!, s[LOOKS_TO]! * 0.6, s[TILT]!);
     rig.turn(JAW, s[OPEN]!);
-    const wide = 1 + s[BREATH]! * 0.045;
+    const wide = 1 + s[BREATH]! * 0.035;
     rig.bone(CHEST).scale.set(wide, wide, 1);
     rig.root.updateMatrixWorld(true);
-    const upright = Math.max(rear, this.attacking);
     for (let end = 0; end < 4; end++) {
       const side = end % 2 === 0 ? 1 : -1;
       const hand = end < 2;
-      const first = hand ? ARMS[end]! : LEGS[end - 2]!;
-      // Crawling, the elbows and knees stick out and up like the legs of a spider. A goat's would point back and forward.
-      if (hand) this.pole.set(side * 0.9, lerp(0.5, -0.7, upright), -0.4).lerp(this.end.set(side * 0.25, 0, -1), this.still);
-      else this.pole.set(side * lerp(0.8, 0.6, upright), lerp(0.75, 0.2, upright), 0.6).lerp(this.end.set(side * 0.2, 0, 1), this.still);
-      this.reach(first, hand, end);
+      // Crawling, the elbows and knees stick out and up like the legs of a spider. Upright they bend like those of a person.
+      if (hand) this.pole.set(side * 0.9, lerp(0.5, -0.5, upright), lerp(-0.4, -0.7, upright));
+      else this.pole.set(side * lerp(0.8, 0.25, upright), lerp(0.75, 0.1, upright), lerp(0.6, 1, upright));
+      this.reach(hand ? ARMS[end]! : LEGS[end - 2]!, hand, end, upright);
     }
   }
 
-  private reach(first: number, hand: boolean, end: number): void {
+  private reach(first: number, hand: boolean, end: number, upright: number): void {
     const { rig, now: s, toParent } = this;
     const joint = rig.bone(first);
     toParent.copy(joint.parent!.matrixWorld).invert().multiply(rig.root.matrixWorld);
@@ -505,14 +605,49 @@ export class MonsterModel {
     // The hand keeps its own direction, whatever the arm does.
     this.turned.setFromRotationMatrix(this.unscaled.extractRotation(toParent)).invert();
     this.turned.multiply(joint.quaternion).multiply(rig.bone(first + 1).quaternion).invert();
-    this.wanted.setFromEuler(this.angles.set(s[at + 3]!, (end % 2 === 0 ? 1 : -1) * (hand ? 0.22 : 0.3) * (1 - this.still), 0, 'YXZ'));
+    this.wanted.setFromEuler(this.angles.set(s[at + 3]!, (end % 2 === 0 ? 1 : -1) * (hand ? 0.22 : 0.3) * (1 - upright * 0.7), 0, 'YXZ'));
     rig.bone(first + 2).quaternion.copy(this.turned).multiply(this.wanted);
   }
 
-  private readonly unscaled = new THREE.Matrix4();
+  // The hair hangs straight down from the head, however the head is held. In front it stays before the face, and at the back
+  // it flies when the monster runs. The cloth hangs down from the hips in the same way.
+  private hangLoose(time: number, dt: number): void {
+    const { rig, now: s, toParent } = this;
+    toParent.copy(rig.bone(HEAD).matrixWorld).invert().multiply(rig.root.matrixWorld);
+    this.turned.setFromRotationMatrix(this.unscaled.extractRotation(toParent));
+    const jerk = Math.sin(time * 41) * 0.05 * this.roaring;
+    const ease = 1 - Math.exp(-dt * 14);
+    for (const bone of [HAIR_FRONT, HAIR_BACK]) {
+      const front = bone === HAIR_FRONT;
+      const back = this.hairBack * (front ? 0.2 : 1) + Math.sin(time * 1.3 + bone) * 0.04 + jerk;
+      this.wanted.setFromEuler(this.angles.set(back, s[LOOKS_TO]!, this.hairSide + s[TILT]! * 0.3 + Math.sin(time * 1.7 + bone) * 0.035, 'YXZ'));
+      this.wanted.premultiply(this.turned).slerp(NO_TURN, 1 - HANGS);
+      rig.bone(bone).quaternion.slerp(this.wanted, ease);
+    }
+    toParent.copy(rig.bone(PELVIS).matrixWorld).invert().multiply(rig.root.matrixWorld);
+    this.turned.setFromRotationMatrix(this.unscaled.extractRotation(toParent));
+    this.wanted.setFromEuler(this.angles.set(this.hairBack * 0.3, 0, this.hairSide * 0.5, 'YXZ')).premultiply(this.turned);
+    rig.bone(CLOTH).quaternion.slerp(this.wanted, ease);
+  }
 
   // Where its breath leaves its mouth.
   mouth(place: THREE.Vector3): THREE.Vector3 {
-    return place.set(0, -0.05, 0.26).applyMatrix4(this.rig.bone(HEAD).matrixWorld);
+    return place.set(0, -0.02, 0.14).applyMatrix4(this.rig.bone(HEAD).matrixWorld);
   }
+
+  // Where one of its eyes glows through the hair. The side is 1 or -1.
+  eye(side: number, place: THREE.Vector3): THREE.Vector3 {
+    return place.set(side * 0.04, 0.068, 0.14).applyMatrix4(this.rig.bone(HEAD).matrixWorld);
+  }
+}
+
+const NO_TURN = new THREE.Quaternion();
+
+// Where a hand or foot is in its step. On the ground it goes back as fast as the body goes forward, and then it swings to the
+// front again. Lift goes from 0 to 1 and back in that swing.
+function pace(at: number, grounded: number, half: number): { z: number; lift: number } {
+  const part = at - Math.floor(at);
+  if (part < grounded) return { z: lerp(half, -half, part / grounded), lift: 0 };
+  const swing = (part - grounded) / (1 - grounded);
+  return { z: lerp(-half, half, smoothstep(0, 1, swing)), lift: Math.sin(swing * Math.PI) };
 }

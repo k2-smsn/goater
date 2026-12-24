@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.ts';
 import { angleDelta, approach, clamp, DEG, lerp, smoothstep } from '../sim/maths.ts';
+import { MUD, TALL } from '../sim/field.ts';
 import type { Simulation } from '../sim/simulation.ts';
 import { FLOOR, floorAt } from '../sim/boards.ts';
 import type { Goat } from '../sim/herd.ts';
@@ -45,7 +46,11 @@ const ROOF_OPENS_WITHIN = 10;
 const SHEPHERD_SHADOW = { halfWidth: 0.46, halfLength: 0.44, height: 1.75 };
 const LYING_SHADOW = { halfWidth: 0.42, halfLength: 1, height: 0.35 };
 const GOAT_SHADOW = { halfWidth: 0.5, halfLength: 0.9, height: 1.2 };
-const MONSTER_SHADOW = { halfWidth: 0.65, halfLength: 0.95, height: 1 };
+const CRAWLING_SHADOW = { halfWidth: 0.6, halfLength: 0.8, height: 0.8 };
+const UPRIGHT_SHADOW = { halfWidth: 0.46, halfLength: 0.55, height: 1.8 };
+// A goat that is not one is this much darker than a real goat.
+const DISGUISE_TINT = 0.045;
+const PRETENDS = { state: 'frozen' } as const;
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -58,6 +63,9 @@ export class View {
   private readonly sight = new SightMap();
   private readonly shepherd: ShepherdModel;
   private readonly monster: MonsterModel;
+  // The goat that the monster pretends to be, and how far it has turned into it, from 0 to 1.
+  private readonly disguise: GoatModel;
+  private pretence = 0;
   private readonly bars = new LightBars();
   private readonly shadows = new BodyShadows();
   private readonly glows = new Glows();
@@ -102,6 +110,9 @@ export class View {
     this.shared.night.uNoise.value = this.noise.texture;
     this.shepherd = new ShepherdModel(this.shared);
     this.monster = new MonsterModel(this.shared);
+    this.disguise = new GoatModel(0, this.shared);
+    this.disguise.rig.uniforms.uTint.value.setScalar(DISGUISE_TINT);
+    this.disguise.rig.uniforms.uHaze.value = 0.4;
     this.beam = new Beam(this.shared);
     this.motes = new Motes(this.shared);
     const trail = { value: this.trail.texture };
@@ -125,6 +136,7 @@ export class View {
     this.goats = sim.goats.map((goat) => new GoatModel(goat.id, this.shared));
     this.goatFade = sim.goats.map(() => 0);
     this.monsterFade = 0;
+    this.pretence = 0;
     this.breath.clear();
     this.prints = new Prints(sim.layout, sim.tracks, this.terrain, this.shared);
     this.scene.add(...this.lasting(), this.prints.group);
@@ -144,7 +156,7 @@ export class View {
 
   // Parts that are used again every night.
   private lasting(): THREE.Object3D[] {
-    return [this.shepherd.rig.mesh, this.monster.rig.mesh, this.shadows.mesh, this.bars.mesh, this.glows.points, this.motes.points, this.beam.mesh, this.lens.mesh];
+    return [this.shepherd.rig.mesh, this.monster.rig.mesh, this.disguise.rig.mesh, this.shadows.mesh, this.bars.mesh, this.glows.points, this.motes.points, this.beam.mesh, this.lens.mesh];
   }
 
   // Frees everything, including the connection to the graphics card.
@@ -428,15 +440,40 @@ export class View {
     this.monsterFade = approach(this.monsterFade, seen, dt * 7);
     if (monster.state === 'mimic' && monster.lit) this.mimicBar = approach(this.mimicBar, 1, dt * 5);
     else this.mimicBar = approach(this.mimicBar, 0, dt * 3);
-    this.monster.rig.mesh.visible = this.monsterFade > 0.02;
-    this.monster.rig.uniforms.uFade.value = this.monsterFade;
-    this.monster.pose(monster, x, z, heading, alpha, this.time, dt, sim.player, mauling && { lift: mauling.monster.y, strikes: mauling.strikes });
-    this.shadows.add(sim.layout.base, x, z, heading, 0, MONSTER_SHADOW, this.monsterFade, this.moonAt(this.monster.rig));
+    const terrain = sim.field.terrainAt(x, z);
+    const footing = terrain === TALL ? 'grass' : terrain === MUD ? 'mud' : 'open';
+    this.monster.pose(monster, x, z, heading, alpha, this.time, dt, sim.player, footing, mauling && { lift: mauling.monster.y, strikes: mauling.strikes });
+    this.pretend(sim, x, z, heading, dt);
+    const shadow = this.pretence > 0.5 ? GOAT_SHADOW : this.monster.rise > 0.55 ? UPRIGHT_SHADOW : CRAWLING_SHADOW;
+    this.shadows.add(sim.layout.base, x, z, heading, 0, shadow, this.monsterFade, this.moonAt(this.monster.rig));
+    this.addGlare();
     this.trail.push(x, z, 0.75, 0.95);
     this.grass.openFor(x, z, this.monsterFade);
     this.showRoar(sim, x, z, heading, dt);
     const eye = this.shared.night.uEye.value;
     if (this.castsShadow(this.monsterFade)) this.sight.addShadow(x, z, eye.x, eye.y, 0.4);
+  }
+
+  // While it pretends, the picture shows a real goat instead. When the disguise breaks, the goat turns into the monster.
+  private pretend({ monster, player }: Simulation, x: number, z: number, heading: number, dt: number): void {
+    const { disguise } = this;
+    const pretends = monster.state === 'mimic';
+    this.pretence = approach(this.pretence, pretends ? 1 : 0, dt * (pretends ? 1.6 : 2.8));
+    show(this.monster.rig, this.monsterFade * (1 - smoothstep(0.3, 0.9, this.pretence)));
+    show(disguise.rig, this.monsterFade * smoothstep(0.1, 0.7, this.pretence));
+    if (this.pretence <= 0) return;
+    const { speed, walked, lit } = monster;
+    disguise.pose({ speed, walked, lit, home: false }, PRETENDS, x, z, heading, player.x, player.z, this.time, dt);
+  }
+
+  // Two dull red points behind its hair, only where the monster itself is seen.
+  private addGlare(): void {
+    const power = this.monster.glare * this.monster.rig.uniforms.uFade.value;
+    if (power < 0.02) return;
+    for (const side of [1, -1]) {
+      const { x, y, z } = this.monster.eye(side, this.spot);
+      this.glows.add(x, y, z, 0.19, 0.95, 0.08, 0.03, power * (0.75 + 0.1 * Math.sin(this.time * 13)), 1);
+    }
   }
 
   // The roar shows in the air, bends the grass around the monster, and shakes the picture when it is close.
@@ -481,4 +518,9 @@ export class View {
     this.bars.add(lerp(monster.prevX, monster.x, alpha), 1.72, lerp(monster.prevZ, monster.z, alpha), 0, this.mimicBar * this.monsterFade);
     this.bars.end();
   }
+}
+
+function show(rig: Rig, fade: number): void {
+  rig.mesh.visible = fade > 0.02;
+  rig.uniforms.uFade.value = fade;
 }

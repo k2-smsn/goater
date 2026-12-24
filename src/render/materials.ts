@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { FINISH_GLSL, NIGHT_GLSL, type NightUniforms } from './nightShader.ts';
 
-export const MAX_BONES = 20;
+export const MAX_BONES = 21;
 
 // Fading uses a dot pattern, so nothing ever needs to be sorted or blended.
 const DOTS_GLSL = `
