@@ -80,8 +80,8 @@ export class Rig {
     for (let i = 0; i < this.bones.length; i++) slots[i]!.copy(this.bones[i]!.matrixWorld);
   }
 
+  // The shape stays, because it can be used again.
   dispose(): void {
-    this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
   }
 }

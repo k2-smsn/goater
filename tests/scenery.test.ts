@@ -1,7 +1,10 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { createNightUniforms } from '../src/render/nightShader.ts';
 import { treeGeometry } from '../src/render/plants.ts';
 import { rockGeometries } from '../src/render/rocks.ts';
+import { Scenery } from '../src/render/scenery.ts';
+import { createLayout } from '../src/sim/layout.ts';
 
 // The furthest a shape reaches from its middle between two heights.
 function reach(shape: THREE.BufferGeometry, low: number, high: number): number {
@@ -12,6 +15,26 @@ function reach(shape: THREE.BufferGeometry, low: number, high: number): number {
   }
   return far;
 }
+
+describe('a new night', () => {
+  const copies = (scenery: Scenery) => scenery.group.children.filter((child) => child instanceof THREE.InstancedMesh);
+
+  it('uses the shapes again and lets go of the old places', () => {
+    const scenery = new Scenery({ night: createNightUniforms(), uFrameSeed: { value: 0 } });
+    const first = createLayout(3, 1);
+    scenery.load(first.field, first.base);
+    const before = copies(scenery);
+    let freed = 0;
+    for (const mesh of before) mesh.addEventListener('dispose', () => freed++);
+    const second = createLayout(4, 6);
+    scenery.load(second.field, second.base);
+    const after = copies(scenery);
+    expect(before.length).toBeGreaterThan(10);
+    expect(freed).toBe(before.length);
+    expect(after.every((mesh, i) => mesh.geometry === before[i]!.geometry)).toBe(true);
+    expect(after.some((mesh) => before.includes(mesh))).toBe(false);
+  });
+});
 
 describe('rocks and trees', () => {
   it('has rocks as wide and as high as the rules say', () => {

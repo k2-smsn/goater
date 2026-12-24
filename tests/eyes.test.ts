@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config.ts';
 import { blendFaces, createFace, DarkEyes, EYE_SHINE, type Face } from '../src/render/eyes.ts';
 import type { Glows } from '../src/render/glows.ts';
-import { GoatModel } from '../src/render/goatModel.ts';
+import { GoatModel, goatShape } from '../src/render/goatModel.ts';
 import { MonsterModel } from '../src/render/monsterModel.ts';
 import { createNightUniforms } from '../src/render/nightShader.ts';
 import { TALL } from '../src/sim/field.ts';
@@ -41,7 +41,7 @@ function dotsOf(face: Face, at: { x: number; z: number }, { red = 0, lit = 0, sh
 }
 
 function goatFace(x: number, z: number, heading: number): Face {
-  const model = new GoatModel(0, shared());
+  const model = new GoatModel(0, goatShape(0), shared());
   model.pose({ speed: 0, walked: 0, lit: false, home: false }, { state: 'frozen' }, x, z, heading, SHEPHERD.x, SHEPHERD.z, 0, FRAME);
   return model.face(createFace());
 }

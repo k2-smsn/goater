@@ -21,10 +21,10 @@ import { blendFaces, createFace, DarkEyes, drawCloseEyes, EYE_SHINE, type Onlook
 import { Flicker } from './flicker.ts';
 import { Glows } from './glows.ts';
 import { Motes } from './motes.ts';
-import { GOAT_HEAD, GoatModel } from './goatModel.ts';
+import { GOAT_HEAD, GoatModel, goatShape } from './goatModel.ts';
 import { Grass } from './grass.ts';
-import { createGround } from './ground.ts';
-import { createDetailTile, createWearMap } from './groundDetail.ts';
+import { Ground } from './ground.ts';
+import { LandMaps } from './landMaps.ts';
 import { Lens, warningLevel } from './lens.ts';
 import { LightBars } from './lightBars.ts';
 import type { SharedUniforms } from './materials.ts';
@@ -36,7 +36,7 @@ import type { Quality } from './quality.ts';
 import type { Rig } from './rig.ts';
 import { ShepherdModel } from './shepherdModel.ts';
 import { SightMap } from './sightMap.ts';
-import { createTerrainMap, NoiseTiles } from './terrainMap.ts';
+import { NoiseTiles } from './terrainMap.ts';
 import { TrailMap } from './trailMap.ts';
 
 // The light of the lantern comes from this far before it.
@@ -80,13 +80,11 @@ export class View {
   private readonly facing = new THREE.Vector3();
   private readonly trail = new TrailMap();
   private readonly grass: Grass;
-  private readonly terrain: THREE.IUniform<THREE.Texture | null> = { value: null };
-  private readonly wear: THREE.IUniform<THREE.Texture | null> = { value: null };
-  private readonly detail = createDetailTile();
-  private readonly fieldSize: THREE.IUniform<number> = { value: 1 };
-  private scene = new THREE.Scene();
-  private ground: THREE.Object3D | undefined;
-  private scenery: Scenery | undefined;
+  private readonly land = new LandMaps(this.noise);
+  private readonly ground: Ground;
+  private readonly scenery: Scenery;
+  private readonly scene = new THREE.Scene();
+  private readonly goatShapes: THREE.BufferGeometry[] = [];
   private goats: GoatModel[] = [];
   private goatFade: number[] = [];
   private goatEyes: DarkEyes[] = [];
@@ -117,37 +115,42 @@ export class View {
     this.shared.night.uNoise.value = this.noise.texture;
     this.shepherd = new ShepherdModel(this.shared);
     this.monster = new MonsterModel(this.shared);
-    this.disguise = new GoatModel(0, this.shared);
+    this.disguise = new GoatModel(0, this.shapeOf(0), this.shared);
     this.disguise.rig.uniforms.uTint.value.setScalar(DISGUISE_TINT);
     this.disguise.rig.uniforms.uHaze.value = 0.4;
     this.beam = new Beam(this.shared);
     this.motes = new Motes(this.shared);
-    const trail = { value: this.trail.texture };
-    this.grass = new Grass(this.terrain, this.fieldSize, this.wear, trail, this.shared, quality);
+    this.grass = new Grass(this.land.uniforms, this.trail.texture, this.shared, quality);
+    this.ground = new Ground(this.land.uniforms, this.shared);
+    this.scenery = new Scenery(this.shared);
     this.shared.night.uMist.value = quality.mist;
+    this.scene.add(this.ground.mesh, this.scenery.group, this.grass.group, this.shepherd.rig.mesh, this.monster.rig.mesh, this.disguise.rig.mesh);
+    this.scene.add(this.shadows.mesh, this.bars.mesh, this.glows.points, this.eyeGlows.points, this.motes.points, this.beam.mesh, this.lens.mesh);
   }
 
-  // Builds everything for a new night and lets go of the old one.
+  private shapeOf(goat: number): THREE.BufferGeometry {
+    return (this.goatShapes[goat] ??= goatShape(goat));
+  }
+
+  // Gets everything ready for a new night. Only what differs between two nights is built again.
   load(sim: Simulation): void {
-    this.disposeScene();
     this.sim = sim;
-    this.scene = new THREE.Scene();
-    this.terrain.value = createTerrainMap(sim.field, sim.layout.base, this.noise);
-    this.wear.value = createWearMap(sim.field, sim.layout.base, this.noise);
-    this.fieldSize.value = sim.field.size;
+    this.land.load(sim.field, sim.layout.base);
+    this.ground.load(sim.field.size);
+    this.scenery.load(sim.field, sim.layout.base);
     this.grass.load(sim.field);
     this.trail.clear(sim.player.x, sim.player.z);
-    this.ground = createGround(sim.field.size, this.terrain.value, this.wear.value, this.detail, this.shared);
-    this.scenery = new Scenery(sim.field, sim.layout.base, this.shared);
-    this.scene.add(this.ground, this.scenery.group, this.grass.group);
-    this.goats = sim.goats.map((goat) => new GoatModel(goat.id, this.shared));
+    for (const goat of this.goats) {
+      this.scene.remove(goat.rig.mesh);
+      goat.dispose();
+    }
+    this.goats = sim.goats.map((goat) => new GoatModel(goat.id, this.shapeOf(goat.id), this.shared));
     this.goatFade = sim.goats.map(() => 0);
     this.goatEyes = sim.goats.map(() => new DarkEyes());
     this.monsterEyes = new DarkEyes();
     this.monsterFade = 0;
     this.pretence = 0;
     this.breath.clear();
-    this.scene.add(...this.lasting());
     this.lens.uniforms.uCaught.value = 0;
     this.lens.uniforms.uThreat.value.z = 0;
     for (const goat of this.goats) this.scene.add(goat.rig.mesh);
@@ -163,34 +166,10 @@ export class View {
     this.flicker = new Flicker();
   }
 
-  // Parts that are used again every night.
-  private lasting(): THREE.Object3D[] {
-    return [this.shepherd.rig.mesh, this.monster.rig.mesh, this.disguise.rig.mesh, this.shadows.mesh, this.bars.mesh, this.glows.points, this.eyeGlows.points, this.motes.points, this.beam.mesh, this.lens.mesh];
-  }
-
-  // Frees everything, including the connection to the graphics card.
+  // Gives up the connection to the graphics card, which frees everything on it at once.
   dispose(): void {
-    this.disposeScene();
-    this.grass.dispose();
-    for (const object of this.lasting()) {
-      if (!(object instanceof THREE.Mesh || object instanceof THREE.Points)) continue;
-      object.geometry.dispose();
-      (object.material as THREE.Material).dispose();
-    }
     this.renderer.dispose();
     this.renderer.forceContextLoss();
-  }
-
-  private disposeScene(): void {
-    const kept = new Set<THREE.Object3D>(this.lasting());
-    this.scene.remove(this.grass.group);
-    this.scene.traverse((object) => {
-      if (!(object instanceof THREE.Mesh) || kept.has(object)) return;
-      object.geometry.dispose();
-      const material = object.material as THREE.ShaderMaterial;
-      for (const map of ['uTerrain', 'uWear']) (material.uniforms[map]?.value as THREE.Texture | undefined)?.dispose();
-      material.dispose();
-    });
   }
 
   resize(width: number, height: number, ratio: number): void {
@@ -242,7 +221,7 @@ export class View {
     this.beam.mesh.visible = this.lightMix > 0.01;
     this.cameraRig.update(x, z, facing, this.lightMix, this.framing, this.time, dt);
     this.updateLens(sim, x, z, dt);
-    this.scenery?.update(this.cameraRig.focus.x, this.cameraRig.focus.z, this.cameraRig.shows);
+    this.scenery.update(this.cameraRig.focus.x, this.cameraRig.focus.z, this.cameraRig.shows);
     this.grass.update(this.cameraRig.camera, this.cameraRig.focus.x, this.cameraRig.focus.z);
     this.renderer.info.reset();
     this.renderer.render(this.scene, this.cameraRig.camera);
@@ -266,8 +245,8 @@ export class View {
     const targets: Record<string, THREE.Object3D | undefined> = {
       tall,
       short,
-      ground: this.ground,
-      scenery: this.scenery?.group,
+      ground: this.ground.mesh,
+      scenery: this.scenery.group,
       beam: this.beam.mesh,
       lens: this.lens.mesh,
       everything: this.scene,
@@ -411,7 +390,6 @@ export class View {
   // The roof opens over the shepherd and over any goat that can be seen. Goats that are home are shown while the shepherd
   // is close, and from further away the barn has its whole roof.
   private openRoof(sim: Simulation, x: number, z: number, dt: number): void {
-    if (this.scenery === undefined) return;
     const { base } = sim.layout;
     const close = Math.hypot(x - base.pen.x, z - base.pen.z) < ROOF_OPENS_WITHIN;
     const shows = (goat: Goat) => (goat.home ? close : this.goatFade[goat.id]! > 0.3 && isUnderRoof(base, goat.x, goat.z));

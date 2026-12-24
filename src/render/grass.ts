@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { TALL, type Field } from '../sim/field.ts';
 import { Rng } from '../sim/rng.ts';
+import type { LandUniforms } from './landMaps.ts';
 import type { SharedUniforms } from './materials.ts';
 import { FINISH_GLSL, NIGHT_GLSL } from './nightShader.ts';
 import { TRAIL_SIZE } from './trailMap.ts';
@@ -50,8 +51,8 @@ export class Grass {
   private tallChunks = new Uint8Array(0);
   private perSide = 0;
 
-  constructor(terrain: THREE.IUniform, size: THREE.IUniform, wear: THREE.IUniform, trail: THREE.IUniform, shared: SharedUniforms, quality: GrassQuality) {
-    const uniforms = { ...shared.night, uFrameSeed: shared.uFrameSeed, uTerrain: terrain, uWear: wear, uSize: size, uTrail: trail, uFocus: this.focus, uAnimals: this.animals, uHiding: this.hiding };
+  constructor(land: LandUniforms, trail: THREE.Texture, shared: SharedUniforms, quality: GrassQuality) {
+    const uniforms = { ...shared.night, ...land, uFrameSeed: shared.uFrameSeed, uTrail: { value: trail }, uFocus: this.focus, uAnimals: this.animals, uHiding: this.hiding };
     this.layers = [
       new GrassLayer('tall', quality.tallPerMetre, uniforms),
       new GrassLayer('short', quality.shortPerMetre, uniforms),
@@ -108,10 +109,6 @@ export class Grass {
     if (this.tallChunks[cz * this.perSide + cx] === 1) this.layers[0]!.add(x, z, far);
     this.layers[1]!.add(x, z, far);
   }
-
-  dispose(): void {
-    for (const layer of this.layers) layer.dispose();
-  }
 }
 
 function hasTallGrass(field: Field, x: number, z: number): boolean {
@@ -132,7 +129,6 @@ class GrassLayer {
   readonly meshes: THREE.Mesh[];
   private readonly near: THREE.InstancedBufferGeometry;
   private readonly far: THREE.InstancedBufferGeometry;
-  private readonly material: THREE.ShaderMaterial;
   private used = 0;
 
   constructor(kind: Kind, perMetre: number, uniforms: Record<string, THREE.IUniform>) {
@@ -140,9 +136,9 @@ class GrassLayer {
     const blades = new THREE.InstancedBufferAttribute(createPattern(count, kind === 'tall' ? 1 : TUFT), 4);
     this.near = bladeGeometry(kind === 'tall' ? 3 : 2, blades, count);
     this.far = bladeGeometry(1, blades, Math.round(count * FAR_SHARE));
-    this.material = createGrassMaterial(kind, uniforms, count);
+    const material = createGrassMaterial(kind, uniforms, count);
     this.meshes = Array.from({ length: POOL }, () => {
-      const mesh = new THREE.Mesh(this.near, this.material);
+      const mesh = new THREE.Mesh(this.near, material);
       mesh.frustumCulled = false;
       mesh.renderOrder = 5;
       mesh.visible = false;
@@ -165,12 +161,6 @@ class GrassLayer {
 
   end(): void {
     for (let i = this.used; i < this.meshes.length; i++) this.meshes[i]!.visible = false;
-  }
-
-  dispose(): void {
-    this.near.dispose();
-    this.far.dispose();
-    this.material.dispose();
   }
 }
 

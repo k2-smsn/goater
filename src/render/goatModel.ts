@@ -215,7 +215,9 @@ function legs({ main, dark }: Coat): THREE.BufferGeometry[] {
   return parts;
 }
 
-function createGeometry(coat: Coat, id: number): THREE.BufferGeometry {
+// The shape of a goat with its own coat. It takes a while to build and stays the same, so keep it for the next night.
+export function goatShape(id: number): THREE.BufferGeometry {
+  const coat = COATS[id % COATS.length]!;
   const rng = new Rng(300 + id);
   const parts = [
     ...body(coat, rng),
@@ -247,9 +249,9 @@ export class GoatModel {
   private lastWalked = 0;
   private gallop = 0;
 
-  constructor(id: number, shared: SharedUniforms) {
+  constructor(id: number, shape: THREE.BufferGeometry, shared: SharedUniforms) {
     this.offset = id * 17.3 + 3;
-    this.rig = new Rig(BONES, createGeometry(COATS[id % COATS.length]!, id), shared);
+    this.rig = new Rig(BONES, shape, shared);
     this.rig.root.scale.setScalar(1.12);
     // Coats are pale, so they are toned down to keep their shape in the beam.
     this.rig.uniforms.uTint.value.setScalar(0.62);

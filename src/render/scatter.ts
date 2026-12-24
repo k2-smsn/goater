@@ -56,4 +56,14 @@ export class Scatter {
     this.mesh.visible = used > 0;
     this.mesh.instanceMatrix.needsUpdate = true;
   }
+
+  // Lets go of the places only. The shape and the material are used again the next night.
+  dispose(): void {
+    this.mesh.dispose();
+  }
+}
+
+// Shares the places out over several variants of a shape, which take turns.
+export function shareOut(shapes: readonly THREE.BufferGeometry[], places: Place[], material: THREE.Material): Scatter[] {
+  return shapes.map((shape, variant) => new Scatter(shape, places.filter((_, i) => i % shapes.length === variant), material));
 }

@@ -2,26 +2,36 @@
 
 import * as THREE from 'three';
 import { FINISH_GLSL, NIGHT_GLSL } from './nightShader.ts';
-import { TILE_METRES } from './groundDetail.ts';
+import { createDetailTile, TILE_METRES } from './groundDetail.ts';
+import type { LandUniforms } from './landMaps.ts';
 import type { SharedUniforms } from './materials.ts';
 
 // The ground goes on past the wall, under the bamboo and the trees, so the edge of the world is never on screen.
 const MARGIN = 45;
 
-export function createGround(size: number, terrainMap: THREE.Texture, wearMap: THREE.Texture, detail: THREE.Texture, shared: SharedUniforms): THREE.Mesh {
-  const side = size + MARGIN * 2;
-  const geometry = new THREE.PlaneGeometry(side, side, Math.round(side / 2), Math.round(side / 2));
-  geometry.rotateX(-Math.PI / 2);
-  geometry.translate(size / 2, 0, size / 2);
-  const material = new THREE.ShaderMaterial({
-    uniforms: {
-      ...shared.night,
-      uFrameSeed: shared.uFrameSeed,
-      uTerrain: { value: terrainMap },
-      uWear: { value: wearMap },
-      uDetail: { value: detail },
-      uSize: { value: size },
-    },
+export class Ground {
+  readonly mesh: THREE.Mesh;
+
+  constructor(land: LandUniforms, shared: SharedUniforms) {
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), createGroundMaterial(land, shared));
+    // The ground is drawn last, so everything standing on it saves it from being shaded twice.
+    this.mesh.renderOrder = 10;
+    this.mesh.frustumCulled = false;
+  }
+
+  load(size: number): void {
+    const side = size + MARGIN * 2;
+    const geometry = new THREE.PlaneGeometry(side, side, Math.round(side / 2), Math.round(side / 2));
+    geometry.rotateX(-Math.PI / 2);
+    geometry.translate(size / 2, 0, size / 2);
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = geometry;
+  }
+}
+
+function createGroundMaterial(land: LandUniforms, shared: SharedUniforms): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...shared.night, ...land, uFrameSeed: shared.uFrameSeed, uDetail: { value: createDetailTile() } },
     vertexShader: `
       ${NIGHT_GLSL}
       varying vec3 vPlace;
@@ -98,9 +108,4 @@ export function createGround(size: number, terrainMap: THREE.Texture, wearMap: T
         gl_FragColor = finish(color);
       }`,
   });
-  const mesh = new THREE.Mesh(geometry, material);
-  // The ground is drawn last, so everything standing on it saves it from being shaded twice.
-  mesh.renderOrder = 10;
-  mesh.frustumCulled = false;
-  return mesh;
 }

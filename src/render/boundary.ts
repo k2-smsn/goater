@@ -8,7 +8,7 @@ import { Rng } from '../sim/rng.ts';
 import type { SharedUniforms } from './materials.ts';
 import { createSceneryMaterial } from './materials.ts';
 import { bambooGeometry, bananaGeometry, bushGeometry, mangoGeometry, palmGeometry } from './plants.ts';
-import { Scatter, type Place } from './scatter.ts';
+import { shareOut, type Place, type Scatter } from './scatter.ts';
 import { box, leaf, merge, type Rgb, type Vec } from './shapes.ts';
 
 const BLOCK: Rgb = [0.23, 0.225, 0.2];
@@ -70,26 +70,39 @@ const PALM_ROWS: Row[] = [
   { sides: ['bottom'], out: 6.5, gap: 7, loose: 1.4, smallest: 0.9, largest: 1.1 },
 ];
 
-export function createBoundary(size: number, shared: SharedUniforms): Scatter[] {
-  const solid = createSceneryMaterial(shared, 1.1);
-  const plants = createSceneryMaterial(shared, 1.1, 'plant');
-  const rng = new Rng(5);
-  const growth = growthAround(size, rng);
-  const rows = (list: Row[]) => list.flatMap((row) => row.sides.flatMap((side) => plantRow(row, side, size, growth, rng)));
-  const scatters: Scatter[] = [];
-  const add = (make: (variant: number) => THREE.BufferGeometry, variants: number, places: Place[], material: THREE.Material) => {
-    for (let variant = 0; variant < variants; variant++) {
-      scatters.push(new Scatter(make(variant), places.filter((_, i) => i % variants === variant), material));
-    }
-  };
-  add(wallGeometry, WALL_VARIANTS, wallPlaces(size, rng), solid);
-  add(vineGeometry, WALL_VARIANTS, wallPlaces(size, new Rng(6)), plants);
-  add(bambooGeometry, 2, rows(BAMBOO_ROWS), plants);
-  add(mangoGeometry, 2, rows(MANGO_ROWS), plants);
-  add(bushGeometry, 2, rows(BUSH_ROWS), plants);
-  add(bananaGeometry, 2, rows(BANANA_ROWS), plants);
-  add(palmGeometry, 1, rows(PALM_ROWS), plants);
-  return scatters;
+// Holds the shapes, which are the same every night. Only their places depend on the size of the field.
+export class Boundary {
+  private readonly solid: THREE.Material;
+  private readonly leafy: THREE.Material;
+  private readonly walls = variants(WALL_VARIANTS, wallGeometry);
+  private readonly vines = variants(WALL_VARIANTS, vineGeometry);
+  private readonly plants: [THREE.BufferGeometry[], Row[]][] = [
+    [variants(2, bambooGeometry), BAMBOO_ROWS],
+    [variants(2, mangoGeometry), MANGO_ROWS],
+    [variants(2, bushGeometry), BUSH_ROWS],
+    [variants(2, bananaGeometry), BANANA_ROWS],
+    [variants(1, palmGeometry), PALM_ROWS],
+  ];
+
+  constructor(shared: SharedUniforms) {
+    this.solid = createSceneryMaterial(shared, 1.1);
+    this.leafy = createSceneryMaterial(shared, 1.1, 'plant');
+  }
+
+  around(size: number): Scatter[] {
+    const rng = new Rng(5);
+    const growth = growthAround(size, rng);
+    const rows = (list: Row[]) => list.flatMap((row) => row.sides.flatMap((side) => plantRow(row, side, size, growth, rng)));
+    return [
+      ...shareOut(this.walls, wallPlaces(size, rng), this.solid),
+      ...shareOut(this.vines, wallPlaces(size, new Rng(6)), this.leafy),
+      ...this.plants.flatMap(([shapes, list]) => shareOut(shapes, rows(list), this.leafy)),
+    ];
+  }
+}
+
+function variants(count: number, make: (variant: number) => THREE.BufferGeometry): THREE.BufferGeometry[] {
+  return Array.from({ length: count }, (_, variant) => make(variant));
 }
 
 // A place beside the field, given along one side of it and outwards from it.

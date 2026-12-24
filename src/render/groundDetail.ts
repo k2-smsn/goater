@@ -14,6 +14,9 @@ const PER_METRE = 2;
 // Paths start at the foot of the ramp, this far from the wall of the barn.
 const RAMP = 2.6;
 const PATH_WIDTH = 0.75;
+// The paths have faded out this far from the barn, and the worn ground around it ends sooner.
+const PATHS_END = 26;
+const WORN_AROUND = 1.8;
 
 // Red is bare soil, green is dead leaves, blue is stones and alpha is standing water.
 export function createWearMap(field: Field, base: Base, noise: NoiseTiles): THREE.DataTexture {
@@ -63,17 +66,19 @@ function pathsFrom({ pen }: Base): Spot[][] {
 }
 
 function onPath(paths: Spot[][], { pen }: Base, x: number, z: number, noise: NoiseTiles): number {
+  const start = Math.hypot(x - pen.x, z - pen.z - pen.halfDepth);
+  const outside = Math.max(Math.abs(x - pen.x) - pen.halfWidth, Math.abs(z - pen.z) - pen.halfDepth);
+  // Most of the field has no path, and looking for one there takes the longest.
+  if (start >= PATHS_END && outside >= WORN_AROUND) return 0;
   const wx = x + (noise.at(x * 0.05, z * 0.05, 0) - 0.5) * 3;
   const wz = z + (noise.at(x * 0.05, z * 0.05, 1) - 0.5) * 3;
   let gap = Infinity;
   for (const path of paths) {
     for (let i = 0; i + 1 < path.length; i++) gap = Math.min(gap, toLine(wx, wz, path[i]!, path[i + 1]!));
   }
-  const start = Math.hypot(x - pen.x, z - pen.z - pen.halfDepth);
-  const path = (1 - smoothstep(PATH_WIDTH * 0.5, PATH_WIDTH * 1.5, gap)) * (1 - smoothstep(8, 26, start));
+  const path = (1 - smoothstep(PATH_WIDTH * 0.5, PATH_WIDTH * 1.5, gap)) * (1 - smoothstep(8, PATHS_END, start));
   // The ground around the barn is worn as well.
-  const outside = Math.max(Math.abs(x - pen.x) - pen.halfWidth, Math.abs(z - pen.z) - pen.halfDepth);
-  return Math.max(path, (1 - smoothstep(0.2, 1.8, outside)) * 0.8);
+  return Math.max(path, (1 - smoothstep(0.2, WORN_AROUND, outside)) * 0.8);
 }
 
 function toLine(x: number, z: number, a: Spot, b: Spot): number {
