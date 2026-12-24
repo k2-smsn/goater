@@ -85,8 +85,8 @@ export const CONFIG = {
     slowSpeed: 0.6,
     fullSpeed: 1.6,
     turnSpeed: 200,
-    // It slows down over the last metre and stands still this close to the middle of the light. A herd needs the room.
-    middleGap: 1,
+    // It walks right onto the middle of the light. A light that shakes by less than this does not make it move.
+    middleGap: 0.12,
     mudFactor: 0.7,
     boltSpeed: 5.6,
     boltSecondsMin: 2,

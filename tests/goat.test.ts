@@ -36,16 +36,28 @@ describe('a goat', () => {
   it.each([
     ['from near the player', { x: 51, z: 62 }],
     ['from the end of the light', { x: 49, z: 71 }],
-  ])('walks to the middle of the light %s and waits there', (_, goat) => {
+  ])('walks onto the middle of the light %s and waits there', (_, goat) => {
     const sim = scene({ player: { x: 50, z: 60 }, goats: [goat] });
     parkMonster(sim);
     wake(sim);
     run(sim, 6, { toggleLight: true, aim: HEADING_SOUTH });
     expect(sim.herds[0]!.state).toBe('walking');
-    expect(fromMiddle(sim)).toBeLessThan(CONFIG.goat.middleGap + 0.3);
+    expect(fromMiddle(sim)).toBeLessThan(0.25);
     const { x, z } = sim.goats[0]!;
     run(sim, 3);
     expect(distance(sim.goats[0]!.x, sim.goats[0]!.z, x, z)).toBeLessThan(0.3);
+  });
+
+  it('turns, catches up and then stays over the middle of a light that moves on', () => {
+    const sim = scene({ player: { x: 50, z: 40 }, goats: [{ x: 50, z: 46 }] });
+    parkMonster(sim);
+    wake(sim);
+    run(sim, 1, { toggleLight: true, aim: HEADING_SOUTH });
+    for (let i = 0; i < 600; i++) {
+      sim.player.z += 1.2 / 60;
+      run(sim, 1 / 60);
+      if (i > 240) expect(fromMiddle(sim)).toBeLessThan(0.5);
+    }
   });
 
   it('goes where the player leads it, also away from home', () => {
@@ -83,7 +95,7 @@ describe('a goat', () => {
       wake(sim);
     }
     run(round, 6, { toggleLight: true, aim: Math.PI / 2 });
-    expect(fromMiddle(round)).toBeLessThan(CONFIG.goat.middleGap + 0.4);
+    expect(fromMiddle(round)).toBeLessThan(0.3);
     run(front, 6, { toggleLight: true, aim: HEADING_SOUTH });
     expect(front.goats[0]!.lit).toBe(true);
     expect(front.goats[0]!.z).toBeLessThan(64.5);
@@ -139,7 +151,7 @@ describe('a goat', () => {
     expect(sim.goats[0]!.z).toBeGreaterThan(62);
     run(sim, 4, { aim: Math.PI });
     expect(sim.herds[0]!.leading).toBe(false);
-    expect(fromMiddle(sim)).toBeLessThan(CONFIG.goat.middleGap + 0.3);
+    expect(fromMiddle(sim)).toBeLessThan(0.3);
   });
 
   it('wins the night when goat and player are both home', () => {

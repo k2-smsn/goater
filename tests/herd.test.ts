@@ -75,7 +75,7 @@ describe('a herd', () => {
     expect(sim.herds[1]!.state).toBe('frozen');
   });
 
-  it('stands together in the middle of the light, and nobody is pushed out of it', () => {
+  it('stands around the middle of the light, and nobody is pushed out of it', () => {
     const goats = [{ x: 50, z: 63 }, { x: 50.4, z: 68 }, { x: 49.4, z: 69 }];
     const sim = scene({ night: 7, player: { x: 50, z: 60 }, goats });
     parkMonster(sim);
@@ -83,6 +83,8 @@ describe('a herd', () => {
     run(sim, 6, { toggleLight: true, aim: HEADING_SOUTH });
     expect(sim.herds).toHaveLength(1);
     expect(sim.goats.every((goat) => goat.lit)).toBe(true);
+    const centre = (of: 'x' | 'z') => sim.goats.reduce((sum, goat) => sum + goat[of], 0) / sim.goats.length;
+    expect(distance(centre('x'), centre('z'), sim.lightMiddle!.x, sim.lightMiddle!.z)).toBeLessThan(0.3);
     const before = sim.goats.map(({ x, z }) => ({ x, z }));
     run(sim, 3);
     sim.goats.forEach((goat, i) => expect(distance(goat.x, goat.z, before[i]!.x, before[i]!.z)).toBeLessThan(0.3));

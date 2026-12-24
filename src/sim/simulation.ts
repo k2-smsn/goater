@@ -46,6 +46,7 @@ export class Simulation {
     const dt = CONFIG.time.step;
     this.time += dt;
     this.player.update(this, input, dt);
+    this.lightMiddle = this.findLightMiddle();
     if (this.stepCount % CONFIG.time.thinkEvery === 0) this.think(dt * CONFIG.time.thinkEvery);
     this.stepCount++;
     // A copy is not needed here, because a herd is only removed by the herd that is being updated.
@@ -55,7 +56,6 @@ export class Simulation {
   }
 
   private think(dt: number): void {
-    this.lightMiddle = this.findLightMiddle();
     for (const herd of this.herds) {
       if (herd.state !== 'home') herd.checkLight(this);
     }
