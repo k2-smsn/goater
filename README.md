@@ -95,7 +95,7 @@ The scene has no light objects and no shadow maps. For every frame, `sightFan.ts
 
 ### Few draw calls
 
-Grass, trees and rocks are drawn as many copies of one shape, and only where they reach into the picture. Each body is one skin with up to 20 joints. A frame takes 45 to 70 draw calls. At 1920 x 1080 and medium quality, it takes 10 to 12 ms on an Intel UHD 630, which is a graphics chip inside the processor. When frames take too long, the resolution goes down by itself.
+Grass, trees and rocks are drawn as many copies of one shape, and only where they reach into the picture. Each body is one skin with up to 20 joints. A frame takes at most about 70 draw calls. At 1920 x 1080 and medium quality, it takes 9 to 12 ms on an Intel UHD 630, which is a graphics chip inside the processor. When frames take too long, the resolution goes down by itself.
 
 ### Bodies that walk
 

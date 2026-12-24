@@ -3,7 +3,6 @@
 // seconds, speeds in metres per second and angles in degrees, unless a name says otherwise.
 
 export const CONFIG = {
-  // TIMING
   // Game logic runs at a fixed rate. The monster thinks and lines of sight are checked less often
   // than that.
   time: {
