@@ -1,6 +1,6 @@
 // THE BODY OF THE SHEPHERD
-// A slim person in a faded red shirt, dark trousers, boots and a small, worn straw hat. The face has hollows for the eyes and a
-// nose, but no eyes and no mouth. The shape is quiet and the shirt is the only colour, so the way they move tells the story.
+// A slim person in an old shirt, loose slacks, boots and a small, worn straw hat. The face has hollows for the eyes and a
+// nose, but no eyes and no mouth. The shape is quiet, so the way they move tells the story.
 
 import type * as THREE from 'three';
 import { lerp, smoothstep } from '../sim/maths.ts';
@@ -24,6 +24,8 @@ export const TORCH = 12;
 export const FOOT_L = 13;
 export const FOOT_R = 14;
 export const HEM = 15;
+export const SPINE = 16;
+export const HAND_L = 17;
 
 // How far the shoulders and the hips are from the middle.
 export const SHOULDER = 0.158;
@@ -37,11 +39,11 @@ export const SOLE = 0.06;
 
 export const BONES: BoneSpec[] = [
   { parent: -1, at: [0, THIGH + SHANK + SOLE, 0] },
-  { parent: HIPS, at: [0, 0.08, 0] },
-  { parent: CHEST, at: [0, 0.53, 0.045] },
-  { parent: CHEST, at: [SHOULDER, 0.43, 0] },
+  { parent: SPINE, at: [0, 0.2, 0] },
+  { parent: CHEST, at: [0, 0.33, 0.045] },
+  { parent: CHEST, at: [SHOULDER, 0.23, 0] },
   { parent: ARM_L, at: [0, -0.3, 0] },
-  { parent: CHEST, at: [-SHOULDER, 0.43, 0] },
+  { parent: CHEST, at: [-SHOULDER, 0.23, 0] },
   { parent: ARM_R, at: [0, -0.3, 0] },
   { parent: HIPS, at: [HIP, 0, 0] },
   { parent: LEG_L, at: [0, -THIGH, 0] },
@@ -52,17 +54,20 @@ export const BONES: BoneSpec[] = [
   { parent: SHIN_L, at: [0, -SHANK, 0] },
   { parent: SHIN_R, at: [0, -SHANK, 0] },
   { parent: HIPS, at: [0, 0.08, 0] },
+  { parent: HIPS, at: [0, 0.08, 0] },
+  { parent: FORE_L, at: [0, -0.225, 0] },
 ];
 const REST = restPlaces(BONES);
 
-const SHIRT: Rgb = [0.4, 0.075, 0.055];
-const TROUSERS: Rgb = [0.09, 0.066, 0.048];
-const BOOT: Rgb = [0.03, 0.03, 0.033];
-const SKIN: Rgb = [0.4, 0.27, 0.19];
-const HAIR: Rgb = [0.022, 0.019, 0.018];
-const STRAW: Rgb = [0.3, 0.2, 0.088];
-const BAND: Rgb = [0.14, 0.095, 0.05];
-const METAL: Rgb = [0.12, 0.125, 0.135];
+// The shirt is washed out and light enough to stand out from the ground, but it is cooler and darker than any goat.
+const SHIRT: Rgb = [0.25, 0.3, 0.33];
+const TROUSERS: Rgb = [0.2, 0.165, 0.125];
+const BOOT: Rgb = [0.075, 0.08, 0.075];
+const SKIN: Rgb = [0.42, 0.265, 0.17];
+const HAIR: Rgb = [0.03, 0.026, 0.025];
+const STRAW: Rgb = [0.5, 0.37, 0.18];
+const BAND: Rgb = [0.13, 0.07, 0.05];
+const METAL: Rgb = [0.3, 0.31, 0.33];
 
 interface Cloth {
   // The line that the cloth folds around.
@@ -91,7 +96,7 @@ function crease(cloth: Cloth, spot: THREE.Vector3, angle: number, along: number)
 }
 
 function shirt(): THREE.BufferGeometry[] {
-  const chain = [HEM, CHEST];
+  const chain = [HEM, SPINE, CHEST];
   // It is loose around the waist, and tight between the shoulders.
   const cloth: Cloth = { x: 0, seed: 2, depth: 0.014, round: 4, winds: 2, where: (along) => smoothstep(0, 0.12, along) * lerp(1, 0.15, smoothstep(0.4, 0.8, along)) };
   return [
@@ -101,13 +106,13 @@ function shirt(): THREE.BufferGeometry[] {
       { at: [0, 0.752, -0.004], wide: 0.163, deep: 0.127, light: 0.75, follows: 0 },
       { at: [0, 0.84, -0.004], wide: 0.158, deep: 0.122, light: 0.95, follows: 0.05 },
       { at: [0, 0.95, 0.004], wide: 0.147, deep: 0.108, light: 0.95, follows: 0.5 },
-      { at: [0, 1.06, 0.008], wide: 0.146, deep: 0.106, follows: 0.95, round: 0.88 },
-      { at: [0, 1.17, 0], wide: 0.15, deep: 0.112, follows: 1, round: 0.76 },
-      { at: [0, 1.27, -0.01], wide: 0.156, deep: 0.108, light: 1.04, follows: 1, round: 0.66 },
-      { at: [0, 1.345, -0.012], wide: 0.148, deep: 0.092, light: 1.08, follows: 1, round: 0.68 },
-      { at: [0, 1.398, -0.002], wide: 0.104, deep: 0.076, light: 1.06, follows: 1, round: 0.85 },
-      { at: [0, 1.437, 0.014], wide: 0.066, deep: 0.063, light: 0.9, follows: 1 },
-      { at: [0, 1.456, 0.021], wide: 0.055, deep: 0.056, light: 0.7, follows: 1 },
+      { at: [0, 1.06, 0.008], wide: 0.146, deep: 0.106, follows: 1.15, round: 0.88 },
+      { at: [0, 1.17, 0], wide: 0.15, deep: 0.112, follows: 1.6, round: 0.76 },
+      { at: [0, 1.27, -0.01], wide: 0.156, deep: 0.108, light: 1.04, follows: 1.95, round: 0.66 },
+      { at: [0, 1.345, -0.012], wide: 0.148, deep: 0.092, light: 1.08, follows: 2, round: 0.68 },
+      { at: [0, 1.398, -0.002], wide: 0.104, deep: 0.076, light: 1.06, follows: 2, round: 0.85 },
+      { at: [0, 1.437, 0.014], wide: 0.066, deep: 0.063, light: 0.9, follows: 2 },
+      { at: [0, 1.456, 0.021], wide: 0.055, deep: 0.056, light: 0.7, follows: 2 },
     ], SHIRT, chain, REST, {
       sides: 44,
       steps: 5,
@@ -157,17 +162,17 @@ function sleeve(side: number, arm: number, fore: number, seed: number): THREE.Bu
 }
 
 // The free hand hangs with the palm to the leg and the fingers a little bent.
-function openHand(side: number, fore: number): THREE.BufferGeometry[] {
+function openHand(side: number, fore: number, hand: number): THREE.BufferGeometry[] {
   const at = (x: number, y: number, z: number): Vec => [side * (SHOULDER - x), REST[fore]![1] - y, z];
-  const finger = (rings: SoftRing[]) => softSkin(rings, SKIN, [fore], REST, { sides: 8, across: [0, 0, 1], steps: 2 });
+  const finger = (rings: SoftRing[]) => softSkin(rings, SKIN, [hand], REST, { sides: 8, across: [0, 0, 1], steps: 2 });
   const parts = [
     softSkin([
       { at: at(0, 0.2, 0), wide: 0.023, deep: 0.02, light: 0.6 },
-      { at: at(0, 0.24, 0), wide: 0.023, deep: 0.018 },
-      { at: at(0, 0.275, 0.003), wide: 0.034, deep: 0.017 },
-      { at: at(0.003, 0.315, 0.005), wide: 0.037, deep: 0.015 },
-      { at: at(0.008, 0.34, 0.005), wide: 0.034, deep: 0.012, light: 0.95 },
-    ], SKIN, [fore], REST, { sides: 12, across: [0, 0, 1] }),
+      { at: at(0, 0.235, 0), wide: 0.023, deep: 0.018, follows: 0.6 },
+      { at: at(0, 0.275, 0.003), wide: 0.034, deep: 0.017, follows: 1 },
+      { at: at(0.003, 0.315, 0.005), wide: 0.037, deep: 0.015, follows: 1 },
+      { at: at(0.008, 0.34, 0.005), wide: 0.034, deep: 0.012, light: 0.95, follows: 1 },
+    ], SKIN, [fore, hand], REST, { sides: 12, across: [0, 0, 1] }),
     finger([
       { at: at(0, 0.262, 0.022), wide: 0.013, deep: 0.012 },
       { at: at(0.006, 0.29, 0.043), wide: 0.0105, deep: 0.01 },
@@ -379,7 +384,7 @@ export function shepherdGeometry(): THREE.BufferGeometry {
     ...shirt(),
     ...sleeve(1, ARM_L, FORE_L, 1),
     ...sleeve(-1, ARM_R, FORE_R, 4),
-    ...openHand(1, FORE_L),
+    ...openHand(1, FORE_L, HAND_L),
     ...gripHand(-1, FORE_R),
     ...torch(),
     trousers(1, LEG_L, SHIN_L, 2),

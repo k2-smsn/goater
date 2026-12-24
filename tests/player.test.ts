@@ -47,6 +47,39 @@ describe('the player', () => {
   });
 });
 
+describe('the steps of the player', () => {
+  const crosses = (input: object) => {
+    const sim = scene({ player: { x: 30, z: 50 } });
+    parkMonster(sim);
+    const noises: number[] = [];
+    sim.makeNoise = (x) => void noises.push(x);
+    const heard = kinds(run(sim, 5, { moveX: 1, ...input })).filter((kind) => kind === 'step').length;
+    return { player: sim.player, noises, heard };
+  };
+
+  it.each([['walk', {}], ['run', { run: true }], ['crouch', { crouch: true }]] as const)('are heard whenever a foot lands in a %s', (_, input) => {
+    const { player, heard } = crosses(input);
+    expect(heard).toBeGreaterThan(4);
+    expect(heard).toBe(Math.floor(player.paces));
+  });
+
+  it.each([['strideWalk', {}], ['strideRun', { run: true }], ['strideCrouch', { crouch: true }]] as const)('reach the ears of the monster every %s', (stride, input) => {
+    const { noises } = crosses(input);
+    const gaps = noises.slice(2).map((x, i) => x - noises[i + 1]!);
+    expect(gaps.length).toBeGreaterThan(4);
+    for (const gap of gaps) expect(Math.abs(gap - CONFIG.noise[stride])).toBeLessThan(0.1);
+  });
+
+  it('start with a foot that lifts at once', () => {
+    const sim = scene();
+    parkMonster(sim);
+    run(sim, 2, { moveX: 1 });
+    run(sim, 1);
+    expect(sim.player.paces % 1).toBeCloseTo(0.2, 5);
+    expect(sim.player.prevPaces).toBe(sim.player.paces);
+  });
+});
+
 describe('the battery', () => {
   const atNight5 = (player: { x: number; z: number }) => {
     const sim = scene({ night: 5, player });

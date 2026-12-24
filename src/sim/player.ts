@@ -6,6 +6,9 @@ import { approach, clamp, DEG, distance, turnTowards } from './maths.ts';
 import type { Simulation } from './simulation.ts';
 import type { Gait, Input } from './types.ts';
 
+// How much of a step is already done when somebody starts to walk, so the first foot lifts at once.
+const FIRST_PACE = 0.2;
+
 export class Player {
   x: number;
   z: number;
@@ -22,8 +25,11 @@ export class Player {
   battery = 1;
   hidden = false;
   whistling = false;
-  // Distance walked since the start, which drives the leg animation.
+  // Distance walked since the start.
   walked = 0;
+  // Steps taken since the start, as they are seen and heard. A foot lands on every whole number.
+  paces = FIRST_PACE;
+  prevPaces = FIRST_PACE;
   private sinceStep = 0;
   private sinceWhistle = 99;
 
@@ -88,14 +94,27 @@ export class Player {
     const moved = Math.hypot(this.x - this.prevX, this.z - this.prevZ);
     this.walked += moved;
     this.sinceStep += moved;
-    if (this.sinceStep >= strideOf(this.gait)) this.takeStep(sim, terrain);
+    if (this.sinceStep >= strideOf(this.gait)) {
+      this.sinceStep = 0;
+      sim.makeNoise(this.x, this.z, stepNoise(this.gait, terrain));
+    }
+    this.pace(sim, terrain, moved);
   }
 
-  private takeStep(sim: Simulation, terrain: Terrain): void {
-    this.sinceStep = 0;
-    const loudness = stepNoise(this.gait, terrain);
-    sim.emit('step', this.x, this.z, clamp(loudness / CONFIG.noise.mud.run, 0.08, 1));
-    sim.makeNoise(this.x, this.z, loudness);
+  // How long a step is, in metres. The faster somebody walks, the longer their steps are.
+  get paceLength(): number {
+    return this.crouching ? CONFIG.noise.strideCrouch : clamp(0.42 + this.speed * 0.21, 0.5, 1.6);
+  }
+
+  private pace(sim: Simulation, terrain: Terrain, moved: number): void {
+    this.prevPaces = this.paces;
+    if (this.speed < 0.05) {
+      this.paces = this.prevPaces = Math.floor(this.paces) + FIRST_PACE;
+      return;
+    }
+    this.paces += moved / this.paceLength;
+    if (Math.floor(this.paces) === Math.floor(this.prevPaces)) return;
+    sim.emit('step', this.x, this.z, clamp(stepNoise(this.gait, terrain) / CONFIG.noise.mud.run, 0.08, 1));
   }
 
   private whistle(sim: Simulation, input: Input, dt: number): void {

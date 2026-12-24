@@ -120,7 +120,7 @@ describe('the shepherd on the ground', () => {
     const { player } = scene();
     const model = new ShepherdModel({ night: createNightUniforms(), uFrameSeed: { value: 0 } });
     const stand = () => {
-      for (let i = 0; i < 60; i++) model.pose(player, BODY.x, BODY.z, HEADING_SOUTH, 0, 0, FRAME);
+      for (let i = 0; i < 60; i++) model.pose(player, { x: BODY.x, z: BODY.z, facing: HEADING_SOUTH, paces: 0, grass: 0 }, 0, FRAME);
     };
     const place = (bone: number) => new THREE.Vector3().setFromMatrixPosition(model.rig.bone(bone).matrixWorld);
     stand();

@@ -37,12 +37,11 @@ export interface SoftOptions {
 
 // Where every bone is while the body stands with its arms down.
 export function restPlaces(bones: readonly BoneSpec[]): Vec[] {
-  const places: Vec[] = [];
-  for (const { parent, at } of bones) {
-    const from = parent < 0 ? ([0, 0, 0] as const) : places[parent]!;
-    places.push([from[0] + at[0], from[1] + at[1], from[2] + at[2]]);
-  }
-  return places;
+  const place = ({ parent, at }: BoneSpec): Vec => {
+    const from = parent < 0 ? ([0, 0, 0] as const) : place(bones[parent]!);
+    return [from[0] + at[0], from[1] + at[1], from[2] + at[2]];
+  };
+  return bones.map(place);
 }
 
 // A smooth line through four numbers, between the second and the third.

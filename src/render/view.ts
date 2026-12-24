@@ -131,7 +131,7 @@ export class View {
     const moment: Moment = { sim, alpha, dt, time: this.time, onlooker, mauling: this.mauling };
 
     this.updateNight();
-    this.poseShepherd(moment, facing);
+    this.poseShepherd(moment, facing, lerp(player.prevPaces, player.paces, alpha));
     eyesight.update(moment, this.shepherd, facing, cameraRig.still);
     around.begin(x, z);
     this.shadeShepherd(moment, facing);
@@ -215,11 +215,11 @@ export class View {
 
   // THE SHEPHERD
 
-  private poseShepherd({ sim, dt, time, onlooker, mauling }: Moment, facing: number): void {
+  private poseShepherd({ sim, dt, time, onlooker, mauling }: Moment, facing: number, paces: number): void {
     const { shepherd } = this;
     const { x, z } = onlooker.shepherd;
     shepherd.rig.standOn(floorAt(sim.layout.base, x, z), dt);
-    if (mauling === null) shepherd.pose(sim.player, x, z, facing, sim.isTall(x, z) ? 1 : 0, time, dt);
+    if (mauling === null) shepherd.pose(sim.player, { x, z, facing, paces, grass: sim.isTall(x, z) ? 1 : 0 }, time, dt);
     else this.maul(mauling, dt);
     if (shepherd.puffs > 0.1) this.around.breath.blow(shepherd.mouth(this.mouth), facing, 0.9, 0.09 * shepherd.puffs, 9, dt);
   }
