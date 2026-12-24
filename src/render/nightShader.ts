@@ -76,7 +76,7 @@ export function createNightUniforms(): NightUniforms {
     uHand: { value: new THREE.Vector3(0, CONFIG.light.handHeight, 0) },
     // Next to the light of the flashlight, everything around the shepherd looks darker. Goes from 0 to 1.
     uGlare: { value: 0 },
-    // How far the flashlight has failed, from 0 to 1.
+    // How little the shepherd sees because the flashlight fails or is weak, from 0 to 1.
     uOut: { value: 0 },
     uFeet: { value: feetLight(Infinity) },
     // Cosine of the inner angle, cosine of the outer angle, range, and radius of the circle that is always seen.

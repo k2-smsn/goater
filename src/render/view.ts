@@ -319,7 +319,7 @@ export class View {
     const beamHalf = CONFIG.light.halfAngle * DEG * DRAWN_WIDER;
     const power = this.lightMix * this.flicker.update(sim, this.time, dt, this.cameraRig.still) * (this.mauling?.light ?? 1);
     night.uBeam.value.set(Math.cos(beamHalf * 0.8), Math.cos(beamHalf * 1.12), CONFIG.light.range, power);
-    night.uOut.value = this.flicker.out * this.lightMix;
+    night.uOut.value = this.flicker.dark * this.lightMix;
     night.uReveal.value = this.reveal ? 1 : 0;
     night.uLamp.value.w = 1 + Math.sin(this.time * 9.1) * 0.03 + Math.sin(this.time * 23.7) * 0.025;
     this.shared.uFrameSeed.value = (this.time * 13.7) % 1;

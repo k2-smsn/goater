@@ -44,6 +44,25 @@ function mostInOneSecond(starts: number[]): number {
 
 const secondsDark = (light: number[]) => light.filter((now) => now < 0.1).length * FRAME;
 
+// When the light falls by at least a tenth of its strength, whatever causes it. It has to rise by as much before the next one.
+function drops(light: number[]): number[] {
+  const starts: number[] = [];
+  let falling = false;
+  let turn = light[0]!;
+  light.forEach((now, i) => {
+    if (falling ? now < turn : now > turn) turn = now;
+    else if (!falling && now < turn * 0.9) {
+      starts.push(i * FRAME);
+      falling = true;
+      turn = now;
+    } else if (falling && now > turn * 1.1 + 0.02) {
+      falling = false;
+      turn = now;
+    }
+  });
+  return starts;
+}
+
 describe('the flicker of the flashlight', () => {
   it.each(['wander', 'investigate', 'chase', 'search'] as const)('comes as soon as the light points at the monster, in %s', (state) => {
     const light = watch(aimedAt({ state }), 10);
@@ -117,12 +136,12 @@ describe('the flicker of the flashlight', () => {
       expect(failures(light).length).toBeGreaterThan(50);
       expect(mostInOneSecond(failures(light))).toBeLessThanOrEqual(3);
     }
-    sim.player.facing = AT_IT;
     sim.player.battery = 0.02;
-    const weak = watch(sim, 300);
-    // The battery is so low that the light is always dim, so a failure is measured from there.
-    const steady = Math.max(...weak);
-    expect(mostInOneSecond(failures(weak.map((light) => light / steady)))).toBeLessThanOrEqual(3);
+    for (const speed of [0.7, 2.3, 9]) {
+      const both = watch(sim, 200, { change: (time) => (sim.player.facing = Math.sin(time * speed) > 0 ? AT_IT : AWAY) });
+      expect(drops(both).length).toBeGreaterThan(150);
+      expect(mostInOneSecond(drops(both))).toBeLessThanOrEqual(3);
+    }
   });
 
   it('is steady again a moment after the light has left the monster, and fails at once when it comes back', () => {
@@ -154,6 +173,8 @@ describe('the flicker of the flashlight', () => {
     sim.player.facing = AWAY;
     watch(sim, 2, { flicker });
     expect(flicker.out).toBe(0);
+    // Only a little is left of it, because the battery is low.
+    expect(flicker.dark).toBeLessThan(0.9);
   });
 
   it('only sinks slowly with reduced motion', () => {
@@ -162,11 +183,69 @@ describe('the flicker of the flashlight', () => {
     expect(Math.min(...light)).toBeLessThan(0.3);
     expect(Math.max(...light.slice(120))).toBeLessThan(0.35);
   });
+});
 
-  it('leaves the waver of a weak battery as it is when the light does not point at the monster', () => {
-    const sim = aimedAt({ night: 5 });
-    sim.player.facing = AWAY;
-    sim.player.battery = 0.05;
-    watch(sim, 5).forEach((light, i) => expect(light).toBeCloseTo(batteryLight(0.05, i * FRAME), 6));
+describe('the flicker of a weak battery', () => {
+  // The light points away from the monster, with this much left in the battery.
+  function weak(battery: number, night = 5): Simulation {
+    const sim = aimedAt({ night });
+    Object.assign(sim.player, { battery, facing: AWAY });
+    return sim;
+  }
+
+  it('comes only when the battery is low, and only on nights where it runs out', () => {
+    expect(new Set(watch(weak(0.35), 30)).size).toBe(1);
+    expect(watch(weak(0.05, 4), 30).every((light) => light === 1)).toBe(true);
+    expect(drops(watch(weak(0.25), 30)).length).toBeGreaterThan(5);
+  });
+
+  it('comes more often and gets deeper until the battery is empty', () => {
+    const [early, middle, late] = [0.27, 0.15, 0.02].map((battery) => {
+      const light = watch(weak(battery), 120);
+      return { count: drops(light).length, deepest: Math.min(...light) / batteryLight(battery) };
+    });
+    expect(middle!.count).toBeGreaterThan(early!.count * 1.3);
+    expect(late!.count).toBeGreaterThan(middle!.count * 1.5);
+    expect(late!.deepest).toBeLessThan(middle!.deepest);
+    expect(middle!.deepest).toBeLessThan(early!.deepest);
+  });
+
+  it('is easy to see, but never leaves the shepherd in the dark like the monster does', () => {
+    for (const battery of [0.25, 0.1, 0.01]) {
+      const flicker = new Flicker();
+      let darkest = 0;
+      const change = () => {
+        darkest = Math.max(darkest, flicker.dark);
+        expect(flicker.out).toBe(0);
+      };
+      const light = watch(weak(battery), 120, { flicker, change }).map((now) => now / batteryLight(battery));
+      expect(darkest).toBeGreaterThan(0.45);
+      expect(darkest).toBeLessThan(0.92);
+      expect(Math.min(...light)).toBeLessThan(0.45);
+      expect(Math.min(...light)).toBeGreaterThan(0.03);
+    }
+  });
+
+  it('never dips more than three times in a second while the battery runs down', () => {
+    const sim = weak(0.3);
+    for (let i = 0; i < 20; i++) {
+      const light = watch(sim, 22, { change: (time) => (sim.player.battery = Math.max(0, 0.3 - time / 75)) });
+      expect(drops(light).length).toBeGreaterThan(12);
+      expect(mostInOneSecond(drops(light))).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('makes room for the monster', () => {
+    const sim = weak(0.02);
+    const flicker = new Flicker();
+    watch(sim, 10, { flicker });
+    sim.player.facing = AT_IT;
+    expect(secondsDark(watch(sim, 1, { flicker }))).toBeGreaterThan(0.3);
+    expect(flicker.out).toBeGreaterThanOrEqual(0);
+  });
+
+  it('only dims the light with reduced motion', () => {
+    const sim = weak(0.05);
+    expect(watch(sim, 20, { gentle: true }).every((light) => light === batteryLight(0.05))).toBe(true);
   });
 });

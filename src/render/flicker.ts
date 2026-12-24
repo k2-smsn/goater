@@ -1,7 +1,8 @@
 // THE FLICKER OF THE FLASHLIGHT
-// Two things make the light unsteady. A weak battery dims it and lets it waver without a pause. And as long as the light is
-// aimed at the monster, it fails like a bad contact and leaves the shepherd in the dark again and again. Both are only in
-// the picture. A lit goat stays lit, the battery drains as before, and the monster sees the same.
+// Two things make the light unsteady. A weak battery dims it and lets it sag and struggle back, more and more often until it
+// is empty. And as long as the light is aimed at the monster, it fails like a bad contact and leaves the shepherd in the dark
+// again and again. Both are only in the picture. A lit goat stays lit, the battery drains as before, and the monster sees the
+// same.
 
 import { CONFIG } from '../config.ts';
 import { angleDelta, approach, DEG, distance, headingOf, lerp, smoothstep } from '../sim/maths.ts';
@@ -9,8 +10,8 @@ import { Rng } from '../sim/rng.ts';
 import type { Simulation } from '../sim/simulation.ts';
 
 // SAFE FOR THE EYES
-// Light that flashes more than three times in a second can cause seizures. With this many seconds from the start of one
-// failure to the start of the next, no second ever holds more than three.
+// Light that flashes more than three times in a second can cause seizures. With this many seconds from the start of one dip
+// to the start of the next, whatever causes them, no second ever holds more than three.
 const LEAST_GAP = 0.4;
 
 // THE BAD CONTACT
@@ -33,72 +34,116 @@ const FAR = 18;
 // ends a little outside the screen for red eyes. White ones are too faint to be noticed before that.
 const SEEN_RED = 20;
 const SEEN_WHITE = 14;
-// How fast the waver of a weak battery makes room for it, and how fast the light gets steady again when it no longer points
-// at the monster, as a share per second.
-const SETS_IN = 30;
+// How fast the light gets steady again when it no longer points at the monster, as a share per second.
 const RECOVERS = 3;
 
-// With reduced motion, the light slowly sinks to about this share instead and stays there, moving by the second number.
+// THE WEAK BATTERY
+// Each pair is for a battery that has just become weak, and for one that is almost empty. The light is weaker for this many
+// seconds, loses this share of its strength, and then holds for about this many seconds. It never goes out completely, so it
+// cannot be mistaken for the monster.
+const SAG_SECONDS = [0.3, 0.5] as const;
+const SAG_DEPTH = [0.65, 0.93] as const;
+const SAG_PAUSE = [1.8, 0.1] as const;
+// What is left of the light just before the battery is empty.
+const DIMMEST = 0.42;
+// Moonlight falls on the same ground, so a weaker flashlight alone would hardly show. The shepherd also sees less, by these
+// shares of what the light has lost, first in a sag and then all the time.
+const SAG_BLINDS = 0.9;
+const DIM_BLINDS = 0.45;
+
+// With reduced motion, a weak battery only dims the light. At the monster, the light slowly sinks to about this share and
+// stays there, moving by the second number.
 const GENTLE = 0.2;
 const GENTLE_SWAY = 0.08;
 // How fast it sinks, as a share per second.
 const SINKS = 1.2;
 
 export class Flicker {
-  // How far the light has failed right now, from 0 to 1. A weak battery does not count.
+  // How far the monster has put the light out right now, from 0 to 1. A weak battery does not count.
   out = 0;
+  // How little the shepherd sees where the light should be, from 0 to 1, whatever the reason.
+  dark = 0;
   private readonly rng = new Rng(77);
-  // How much the monster in the light changes, from 0 to 1.
-  private level = 0;
+  // How far the light has sunk with reduced motion, from 0 to 1.
+  private sunk = 0;
   private aimed = false;
   private first = false;
+  // Seconds since the last dip began, until the next one may begin, and how long this one lasts.
   private since = 99;
   private until = 0;
   private length = 0;
+  // How much light this dip takes when the battery causes it, and 0 when the monster does.
+  private sag = 0;
   private strength = 1;
 
   // How much of its light the flashlight gives right now, from 0 to 1. Gentle is for players who asked for reduced motion.
   update(sim: Simulation, time: number, dt: number, gentle: boolean): number {
     const { monster, player } = sim;
-    // The mauling has a dying light of its own.
-    if (sim.status !== 'playing') this.reset();
-    const aimed = sim.status === 'playing' && pointsAtMonster(sim);
+    const playing = sim.status === 'playing';
+    const aimed = playing && pointsAtMonster(sim);
     if (aimed && !this.aimed) {
       this.first = true;
       this.until = 0;
     }
     this.aimed = aimed;
-    this.level = approach(this.level, aimed ? 1 : 0, dt * (gentle ? SINKS : aimed ? SETS_IN : RECOVERS));
-    const closeness = 1 - smoothstep(CLOSE, FAR, distance(monster.x, monster.z, player.x, player.z));
-    const contact = gentle ? sinkGently(this.level, time) : this.fail(closeness, dt);
-    this.out = 1 - contact;
-    return contact * (sim.rules.battery ? batteryLight(player.battery, time, 1 - this.level) : 1);
+    const dim = sim.rules.battery ? batteryLight(player.battery) : 1;
+    // The mauling has a dying light of its own.
+    if (!playing) this.reset();
+    if (gentle) {
+      this.sunk = approach(this.sunk, aimed ? 1 : 0, dt * SINKS);
+      this.out = this.sunk * (1 - GENTLE + GENTLE_SWAY * Math.sin(time * 1.4));
+      this.dark = Math.max(this.out, (1 - dim) * DIM_BLINDS);
+      return dim * (1 - this.out);
+    }
+    this.since += dt;
+    this.until -= dt;
+    if (!aimed) this.strength = approach(this.strength, 1, dt * RECOVERS);
+    if (this.until <= 0 && this.since >= LEAST_GAP) {
+      const weak = sim.rules.battery && player.lightOn ? 1 - player.battery / CONFIG.battery.flickerBelow : 0;
+      if (aimed) this.fail(1 - smoothstep(CLOSE, FAR, distance(monster.x, monster.z, player.x, player.z)));
+      else if (playing && weak > 0) this.sink(weak);
+    }
+    const left = this.left();
+    this.out = this.sag > 0 ? 0 : 1 - this.strength * left;
+    const sunk = this.sag > 0 ? (1 - left) * SAG_BLINDS : 0;
+    this.dark = Math.max(this.out, 1 - (1 - sunk) * (1 - (1 - dim) * DIM_BLINDS));
+    return dim * this.strength * left;
   }
 
   private reset(): void {
-    this.level = 0;
+    this.sunk = 0;
     this.length = 0;
     this.strength = 1;
   }
 
-  private fail(closeness: number, dt: number): number {
-    this.since += dt;
-    this.until -= dt;
-    if (!this.aimed) this.strength = approach(this.strength, 1, dt * RECOVERS);
-    else if (this.until <= 0 && this.since >= LEAST_GAP) this.start(closeness);
-    if (this.since >= this.length) return this.strength;
-    // It goes out at once, and comes back a little slower.
-    return this.strength * smoothstep(0.75, 1, this.since / this.length);
+  // The share of the light that is left in this dip. The bad contact cuts it off at once. A sag is softer, and the light
+  // struggles to come back.
+  private left(): number {
+    const at = this.since / this.length;
+    if (this.since >= this.length) return 1;
+    if (this.sag > 0) return 1 - this.sag * smoothstep(0, 0.14, at) * (1 - smoothstep(0.5, 1, at));
+    return smoothstep(0.75, 1, at);
   }
 
-  private start(closeness: number): void {
+  private fail(closeness: number): void {
     const { rng } = this;
     const kind = rng.chance(LONG_CHANCE) ? LONG : STUTTER;
-    this.since = 0;
-    this.length = this.first ? FIRST : rng.range(kind.from, kind.to);
+    this.begin(this.first ? FIRST : rng.range(kind.from, kind.to), rng.range(LIGHT_FROM, LIGHT_TO) + rng.range(0, FAR_MORE) * (1 - closeness));
+    this.sag = 0;
     this.strength = rng.range(WEAKEST, 1);
-    this.until = Math.max(LEAST_GAP, this.length + rng.range(LIGHT_FROM, LIGHT_TO) + rng.range(0, FAR_MORE) * (1 - closeness));
     this.first = false;
+  }
+
+  private sink(weak: number): void {
+    const { rng } = this;
+    this.begin(lerp(...SAG_SECONDS, weak) * rng.range(0.7, 1.3), lerp(...SAG_PAUSE, weak) * rng.range(0.5, 1.4));
+    this.sag = lerp(...SAG_DEPTH, weak) * rng.range(0.9, 1.02);
+  }
+
+  private begin(length: number, pause: number): void {
+    this.since = 0;
+    this.length = length;
+    this.until = Math.max(LEAST_GAP, length + pause);
   }
 }
 
@@ -113,16 +158,7 @@ export function pointsAtMonster(sim: Simulation): boolean {
   return Math.abs(turn) <= half && field.lightBetween(player.x, player.z, monster.x, monster.z) > 0;
 }
 
-function sinkGently(level: number, time: number): number {
-  return 1 - level * (1 - GENTLE + GENTLE_SWAY * Math.sin(time * 1.4));
-}
-
-// A tired battery dims the beam first and makes it waver near the end. The share says how much of the wavering shows. With
-// the monster in the light it stops, so the two never add up, and the player can tell one from the other.
-export function batteryLight(battery: number, time: number, share = 1): number {
-  const b = CONFIG.battery;
-  const dim = lerp(0.42, 1, smoothstep(0, b.dimBelow, battery));
-  const weak = (1 - smoothstep(0, b.flickerBelow, battery)) * share;
-  const wavers = Math.sin(time * 31) * Math.sin(time * 17.3) * Math.sin(time * 7.1);
-  return dim * (1 - weak * smoothstep(0.1, 0.5, wavers) * 0.8);
+// A tired battery dims the light.
+export function batteryLight(battery: number): number {
+  return lerp(DIMMEST, 1, smoothstep(0, CONFIG.battery.dimBelow, battery));
 }

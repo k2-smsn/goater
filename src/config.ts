@@ -70,7 +70,7 @@ export const CONFIG = {
     seconds: 75,
     rechargeSeconds: 8,
     dimBelow: 0.4,
-    flickerBelow: 0.18,
+    flickerBelow: 0.3,
   },
 
   goat: {
