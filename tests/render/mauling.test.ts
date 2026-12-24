@@ -156,7 +156,7 @@ describe('the shepherd on the ground', () => {
 
     for (let i = 0; i < 160; i++) {
       mauling.update(FRAME);
-      model.fall(mauling, BODY.x, BODY.z, i * FRAME);
+      model.fall(mauling, BODY, i * FRAME);
     }
 
     expect(place(HEAD).y).toBeLessThan(0.45);

@@ -311,7 +311,7 @@ export class View {
     mauling.update(dt);
     const lies = mauling.shepherd;
 
-    this.shepherd.fall(mauling, lies.x, lies.z, this.time);
+    this.shepherd.fall(mauling, lies, this.time);
     this.around.trail.push(lies.x, lies.z, 2.6 * Math.min(1, 0.4 + mauling.fallen), 1);
     this.cameraRig.bump(mauling.hits());
     this.cameraRig.close = mauling.close;

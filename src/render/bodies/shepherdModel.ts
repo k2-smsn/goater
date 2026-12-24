@@ -7,11 +7,13 @@ import * as THREE from 'three';
 import { angleDelta, clamp, lerp, smoothstep } from '../../sim/maths.ts';
 import type { Player } from '../../sim/player.ts';
 import { Rng } from '../../sim/rng.ts';
+import type { Spot } from '../../sim/types.ts';
 import type { SharedUniforms } from '../light/materials.ts';
+import { Fall } from './fall.ts';
 import type { Joint } from './foot.ts';
-import { Footwork } from './footwork.ts';
+import { Footwork, type Walker } from './footwork.ts';
 import { ankleAhead, ankleUp, legLength } from './gait.ts';
-import type { Loose, Mauling } from './mauling.ts';
+import type { Mauling } from './mauling.ts';
 import { Rig } from './rig.ts';
 import {
   ARM_L,
@@ -24,7 +26,6 @@ import {
   FORE_R,
   FOREARM,
   HAND_L,
-  HAT,
   HEAD,
   HEM,
   HIP,
@@ -121,6 +122,18 @@ const HEM_FOLLOWS = 0.3;
 const IN_DARK = 0.42;
 const HIDDEN = 0.1;
 
+// The bones of one leg. The left side is 1, and the right side is -1.
+interface Leg {
+  side: 1 | -1;
+  thigh: number;
+  shin: number;
+  foot: number;
+  toes: number;
+}
+
+const LEFT_LEG: Leg = { side: 1, thigh: LEG_L, shin: SHIN_L, foot: FOOT_L, toes: TOES_L };
+const RIGHT_LEG: Leg = { side: -1, thigh: LEG_R, shin: SHIN_R, foot: FOOT_R, toes: TOES_R };
+
 // Where the shepherd is while a picture is drawn. Paces are the steps taken so far, and grass is
 // how tall the grass is there, from 0 to 1.
 export interface Whereabouts {
@@ -140,6 +153,7 @@ export class ShepherdModel {
   readonly rig: Rig;
 
   private readonly footwork = new Footwork();
+  private readonly falling = new Fall();
   private crouch = 0;
 
   // How much of a step the body makes, for walking upright and for sneaking, and how fast it walks,
@@ -270,20 +284,16 @@ export class ShepherdModel {
   private chestYaw = 0;
   private readonly target = new THREE.Vector3();
   private readonly pole = new THREE.Vector3();
-  private readonly ankles = [new THREE.Vector3(), new THREE.Vector3()] as const;
+  private readonly ankle = new THREE.Vector3();
   private readonly low = new THREE.Vector3();
-  private readonly soles = [new THREE.Quaternion(), new THREE.Quaternion()] as const;
+  private readonly sole = new THREE.Quaternion();
   private readonly swung = [new THREE.Quaternion(), new THREE.Quaternion()] as const;
   private readonly soFar = new THREE.Quaternion();
 
-  // How the shepherd stood when the monster caught them, which the fall starts from.
-  private stood: { hips: THREE.Vector3; facing: number; turns: THREE.Quaternion[] } | null = null;
-  private readonly placed = new THREE.Matrix4();
-  private readonly free = new THREE.Matrix4();
+  private readonly intoChest = new THREE.Matrix4();
   private readonly spot = new THREE.Vector3();
   private readonly turn = new THREE.Quaternion();
   private readonly held = new THREE.Quaternion();
-  private readonly size = new THREE.Vector3();
   private readonly angles = new THREE.Euler(0, 0, 0, 'YXZ');
 
   constructor(shared: SharedUniforms) {
@@ -340,14 +350,13 @@ export class ShepherdModel {
     this.seat += angleDelta(this.seat, seat) * (this.crouch < 0.05 ? 1 : ease);
     const yaw = angleDelta(facing, this.planted!);
 
-    this.poseLegs(
-      player,
-      place,
+    const turned = {
       yaw,
-      angleDelta(facing, this.seat),
-      walks && this.backs ? -1 : 1,
-      dt,
-    );
+      seat: angleDelta(facing, this.seat),
+      way: walks && this.backs ? -1 : 1,
+    } as const;
+
+    this.poseLegs(player, place, turned, dt);
 
     this.poseBody(time, dt);
     this.poseArms(yaw, dt);
@@ -505,39 +514,40 @@ export class ShepherdModel {
 
   // THE LEGS
   // The hips are placed first, as high as the leg on the ground holds them. Then the feet follow,
-  // and the knees come last.
+  // and the knees come last. All angles are measured from where the shepherd looks. Way is 1 for a
+  // walk ahead and -1 for one backwards.
   private poseLegs(
     player: Player,
     place: Whereabouts,
-    yaw: number,
-    seat: number,
-    way: number,
+    { yaw, seat, way }: { yaw: number; seat: number; way: 1 | -1 },
     dt: number,
   ): void {
-    const {
-      rig,
-      swings,
-      moving,
-      fast,
-      weight,
-      crouch: c,
-      ankles,
-      soles,
-      pole,
-      target,
-      turn,
-      footwork,
-      joints,
-    } = this;
+    const { footwork, joints, crouch: c } = this;
+    const walker = this.walker(player, place);
 
-    const { feet, gait } = footwork;
-    const [sin, cos] = [Math.sin(place.facing), Math.cos(place.facing)];
-    const upright = 1 - c;
+    // Something else puts the feet down in a crouch.
+    if (c < DOWN) footwork.begin(walker);
+    else footwork.stands = this.planted!;
 
-    const body = {
-      x: place.x,
-      z: place.z,
-      facing: place.facing,
+    this.tiltHips(place, yaw, dt);
+    this.placeJoints(place);
+
+    const high = this.hipsHeight(place, dt);
+    for (const joint of joints) joint.y += high;
+    if (c < DOWN) footwork.update(walker, joints, dt);
+
+    this.lowerHips(high / SCALE, yaw, seat, way);
+    this.soFar.copy(this.rig.bone(HIPS).quaternion).invert();
+    this.poseLeg(LEFT_LEG, place, yaw, way);
+    this.poseLeg(RIGHT_LEG, place, yaw, way);
+  }
+
+  // What the footwork has to know about the body.
+  private walker(player: Player, { x, z, facing }: Whereabouts): Walker {
+    return {
+      x,
+      z,
+      facing,
       heading: this.planted!,
       vx: this.goesX,
       vz: this.goesZ,
@@ -548,10 +558,14 @@ export class ShepherdModel {
       runs: this.runs,
       stops: !player.moving,
     };
+  }
 
-    // Something else puts the feet down in a crouch.
-    if (c < DOWN) footwork.begin(body);
-    else footwork.stands = this.planted!;
+  // Turns the hips with every step, and moves them to the side over the leg that carries them.
+  private tiltHips(place: Whereabouts, yaw: number, dt: number): void {
+    const { swings, moving, fast, weight, crouch: c } = this;
+    const { feet, gait } = this.footwork;
+    const [sin, cos] = [Math.sin(place.facing), Math.cos(place.facing)];
+    const upright = 1 - c;
 
     // The leg that swings ahead takes its side of the hips along, and the hips sink on that side.
     this.hipsYaw = yaw - Math.cos(swings * Math.PI) * gait.turns * this.ahead * moving * upright;
@@ -559,114 +573,104 @@ export class ShepherdModel {
       (Math.sin(swings * Math.PI) * gait.tips * moving + weight.value * 0.085) * upright;
 
     // Standing, the body rests over both feet, also while one of them still has to come after.
-    const [middleX, middleZ] = [
-      (feet[0].x + feet[1].x) / 2 - place.x,
-      (feet[0].z + feet[1].z) / 2 - place.z,
-    ];
-
+    const middleX = (feet[0].x + feet[1].x) / 2 - place.x;
+    const middleZ = (feet[0].z + feet[1].z) / 2 - place.z;
     const still = (0.6 * (1 - moving)) / SCALE;
     const offX = this.offsetX.follow(clamp(middleX * cos - middleZ * sin, -0.18, 0.18) * still, dt);
     const offZ = this.offsetZ.follow(clamp(middleX * sin + middleZ * cos, -0.18, 0.18) * still, dt);
     const sway =
       Math.sin(swings * Math.PI) * lerp(0.03, 0.014, fast) * moving + weight.value * 0.045;
-    const hips = rig.bone(HIPS);
 
+    const leans =
+      0.075 +
+      clamp(this.stride * 2.6 * this.ahead * 0.055, -0.1, 0.32) +
+      fast * 0.12 * this.ahead +
+      this.push * 0.016;
+
+    const hips = this.rig.bone(HIPS);
     hips.position.set(offX + Math.cos(yaw) * sway, 0, offZ - Math.sin(yaw) * sway);
-    this.lean.follow(
-      lerp(
-        0.075 +
-          clamp(this.stride * 2.6 * this.ahead * 0.055, -0.1, 0.32) +
-          fast * 0.12 * this.ahead +
-          this.push * 0.016,
-        0.1,
-        c,
-      ),
-      dt,
-    );
-
+    this.lean.follow(lerp(leans, 0.1, c), dt);
     this.tilt(hips.quaternion, this.lean.value * 0.4 * upright, this.hipsYaw, this.hipsRoll);
-    joints.forEach((joint, i) => {
+  }
+
+  // Works out where both legs start in the world, for hips that are not raised yet.
+  private placeJoints({ x, z, facing }: Whereabouts): void {
+    const { target } = this;
+    const hips = this.rig.bone(HIPS);
+    const [sin, cos] = [Math.sin(facing), Math.cos(facing)];
+
+    this.joints.forEach((joint, i) => {
       target
         .set(i === 0 ? HIP : -HIP, 0, 0)
         .applyQuaternion(hips.quaternion)
         .add(hips.position)
         .multiplyScalar(SCALE);
 
-      Object.assign(joint, {
-        x: place.x + target.x * cos + target.z * sin,
-        y: target.y,
-        z: place.z + target.z * cos - target.x * sin,
-      });
+      joint.x = x + target.x * cos + target.z * sin;
+      joint.y = target.y;
+      joint.z = z + target.z * cos - target.x * sin;
     });
+  }
 
-    const high = this.hipsHeight(place, dt);
-    for (const joint of joints) joint.y += high;
-    if (c < DOWN) footwork.update(body, joints, dt);
-
-    feet.forEach((foot, i) => {
-      const [x, z] = [(foot.ankle.x - place.x) / SCALE, (foot.ankle.z - place.z) / SCALE];
-      ankles[i]!.set(x * cos - z * sin, foot.ankle.y / SCALE, x * sin + z * cos);
-      soles[i]!.setFromEuler(this.angles.set(foot.pitch, foot.yaw - place.facing, 0));
-    });
-
-    // The crouch. The weight is over the foot on the ground, and the body is lowest while both feet
-    // carry it.
-    const { sneaks, phase, stride } = this;
+  // Raises the hips to their height, or lowers them into the crouch. There, the weight is over the
+  // foot on the ground, and the body is lowest while both feet carry it.
+  private lowerHips(high: number, yaw: number, seat: number, way: number): void {
+    const { sneaks, phase, stride, crouch: c } = this;
+    const { position } = this.rig.bone(HIPS);
     const back = lerp(SIT_BACK[0], SIT_BACK[1], sneaks);
     const steps = smoothstep(0, 0.35, stride);
     const low =
       lerp(CROUCH_HIPS[0], CROUCH_HIPS[1], sneaks) +
       Math.cos((phase * way - 0.25) * 2) * SNEAK_DIP * steps;
-    const lowSway = -Math.cos(phase * way) * SNEAK_SWAY * steps;
+    const sway = -Math.cos(phase * way) * SNEAK_SWAY * steps;
 
-    hips.position.set(
-      lerp(hips.position.x, Math.cos(yaw) * lowSway - Math.sin(seat) * back, c),
-      lerp(high / SCALE, low, c),
-      lerp(hips.position.z, -Math.sin(yaw) * lowSway - Math.cos(seat) * back, c),
+    position.set(
+      lerp(position.x, Math.cos(yaw) * sway - Math.sin(seat) * back, c),
+      lerp(high, low, c),
+      lerp(position.z, -Math.sin(yaw) * sway - Math.cos(seat) * back, c),
+    );
+  }
+
+  // Bends one leg so that its foot gets to its place.
+  private poseLeg(leg: Leg, place: Whereabouts, yaw: number, way: number): void {
+    const { rig, footwork, ankle, sole, target, turn, pole, low, soFar, sneaks, crouch: c } = this;
+    const { side } = leg;
+    const [sin, cos] = [Math.sin(place.facing), Math.cos(place.facing)];
+    const foot = footwork.feet[side > 0 ? 0 : 1];
+
+    const x = (foot.ankle.x - place.x) / SCALE;
+    const z = (foot.ankle.z - place.z) / SCALE;
+    ankle.set(x * cos - z * sin, foot.ankle.y / SCALE, x * sin + z * cos);
+    sole.setFromEuler(this.angles.set(foot.pitch, foot.yaw - place.facing, 0));
+
+    const tip = this.placeLow(side, way, yaw);
+    ankle.lerp(low, c);
+    sole.slerp(turn.setFromEuler(this.angles.set(tip, yaw, 0)), c);
+    rig.turn(leg.toes, -lerp(foot.bend, tip, c));
+
+    if (c > DOWN) {
+      footwork.put(
+        foot,
+        place.x + (low.x * cos + low.z * sin) * SCALE,
+        place.z + (low.z * cos - low.x * sin) * SCALE,
+        this.planted!,
+      );
+    }
+
+    target.copy(ankle).sub(rig.bone(HIPS).position).applyQuaternion(soFar);
+    target.x -= side * HIP;
+
+    const kneeOut = lerp(
+      yaw * 0.5 + (foot.yaw - place.facing) * 0.5 + side * 0.08,
+      yaw + side * lerp(side > 0 ? FLAT_FOOT.out : HEEL_SEAT.out, 0.18, sneaks),
+      c,
     );
 
-    this.soFar.copy(hips.quaternion).invert();
-    for (const [i, leg, shin, sole, toes, side] of [
-      [0, LEG_L, SHIN_L, FOOT_L, TOES_L, 1],
-      [1, LEG_R, SHIN_R, FOOT_R, TOES_R, -1],
-    ] as const) {
-      const foot = feet[i];
-      const tip = this.placeLow(side, way, yaw);
+    pole.set(Math.sin(kneeOut), 0, Math.cos(kneeOut)).applyQuaternion(soFar);
+    rig.reach(leg.thigh, leg.shin, target, pole, SHANK, 'knee');
 
-      ankles[i].lerp(this.low, c);
-      soles[i].slerp(turn.setFromEuler(this.angles.set(tip, yaw, 0)), c);
-      rig.turn(toes, -lerp(foot.bend, tip, c));
-
-      if (c > DOWN) {
-        footwork.put(
-          foot,
-          place.x + (this.low.x * cos + this.low.z * sin) * SCALE,
-          place.z + (this.low.z * cos - this.low.x * sin) * SCALE,
-          this.planted!,
-        );
-      }
-
-      target.copy(ankles[i]).sub(hips.position).applyQuaternion(this.soFar);
-      target.x -= side * HIP;
-
-      const out = lerp(
-        yaw * 0.5 + (foot.yaw - place.facing) * 0.5 + side * 0.08,
-        yaw + side * lerp(side > 0 ? FLAT_FOOT.out : HEEL_SEAT.out, 0.18, sneaks),
-        c,
-      );
-
-      rig.reach(
-        leg,
-        shin,
-        target,
-        pole.set(Math.sin(out), 0, Math.cos(out)).applyQuaternion(this.soFar),
-        SHANK,
-        'knee',
-      );
-
-      turn.copy(rig.bone(leg).quaternion).multiply(rig.bone(shin).quaternion).invert();
-      rig.bone(sole).quaternion.copy(soles[i]).premultiply(this.soFar).premultiply(turn);
-    }
+    turn.copy(rig.bone(leg.thigh).quaternion).multiply(rig.bone(leg.shin).quaternion).invert();
+    rig.bone(leg.foot).quaternion.copy(sole).premultiply(soFar).premultiply(turn);
   }
 
   // How high the middle of the hips is while upright, in metres in the world. Standing, the leg
@@ -946,12 +950,8 @@ export class ShepherdModel {
 
     this.reachWith(
       this.inGrass * (1 - smoothstep(0.6, 0.9, fast)) * (1 - c * 0.6),
-      0.14 + sweep,
-      -0.06,
-      0.43,
-      0.7,
-      -0.7,
-      -0.4,
+      this.spot.set(0.14 + sweep, -0.06, 0.43),
+      this.pole.set(0.7, -0.7, -0.4),
     );
 
     const onKnee = c * (1 - this.sneaks) * (1 - duck) * (1 - smoothstep(0.5, 1, Math.abs(yaw)));
@@ -969,22 +969,15 @@ export class ShepherdModel {
     rig.root.updateMatrixWorld(true);
     spot.set(-0.01, 0.085, 0.045).applyMatrix4(rig.bone(SHIN_L).matrixWorld);
     spot
-      .applyMatrix4(this.free.copy(rig.bone(CHEST).matrixWorld).invert())
+      .applyMatrix4(this.intoChest.copy(rig.bone(CHEST).matrixWorld).invert())
       .sub(rig.bone(ARM_L).position);
-    this.reachWith(share, spot.x, spot.y, spot.z, 1, 0.1, -0.5);
+
+    this.reachWith(share, spot, this.pole.set(1, 0.1, -0.5));
   }
 
   // Moves the free hand towards a place, measured from its shoulder, with the elbow pointing the
   // given way.
-  private reachWith(
-    share: number,
-    x: number,
-    y: number,
-    z: number,
-    outX: number,
-    outY: number,
-    outZ: number,
-  ): void {
+  private reachWith(share: number, place: THREE.Vector3, elbow: THREE.Vector3): void {
     if (share < 0.01) return;
 
     const upper = this.rig.bone(ARM_L);
@@ -993,140 +986,20 @@ export class ShepherdModel {
     this.swung[0].copy(upper.quaternion);
     this.swung[1].copy(lower.quaternion);
 
-    this.rig.reach(
-      ARM_L,
-      FORE_L,
-      this.target.set(x, y, z),
-      this.pole.set(outX, outY, outZ),
-      FOREARM,
-    );
+    this.rig.reach(ARM_L, FORE_L, place, elbow, FOREARM);
 
     upper.quaternion.slerpQuaternions(this.swung[0], upper.quaternion.clone(), share);
     lower.quaternion.slerpQuaternions(this.swung[1], lower.quaternion.clone(), share);
   }
 
-  // THE FALL
-  // The shepherd lands on their back with the head away from the monster, kicks, and then lies
-  // still.
-  fall(mauling: Mauling, x: number, z: number, time: number): void {
-    const { rig } = this;
-    const hips = rig.bone(HIPS);
-
-    this.stood ??= {
-      hips: hips.position.clone(),
-      facing: rig.root.rotation.y,
-      turns: rig.bones.map((bone) => bone.quaternion.clone()),
-    };
-
-    const { stood } = this;
-    const { fallen, struggle, strikes, lifted, jolt } = mauling;
-    const shaken = Math.abs(jolt);
-    const [left, right] = strikes;
-    const still = 1 - struggle;
-    const fight = (speed: number, shift: number) => Math.sin(time * speed + shift) * struggle;
-
-    rig.turn(HIPS, -1.52, 0, fight(9, 0) * 0.1);
-
-    // Every strike twists the chest and snaps the head to the side. Lifted by the chest, the head
-    // falls back.
-    const curl =
-      0.1 + struggle * 0.22 - Math.max(left, right) * 0.16 + shaken * 0.16 + lifted * 0.8;
-
-    rig.turn(SPINE, curl * 0.5, jolt * 0.2, jolt * 0.06);
-    rig.turn(CHEST, curl * 0.5, jolt * 0.3, jolt * 0.06);
-    rig.turn(HAND_L, -0.3 - struggle * 0.2 + fight(17, 3) * 0.4);
-    rig.turn(HEM, 0.05 + struggle * 0.1 + lifted * 0.3, jolt * 0.2, 0);
-
-    rig.turn(
-      HEAD,
-      0.1 + struggle * 0.3 + shaken * 0.35 - lifted * 0.9,
-      fight(9, 1) * 0.5 * (1 - shaken) + jolt * 0.85 + still * 0.65 * (1 - shaken),
-      0,
-    );
-
-    // The arms are held up against the monster, and drop to the sides at the end.
-    rig.turn(
-      ARM_L,
-      lerp(0.02, -1.45, struggle) + fight(15, 0) * 0.5 - shaken * 0.4,
-      0,
-      lerp(1.15, 0.12, struggle) + shaken * 0.3,
-    );
-
-    rig.turn(FORE_L, lerp(-0.35, -0.8, struggle) + fight(13, 2) * 0.3, 0, 0);
-    rig.turn(
-      ARM_R,
-      lerp(0.02, -1.35, struggle) + fight(14, 2) * 0.5 - shaken * 0.4,
-      0,
-      lerp(-0.75, -0.12, struggle) - shaken * 0.3,
-    );
-
-    rig.turn(FORE_R, lerp(-0.7, -0.9, struggle) + fight(12, 4) * 0.3, 0, 0);
-    rig.turn(LEG_L, lerp(-0.04, -0.75, struggle) + fight(16, 0) * 0.6 - shaken * 0.3, 0, 0.16);
-    rig.turn(SHIN_L, lerp(0.08, 1, struggle) + fight(16, 1) * 0.55, 0, 0);
-
-    rig.turn(
-      LEG_R,
-      lerp(-0.42, -0.75, struggle) - fight(16, 0) * 0.6 - shaken * 0.3,
-      -0.5 * still,
-      -0.2,
-    );
-
-    rig.turn(SHIN_R, lerp(0.95, 1, struggle) - fight(16, 1) * 0.55, 0, 0);
-    rig.turn(FOOT_L, 0.55);
-    rig.turn(FOOT_R, 0.4);
-    rig.turn(TOES_L, 0);
-    rig.turn(TOES_R, 0);
-
-    rig.bones.forEach(({ quaternion }, i) => {
-      quaternion.slerpQuaternions(stood.turns[i]!, this.turn.copy(quaternion), fallen);
-    });
-
-    hips.position.lerpVectors(
-      stood.hips,
-      this.spot.set(0, 0.14 + Math.sin(shaken * Math.PI) * 0.07 + lifted * 0.05, 0),
-      fallen,
-    );
-
-    const around = Math.min(1, fallen * 1.6);
-    rig.root.position.set(x, rig.lift, z);
-    rig.root.rotation.y =
-      stood.facing + angleDelta(stood.facing, mauling.heading + Math.PI) * around;
-    rig.root.updateMatrixWorld(true);
-    this.letGo(HAT, mauling.hat, 0.12 + mauling.hat.roll, 0);
-    this.letGo(TORCH, mauling.torch, -Math.PI / 2, 0.36 * rig.root.scale.y);
-    rig.sync();
-  }
-
-  // Lets a part leave the body. The middle is how far it is from its own joint to the point that
-  // lands on the place.
-  private letGo(index: number, loose: Loose, pitch: number, middle: number): void {
-    const { placed, free, spot, turn, size, rig } = this;
-    const bone = rig.bone(index);
-    const parent = bone.parent!.matrixWorld;
-
-    placed
-      .compose(spot.set(...BONES[index]!.at), turn.identity(), size.set(1, 1, 1))
-      .premultiply(parent);
-    placed.decompose(spot, turn, size);
-
-    const heading = loose.heading + (index === TORCH ? loose.roll : 0);
-    this.swung[0].setFromEuler(this.angles.set(pitch, heading, 0));
-
-    this.target.set(
-      loose.x - Math.sin(heading) * middle,
-      rig.lift + loose.y,
-      loose.z - Math.cos(heading) * middle,
-    );
-
-    spot.lerp(this.target, loose.free);
-    turn.slerp(this.swung[0], loose.free);
-    free.compose(spot, turn, size).premultiply(placed.copy(parent).invert());
-    free.decompose(bone.position, bone.quaternion, bone.scale);
+  // The monster has caught them. The place is where they lie.
+  fall(mauling: Mauling, place: Spot, time: number): void {
+    this.falling.pose(this.rig, mauling, place, time);
   }
 
   // Puts everything back in its place for a new night.
   standUp(): void {
-    this.stood = null;
+    this.falling.undo(this.rig);
     this.planted = null;
     this.rounding = false;
     this.lastFacing = null;
@@ -1137,12 +1010,6 @@ export class ShepherdModel {
     this.footwork.forget();
 
     for (const spring of this.springs) spring.rest();
-    for (const index of [HAT, TORCH]) {
-      const bone = this.rig.bone(index);
-      bone.position.set(...BONES[index]!.at);
-      bone.quaternion.identity();
-      bone.scale.set(1, 1, 1);
-    }
   }
 
   // The direction the flashlight points in.
