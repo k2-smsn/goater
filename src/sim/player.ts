@@ -4,7 +4,6 @@ import { CONFIG } from '../config.ts';
 import { MUD, TALL, type Terrain } from './field.ts';
 import { approach, clamp, DEG, distance, turnTowards } from './maths.ts';
 import type { Simulation } from './simulation.ts';
-import { BOOT } from './tracks.ts';
 import type { Gait, Input } from './types.ts';
 
 export class Player {
@@ -27,7 +26,6 @@ export class Player {
   walked = 0;
   private sinceStep = 0;
   private sinceWhistle = 99;
-  private leftFoot = false;
 
   constructor(x: number, z: number) {
     this.x = this.prevX = x;
@@ -95,14 +93,9 @@ export class Player {
 
   private takeStep(sim: Simulation, terrain: Terrain): void {
     this.sinceStep = 0;
-    this.leftFoot = !this.leftFoot;
     const loudness = stepNoise(this.gait, terrain);
     sim.emit('step', this.x, this.z, clamp(loudness / CONFIG.noise.mud.run, 0.08, 1));
     sim.makeNoise(this.x, this.z, loudness);
-    if (terrain !== MUD) return;
-    const heading = Math.atan2(this.vx, this.vz);
-    const side = this.leftFoot ? 0.14 : -0.14;
-    sim.tracks.add(BOOT, this.x + Math.cos(heading) * side, this.z - Math.sin(heading) * side, heading, sim.time);
   }
 
   private whistle(sim: Simulation, input: Input, dt: number): void {

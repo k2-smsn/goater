@@ -6,17 +6,13 @@ import { CONFIG } from '../config.ts';
 import { EDGE, Field, MUD, SHORT, TALL } from './field.ts';
 import { HomeMap } from './homeMap.ts';
 import { checkLayout, grassGaps } from './layoutChecks.ts';
-import { DEG, distance, headingOf, lerp } from './maths.ts';
+import { DEG, distance, lerp } from './maths.ts';
 import { nightRules, type NightRules } from './nights.ts';
 import { mixSeed, Rng } from './rng.ts';
 
 export interface Spot {
   x: number;
   z: number;
-}
-
-export interface Print extends Spot {
-  heading: number;
 }
 
 export interface Base extends Spot {
@@ -41,8 +37,6 @@ export interface Layout {
   player: Spot;
   goats: Spot[];
   monster: Spot;
-  // Hoofprints the goats left in the mud on their way out.
-  hoofprints: Print[];
 }
 
 export function createLayout(seed: number, night: number): Layout {
@@ -69,13 +63,13 @@ function buildLayout(seed: number, rules: NightRules, attempt: number): Layout |
   const goats = placeGoats(field, open, base, rules, rng);
   if (goats === null) return null;
   for (const goat of goats) stamp(field, goat.x, goat.z, 1.6, SHORT);
-  const hoofprints = goats.flatMap((goat) => leaveTrail(field, open, base, goat, rng));
+  for (const goat of goats) muddyWayHome(field, open, base, goat, rng);
   fillGrassGaps(field, base, rng);
   const player = { x: base.x, z: base.z + 3 };
   const monster = placeMonster(field, open, player, goats, rng);
   if (monster === null) return null;
   const home = new HomeMap(field, base.pen.x, base.pen.z);
-  return { seed, rules, attempts: attempt + 1, field, home, base, player, goats, monster, hoofprints };
+  return { seed, rules, attempts: attempt + 1, field, home, base, player, goats, monster };
 }
 
 // THE BASE
@@ -296,10 +290,10 @@ function placeMonster(field: Field, home: HomeMap, player: Spot, goats: Spot[], 
   return null;
 }
 
-// HOOFPRINTS
-// Follows the way home from a goat, puts two muddy places on it and marks prints there that point to the goat. The
+// MUD ON THE WAY HOME
+// Follows the way home from a goat and puts two muddy places on it, so bringing it home is not all quiet, easy ground. The
 // ground right around the base stays clean.
-function leaveTrail(field: Field, home: HomeMap, base: Base, goat: Spot, rng: Rng): Print[] {
+function muddyWayHome(field: Field, home: HomeMap, base: Base, goat: Spot, rng: Rng): void {
   const path = tracePath(home, goat);
   for (const share of [rng.range(0.18, 0.32), rng.range(0.5, 0.68)]) {
     const spot = path[Math.floor(path.length * share)];
@@ -307,16 +301,6 @@ function leaveTrail(field: Field, home: HomeMap, base: Base, goat: Spot, rng: Rn
     stamp(field, spot.x, spot.z, rng.range(1.7, 2.7), MUD);
     stamp(field, spot.x + rng.range(-1.5, 1.5), spot.z + rng.range(-1.5, 1.5), rng.range(1.2, 2), MUD);
   }
-  const prints: Print[] = [];
-  for (let i = 1; i < path.length; i++) {
-    const at = path[i]!;
-    const next = path[i - 1]!;
-    if (field.terrainAt(at.x, at.z) !== MUD) continue;
-    const heading = headingOf(next.x - at.x, next.z - at.z);
-    const side = i % 2 === 0 ? 0.16 : -0.16;
-    prints.push({ x: at.x + Math.cos(heading) * side, z: at.z - Math.sin(heading) * side, heading });
-  }
-  return prints;
 }
 
 function tracePath(home: HomeMap, from: Spot): Spot[] {

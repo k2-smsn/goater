@@ -6,7 +6,6 @@ import { CONFIG } from '../config.ts';
 import { MUD } from './field.ts';
 import { angleDelta, clamp, DEG, distance, headingOf, lerp, turnTowards } from './maths.ts';
 import type { Simulation } from './simulation.ts';
-import { HOOF } from './tracks.ts';
 
 export type HerdState = 'frozen' | 'waking' | 'walking' | 'lost' | 'bolting' | 'home';
 
@@ -230,7 +229,6 @@ export class Herd {
     if (goat.sinceStep < 0.55) return;
     goat.sinceStep = 0;
     sim.emit('goatStep', goat.x, goat.z, clamp(goat.speed / CONFIG.goat.boltSpeed, 0.2, 1));
-    if (sim.field.terrainAt(goat.x, goat.z) === MUD) sim.tracks.add(HOOF, goat.x, goat.z, goat.heading, sim.time);
   }
 
   private arrive(sim: Simulation, goat: Goat): void {

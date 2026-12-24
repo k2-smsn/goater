@@ -51,7 +51,6 @@ export function scene(options: SceneOptions = {}): Simulation {
     player: options.player ?? { x: 50, z: 50 },
     goats: options.goats ?? [{ x: 50, z: 90 }],
     monster: options.monster ?? { x: 4, z: 96 },
-    hoofprints: [],
   };
   return new Simulation(1, options.night ?? 1, layout);
 }

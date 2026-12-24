@@ -11,7 +11,6 @@ import { Monster } from './monster.ts';
 import type { NightRules } from './nights.ts';
 import { Player } from './player.ts';
 import { mixSeed, Rng } from './rng.ts';
-import { Tracks } from './tracks.ts';
 import type { EventKind, GameEvent, Input, Status } from './types.ts';
 
 export class Simulation {
@@ -23,7 +22,6 @@ export class Simulation {
   readonly monster: Monster;
   readonly goats: Goat[];
   herds: Herd[];
-  readonly tracks = new Tracks();
   // Filled during a step. Whoever drives the game reads it and empties it.
   readonly events: GameEvent[] = [];
   status: Status = 'playing';

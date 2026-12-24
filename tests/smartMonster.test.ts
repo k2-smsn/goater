@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config.ts';
-import { MUD, TALL } from '../src/sim/field.ts';
+import { TALL } from '../src/sim/field.ts';
 import { distance } from '../src/sim/maths.ts';
 import { Simulation } from '../src/sim/simulation.ts';
 import { idleInput } from '../src/sim/types.ts';
-import { BOOT } from '../src/sim/tracks.ts';
 import { HEADING_SOUTH, kinds, run, scene } from './scene.ts';
 
 function mimicAt(gap: number) {
@@ -64,18 +63,6 @@ describe('mimicry', () => {
 });
 
 describe('the smarter monster', () => {
-  it('follows boot prints in the mud', () => {
-    const track = (night: number) => {
-      const patches = [{ x: 50, z: 60, radius: 14, terrain: MUD }] as const;
-      const sim = scene({ night, player: { x: 90, z: 20 }, monster: { x: 50, z: 72 }, goats: [{ x: 10, z: 60 }], patches: [...patches] });
-      for (let i = 0; i < 20; i++) sim.tracks.add(BOOT, 50, 70 - i, Math.PI, 0.01 * (i + 1));
-      run(sim, 0.2);
-      return sim.monster.state;
-    };
-    expect(track(4)).toBe('investigate');
-    expect(track(1)).toBe('wander');
-  });
-
   it('checks tall grass more often than the basic monster when it searches', () => {
     const grassShare = (night: number) => {
       let tall = 0;

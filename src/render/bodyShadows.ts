@@ -8,7 +8,7 @@ import type { Base } from '../sim/layout.ts';
 import { SHADOW_X, SHADOW_Z } from './terrainMap.ts';
 
 const MAX_SHADOWS = 12;
-// High enough above the ground to lie on top of prints and boards.
+// High enough above the ground to lie on top of mud and boards.
 const ABOVE = 0.03;
 // How much of the light is taken right under a body, and in the shadow of the moon.
 const UNDER = 0.62;
@@ -64,7 +64,7 @@ export class BodyShadows {
     });
     this.mesh = new THREE.Mesh(this.geometry, material);
     this.mesh.frustumCulled = false;
-    // After the ground and the prints, and before everything that glows.
+    // After the ground, and before everything that glows.
     this.mesh.renderOrder = 13;
   }
 

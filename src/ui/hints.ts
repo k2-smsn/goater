@@ -40,14 +40,14 @@ export const HINTS: readonly Hint[] = [
   },
   {
     id: 'move',
-    text: 'Walk with W A S D and look with the mouse. A goat is standing still somewhere out there. Hoofprints in the mud lead to it.',
-    touchText: 'Walk with your left thumb and look with your right. A goat is standing still out there. Hoofprints in the mud lead to it.',
+    text: 'Walk with W A S D and look with the mouse. A goat is standing still somewhere out there. Listen for its bleat.',
+    touchText: 'Walk with your left thumb and look with your right. A goat is standing still out there. Listen for its bleat.',
     when: (sim) => sim.time > 1.5,
   },
   {
     id: 'light',
-    text: 'Click or press F for the flashlight. Hoofprints can only be read in its light.',
-    touchText: 'Tap the lamp for the flashlight. Hoofprints can only be read in its light.',
+    text: 'Click or press F for the flashlight. Its light is what wakes the goat.',
+    touchText: 'Tap the lamp for the flashlight. Its light is what wakes the goat.',
     when: (sim) => sim.time > 12 && !sim.player.lightOn && sim.monster.state === 'wander',
   },
   {

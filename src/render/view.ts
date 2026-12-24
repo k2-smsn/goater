@@ -30,7 +30,6 @@ import { Mauling } from './mauling.ts';
 import { MonsterModel } from './monsterModel.ts';
 import { createNightUniforms, DRAWN_WIDER, feetLight } from './nightShader.ts';
 import { Scenery } from './scenery.ts';
-import { Prints } from './prints.ts';
 import type { Quality } from './quality.ts';
 import type { Rig } from './rig.ts';
 import { ShepherdModel } from './shepherdModel.ts';
@@ -79,7 +78,6 @@ export class View {
   private readonly motes: Motes;
   private readonly lens = new Lens();
   private readonly beam: Beam;
-  private prints: Prints | undefined;
   private readonly spot = new THREE.Vector3();
   private readonly facing = new THREE.Vector3();
   private readonly trail = new TrailMap();
@@ -144,8 +142,7 @@ export class View {
     this.monsterFade = 0;
     this.pretence = 0;
     this.breath.clear();
-    this.prints = new Prints(sim.layout, sim.tracks, this.terrain, this.shared);
-    this.scene.add(...this.lasting(), this.prints.group);
+    this.scene.add(...this.lasting());
     this.lens.uniforms.uCaught.value = 0;
     this.lens.uniforms.uThreat.value.z = 0;
     for (const goat of this.goats) this.scene.add(goat.rig.mesh);
@@ -229,7 +226,6 @@ export class View {
     this.openRoof(sim, x, z, dt);
     this.sight.finish();
     this.trail.settle(dt);
-    this.prints?.update(sim.tracks);
     this.addLampGlows();
     this.breath.draw(this.glows, dt);
     this.glows.end();

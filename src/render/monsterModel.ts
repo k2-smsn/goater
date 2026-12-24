@@ -350,7 +350,7 @@ export interface Attack {
 }
 
 // What it walks on, which decides how it moves in a chase. In tall grass it runs up and down, and drops to its hands in
-// between. In mud it stays on its hands, because the prints it leaves there are those of hands.
+// between. In mud it stays on its hands, which share its weight on the soft ground.
 export type Footing = 'open' | 'grass' | 'mud';
 
 export class MonsterModel {

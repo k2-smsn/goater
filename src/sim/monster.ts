@@ -7,7 +7,6 @@ import { MUD, TALL } from './field.ts';
 import { angleDelta, clamp, DEG, distance, headingOf, lerp, smoothstep, turnTowards } from './maths.ts';
 import { shepherdSees } from './sight.ts';
 import type { Simulation } from './simulation.ts';
-import { HAND } from './tracks.ts';
 
 export type MonsterState = 'wander' | 'mimic' | 'investigate' | 'chase' | 'search';
 
@@ -56,7 +55,6 @@ export class Monster {
   private leaving = false;
   private mimicLeft = 0;
   private litFor = 0;
-  private trackTime = 0;
 
   constructor(x: number, z: number) {
     this.x = this.prevX = this.targetX = x;
@@ -94,7 +92,6 @@ export class Monster {
     if (this.warnPlayer(sim, dt)) return;
     if (this.seesPlayer && this.state !== 'chase' && this.warning <= 0) this.startChase(sim);
     this.noticeLight(sim, dt);
-    this.followTracks(sim);
     if (this.state === 'wander') this.wander(sim);
     else if (this.state === 'investigate') this.investigate(sim, dt);
     else if (this.state === 'chase') this.chase(sim);
@@ -293,17 +290,6 @@ export class Monster {
       this.enter('wander');
       this.pickRoamPoint(sim, CONFIG.monster.roamNear, CONFIG.monster.roamFar);
     }
-  }
-
-  // MUD TRACKS
-  // The smarter monster goes from print to print, always towards the newest one it can see.
-  private followTracks(sim: Simulation): void {
-    if (!sim.rules.smartMonster || this.state === 'chase' || this.calm > 0) return;
-    const after = Math.max(this.trackTime, sim.time - CONFIG.smart.trackMaxAge);
-    const print = sim.tracks.newestBoot(this.x, this.z, CONFIG.smart.trackRadius, after);
-    if (print < 0) return;
-    this.trackTime = sim.tracks.time[print]!;
-    this.goAndLook(sim, sim.tracks.x[print]!, sim.tracks.z[print]!);
   }
 
   private pickRoamPoint(sim: Simulation, near: number, far: number): void {
@@ -517,7 +503,6 @@ export class Monster {
     if (this.sinceStep < 0.7) return;
     this.sinceStep = 0;
     sim.emit('monsterStep', this.x, this.z, clamp(this.speed / CONFIG.monster.chaseSpeed, 0.15, 1));
-    if (sim.field.terrainAt(this.x, this.z) === MUD) sim.tracks.add(HAND, this.x, this.z, this.heading, sim.time);
   }
 }
 

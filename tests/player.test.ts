@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config.ts';
 import { MUD, SHORT, TALL, type Terrain } from '../src/sim/field.ts';
-import { BOOT } from '../src/sim/tracks.ts';
 import { kinds, parkMonster, run, scene } from './scene.ts';
 
 function walkOver(terrain: Terrain, input = {}) {
@@ -29,13 +28,6 @@ describe('the player', () => {
     const mud = walkOver(MUD).speed;
     expect(tall).toBeLessThan(open);
     expect(mud).toBeLessThan(tall);
-  });
-
-  it('leaves tracks in mud only', () => {
-    const muddy = walkOver(MUD).sim.tracks;
-    expect(muddy.count).toBeGreaterThan(2);
-    expect(muddy.kind[0]).toBe(BOOT);
-    expect(walkOver(SHORT).sim.tracks.count).toBe(0);
   });
 
   it('cannot walk through rocks or out of the field', () => {

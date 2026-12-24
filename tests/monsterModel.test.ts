@@ -96,7 +96,7 @@ describe('the body of the monster', () => {
     expect(slid / held).toBeLessThan(0.15);
   });
 
-  it('hunts on its hands in mud, where it leaves the prints of hands', () => {
+  it('hunts on its hands in mud', () => {
     const { run, step, place } = walking({ state: 'chase', speed: 4 }, 'mud');
     run(1);
     let lowest = 1;

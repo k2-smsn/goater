@@ -189,8 +189,6 @@ export const CONFIG = {
     grassPreference: 1,
     // Chance that it checks tall grass within a few metres of where the player really is, instead of a random place.
     searchHunch: 0.4,
-    trackRadius: 6,
-    trackMaxAge: 40,
   },
 
   base: {
