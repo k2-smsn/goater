@@ -61,13 +61,29 @@ const QUEUE = 1.5;
 // light moves.
 const LAST_STEP = 0.4;
 
+// How fast a goat gives way, in metres per second, and how much room it leaves the shepherd.
+const GIVES_WAY = 1.6;
+const GIVES_SHEPHERD_WAY = 4;
+const SHEPHERD_ROOM = 0.8;
+
+// Metres per second a goat can gain or lose in a second, and how much faster it turns in panic.
+const CHANGES_SPEED = 9;
+const PANIC_TURNS = 3;
+
+// Metres between two steps that can be heard.
+const STEP_LENGTH = 0.55;
+
+// How a goat looks for a way out: how many ways it tries, how far they may be from straight away in
+// degrees, and how many metres ahead it looks.
+const ESCAPE = { tries: 6, spread: 65, reach: 14 };
+
 export class Herd {
   goats: Goat[];
   bar = 0;
   state: HerdState = 'frozen';
   awake = false;
 
-  private sinceLit = 99;
+  private sinceLit = Infinity;
 
   // How well the light worked when it last fell on the herd, from 0 to 1.
   private light = 1;
@@ -138,6 +154,7 @@ export class Herd {
     const change = this.lit
       ? (dt * this.light) / CONFIG.goat.fillSeconds
       : -dt / CONFIG.goat.drainSeconds;
+
     this.bar = clamp(this.bar + change, 0, 1);
     if (!this.awake && this.bar >= 1) this.wake(sim);
     else if (this.awake && this.bar <= 0) this.freeze(sim);
@@ -145,11 +162,11 @@ export class Herd {
 
   private wake(sim: Simulation): void {
     this.awake = true;
+
     const lead = this.goats[0]!;
-
     sim.emit('wake', lead.x, lead.z, 1);
-    const friends = sim.herds.filter((other) => other !== this && this.isBeside(other));
 
+    const friends = sim.herds.filter((other) => other !== this && this.isBeside(other));
     for (const other of friends) this.absorb(sim, other);
   }
 
@@ -157,9 +174,11 @@ export class Herd {
   // it.
   private meetOthers(sim: Simulation): void {
     if (this.boltLeft > 0) return;
+
     const met = sim.herds.filter(
       (other) => other !== this && other.awake && other.boltLeft <= 0 && this.isBeside(other),
     );
+
     for (const other of met) this.absorb(sim, other);
   }
 
@@ -232,15 +251,14 @@ export class Herd {
 
     const wish = this.wish(sim, goat);
     const wanted = wish === null ? 0 : this.wantedSpeed(sim, goat, wish);
-    const turn = this.boltLeft > 0 ? 3 : 1;
+    const turn = g.turnSpeed * (this.boltLeft > 0 ? PANIC_TURNS : 1);
 
-    if (wish !== null) {
-      goat.heading = turnTowards(goat.heading, wish.heading, g.turnSpeed * turn * DEG * dt);
-    }
+    if (wish !== null) goat.heading = turnTowards(goat.heading, wish.heading, turn * DEG * dt);
 
-    goat.speed += clamp(wanted - goat.speed, -9 * dt, 9 * dt);
+    goat.speed += clamp(wanted - goat.speed, -CHANGES_SPEED * dt, CHANGES_SPEED * dt);
     goat.x += Math.sin(goat.heading) * goat.speed * dt;
     goat.z += Math.cos(goat.heading) * goat.speed * dt;
+
     this.keepApart(sim, goat, dt);
     sim.field.resolve(goat, g.radius);
     this.countSteps(sim, goat);
@@ -289,17 +307,17 @@ export class Herd {
   private keepApart(sim: Simulation, goat: Goat, dt: number): void {
     for (const other of sim.goats) {
       if (other === goat || other.home) continue;
-      pushFrom(goat, other.x, other.z, ELBOW_ROOM, dt * 1.6);
+      pushFrom(goat, other.x, other.z, ELBOW_ROOM, dt * GIVES_WAY);
     }
 
-    pushFrom(goat, sim.player.x, sim.player.z, 0.8, dt * 4);
+    pushFrom(goat, sim.player.x, sim.player.z, SHEPHERD_ROOM, dt * GIVES_SHEPHERD_WAY);
   }
 
   private countSteps(sim: Simulation, goat: Goat): void {
     const moved = Math.hypot(goat.x - goat.prevX, goat.z - goat.prevZ);
     goat.walked += moved;
     goat.sinceStep += moved;
-    if (goat.sinceStep < 0.55) return;
+    if (goat.sinceStep < STEP_LENGTH) return;
 
     goat.sinceStep = 0;
     sim.emit('goatStep', goat.x, goat.z, clamp(goat.speed / CONFIG.goat.boltSpeed, 0.2, 1));
@@ -327,7 +345,7 @@ export class Herd {
     this.boltHeading = this.escapeHeading(sim, near, fromX, fromZ);
     this.boltCooldown = g.boltCooldown;
     this.bar = Math.min(this.bar, g.boltBarLeft);
-    this.sinceLit = 99;
+    this.sinceLit = Infinity;
     sim.emit('bolt', near.x, near.z, 1);
   }
 
@@ -337,21 +355,9 @@ export class Herd {
     let best = away;
     let bestRoom = -1;
 
-    for (let i = 0; i < 6; i++) {
-      const heading = away + sim.rng.range(-65, 65) * DEG;
-      let room = 0;
-
-      while (
-        room < 14 &&
-        !sim.field.isBlocked(
-          goat.x + Math.sin(heading) * room,
-          goat.z + Math.cos(heading) * room,
-          0.5,
-        )
-      ) {
-        room += 1;
-      }
-
+    for (let i = 0; i < ESCAPE.tries; i++) {
+      const heading = away + sim.rng.range(-ESCAPE.spread, ESCAPE.spread) * DEG;
+      const room = roomAhead(sim, goat, heading);
       if (room <= bestRoom) continue;
 
       bestRoom = room;
@@ -395,6 +401,18 @@ export function createGoat(id: number, x: number, z: number, sim: Simulation): G
     bleatsLeft: CONFIG.goat.bleatsPerNight,
     bleatIn: 0,
   };
+}
+
+// How many metres a goat can run in a straight line before something is in the way.
+function roomAhead(sim: Simulation, goat: Goat, heading: number): number {
+  const wayX = Math.sin(heading);
+  const wayZ = Math.cos(heading);
+
+  for (let room = 0; room < ESCAPE.reach; room++) {
+    if (sim.field.isBlocked(goat.x + wayX * room, goat.z + wayZ * room, 0.5)) return room;
+  }
+
+  return ESCAPE.reach;
 }
 
 // A goat that is home walks to its own corner of the pen, so the gate stays free for the next one.
