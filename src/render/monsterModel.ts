@@ -11,21 +11,6 @@ import type { SharedUniforms } from './materials.ts';
 import { Rig, type BoneSpec } from './rig.ts';
 import { ball, limb, merge, skin, type Rgb, type Vec } from './shapes.ts';
 
-// THREE LOOKS
-// How long the hair is in metres, how far a torn cloth hangs down from the hips, and how long the arms are compared to the
-// first look.
-interface Look {
-  hair: number;
-  cloth: number;
-  arms: number;
-}
-const LOOKS = {
-  A: { hair: 0.52, cloth: 0, arms: 1 },
-  B: { hair: 0.42, cloth: 0.5, arms: 0.96 },
-  C: { hair: 0.92, cloth: 0, arms: 1.12 },
-} satisfies Record<string, Look>;
-const LOOK: Look = LOOKS.A;
-
 const PELVIS = 0;
 const BELLY = 1;
 const CHEST = 2;
@@ -36,10 +21,9 @@ const ARMS = [6, 9] as const;
 const LEGS = [12, 15] as const;
 const HAIR_FRONT = 18;
 const HAIR_BACK = 19;
-const CLOTH = 20;
 // Each limb has three bones in a row: the upper part, the lower part, and the hand or foot.
-const UPPER_ARM = 0.37 * LOOK.arms;
-const FOREARM = 0.41 * LOOK.arms;
+const UPPER_ARM = 0.37;
+const FOREARM = 0.41;
 const THIGH = 0.42;
 const SHANK = 0.42;
 
@@ -65,7 +49,6 @@ const BONES: BoneSpec[] = [
   { parent: LEGS[1] + 1, at: [0, -SHANK, 0] },
   { parent: HEAD, at: [0, 0.13, 0.015] },
   { parent: HEAD, at: [0, 0.13, 0.005] },
-  { parent: PELVIS, at: [0, 0, -0.02] },
 ];
 
 // The body is as black as soot and swallows the light. Only the hands, the feet and a few hairs are grey like ash, so the
@@ -78,8 +61,9 @@ const HOLLOW: Rgb = [0.001, 0.001, 0.0012];
 const TEETH: Rgb = [0.09, 0.088, 0.08];
 const RAGS: Rgb = [0.0046, 0.0048, 0.0056];
 const HORN: Rgb = [0.026, 0.025, 0.024];
-// How long the horns are compared to those of a goat.
+// How long the horns are compared to those of a goat, and how long the hair is in metres.
 const HORN_SIZE = 0.4;
+const HAIR_LONG = 0.52;
 // A little larger than life, so it can be read from the camera above.
 const SCALE = 1.18;
 
@@ -168,7 +152,7 @@ function head(): THREE.BufferGeometry[] {
 
 // The hair hangs like a curtain, so nothing shows between the strands.
 function curtain(bone: number, z: number, wide: number, deep: number): THREE.BufferGeometry {
-  const long = LOOK.hair;
+  const long = HAIR_LONG;
   return skin([
     { at: [0, 0.055, z * 0.2], wide: wide * 0.45, deep: deep * 0.6 },
     { at: [0, 0.03, z * 0.7], wide: wide * 0.9, deep },
@@ -186,7 +170,7 @@ function hair(bone: number, from: number, to: number, count: number, seed: numbe
     const angle = lerp(from, to, (i + rng.range(0.1, 0.9)) / count);
     const x = Math.sin(angle);
     const z = Math.cos(angle);
-    const long = LOOK.hair * rng.range(0.8, 1.08);
+    const long = HAIR_LONG * rng.range(0.8, 1.08);
     const loose = () => rng.range(-0.016, 0.016);
     const thick = rng.range(0.003, 0.006);
     return skin([
@@ -261,22 +245,6 @@ function leg(first: number): THREE.BufferGeometry[] {
     ], SKIN, foot, { sides: 9 }),
   ];
   return parts;
-}
-
-// A torn cloth around the hips that hangs down in strips.
-function cloth(long: number): THREE.BufferGeometry[] {
-  const rng = new Rng(91);
-  return Array.from({ length: 16 }, (_, i) => {
-    const angle = (i / 16) * Math.PI * 2;
-    const [x, z] = [Math.sin(angle), Math.cos(angle)];
-    const end = long * rng.range(0.6, 1.05);
-    return skin([
-      { at: [x * 0.105, 0.05, z * 0.1], wide: 0.034, deep: 0.02 },
-      { at: [x * 0.13, -end * 0.4, z * 0.135], wide: 0.042, deep: 0.022, light: 1.2 },
-      { at: [x * 0.14 + rng.range(-0.02, 0.02), -end * 0.8, z * 0.15], wide: 0.036, deep: 0.014 },
-      { at: [x * 0.145 + rng.range(-0.04, 0.04), -end, z * 0.155], wide: 0.006, deep: 0.003, light: 0.8 },
-    ], RAGS, CLOTH, { sides: 5, seed: 91 + i });
-  });
 }
 
 // What is left of a shirt and of trousers, with torn ends.
@@ -426,7 +394,7 @@ export class MonsterModel {
       ...torso(), ...head(), ...arm(ARMS[0], 1), ...arm(ARMS[1], -1), ...leg(LEGS[0]), ...leg(LEGS[1]),
       curtain(HAIR_FRONT, 0.068, 0.084, 0.05), curtain(HAIR_BACK, -0.03, 0.09, 0.08),
       ...hair(HAIR_FRONT, -1.75, 1.75, 74, 501), ...hair(HAIR_BACK, 1.75, Math.PI * 2 - 1.75, 60, 701),
-      ...rags(), ...(LOOK.cloth > 0 ? cloth(LOOK.cloth) : []),
+      ...rags(),
     ];
     this.rig = new Rig(BONES, merge(parts), shared);
     this.rig.uniforms.uRim.value = 0.05;
@@ -632,7 +600,7 @@ export class MonsterModel {
   }
 
   // The hair hangs straight down from the head, however the head is held. In front it stays before the face, and at the back
-  // it flies when the monster runs. The cloth hangs down from the hips in the same way.
+  // it flies when the monster runs.
   private hangLoose(time: number, dt: number): void {
     const { rig, now: s, toParent } = this;
     toParent.copy(rig.bone(HEAD).matrixWorld).invert().multiply(rig.root.matrixWorld);
@@ -646,10 +614,6 @@ export class MonsterModel {
       this.wanted.premultiply(this.turned).slerp(NO_TURN, 1 - HANGS);
       rig.bone(bone).quaternion.slerp(this.wanted, ease);
     }
-    toParent.copy(rig.bone(PELVIS).matrixWorld).invert().multiply(rig.root.matrixWorld);
-    this.turned.setFromRotationMatrix(this.unscaled.extractRotation(toParent));
-    this.wanted.setFromEuler(this.angles.set(this.hairBack * 0.3, 0, this.hairSide * 0.5, 'YXZ')).premultiply(this.turned);
-    rig.bone(CLOTH).quaternion.slerp(this.wanted, ease);
   }
 
   // Where its breath leaves its mouth.
