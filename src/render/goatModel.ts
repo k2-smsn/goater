@@ -42,7 +42,6 @@ const HORN: Rgb = [0.3, 0.25, 0.19];
 const HOOF: Rgb = [0.09, 0.075, 0.065];
 const MUZZLE: Rgb = [0.4, 0.31, 0.26];
 const EYE: Rgb = [0.02, 0.016, 0.012];
-const BRASS: Rgb = [0.62, 0.44, 0.14];
 
 // Each goat of a herd has its own coat, so the player can tell them apart.
 interface Coat {
@@ -157,9 +156,6 @@ function head({ main, dark, horns, beard, ears }: Coat, rng: Rng): THREE.BufferG
       { at: [0, -0.026, 0.1], wide: 0.04, deep: 0.03 },
       { at: [0, -0.046, 0.19], wide: 0.03, deep: 0.022, light: 1.05 },
     ], mixed(main, MUZZLE, 0.5), JAW, { sides: 10 }),
-    skin([{ at: [0, 0.06, 0.07], wide: 0.098, deep: 0.115 }, { at: [0, 0.025, 0.06], wide: 0.104, deep: 0.121 }], BRASS, NECK, { sides: 14 }),
-    limb([0, -0.05, 0.17], [0, -0.1, 0.18], 0.022, 0.045, BRASS, NECK, 8),
-    limb([0, -0.1, 0.18], [0, -0.15, 0.185], 0.045, 0.052, BRASS, NECK, 8),
   ];
   for (const side of [1, -1]) {
     parts.push(ball([0.022, 0.032, 0.036], [side * 0.075, 0.05, 0.065], EYE, GOAT_HEAD, 1));
