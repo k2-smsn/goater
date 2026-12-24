@@ -5,10 +5,10 @@
 
 import { mkdirSync } from 'node:fs';
 import type { Page } from 'playwright-core';
-import { createLayout } from '../src/sim/layout.ts';
-import { Bot, CAREFUL, RECKLESS, SLOPPY, type BotView } from './bot.ts';
-import { openGame } from './browser.ts';
+import { createLayout } from '../src/sim/layout/layout.ts';
 import type { Input } from '../src/sim/types.ts';
+import { Bot, type BotView, CAREFUL, RECKLESS, SLOPPY } from './bot.ts';
+import { openGame } from './browser.ts';
 
 const [seed = '1', night = '1', skill = 'careful', speed = '1', folder = ''] =
   process.argv.slice(2);

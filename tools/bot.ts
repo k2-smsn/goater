@@ -4,10 +4,10 @@
 // near. It is careful but not perfect.
 
 import { CONFIG } from '../src/config.ts';
-import { TALL, type Field } from '../src/sim/field.ts';
-import type { Layout } from '../src/sim/layout.ts';
+import { type Field, TALL } from '../src/sim/field.ts';
+import type { Layout } from '../src/sim/layout/layout.ts';
 import { angleDelta, clamp, DEG, distance, headingOf } from '../src/sim/maths.ts';
-import { idleInput, type Input } from '../src/sim/types.ts';
+import { type Input, idleInput } from '../src/sim/types.ts';
 
 export interface BotView {
   time: number;

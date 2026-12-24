@@ -2,7 +2,7 @@
 // Opens the game in the installed Chrome with the real graphics card and collects everything that
 // goes wrong.
 
-import { chromium, type Browser, type Page } from 'playwright-core';
+import { type Browser, chromium, type Page } from 'playwright-core';
 
 export const GAME_URL = process.env.GOATER_URL ?? 'http://localhost:5199/';
 
