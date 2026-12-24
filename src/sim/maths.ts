@@ -26,6 +26,7 @@ export function angleDelta(from: number, to: number): number {
   let delta = (to - from) % (Math.PI * 2);
   if (delta > Math.PI) delta -= Math.PI * 2;
   if (delta < -Math.PI) delta += Math.PI * 2;
+
   return delta;
 }
 
@@ -33,7 +34,8 @@ export function turnTowards(from: number, to: number, amount: number): number {
   return from + clamp(angleDelta(from, to), -amount, amount);
 }
 
-// Headings are measured so that 0 points along positive z and a quarter turn points along positive x.
+// Headings are measured so that 0 points along positive z and a quarter turn points along positive
+// x.
 export function headingOf(dx: number, dz: number): number {
   return Math.atan2(dx, dz);
 }

@@ -37,6 +37,7 @@ describe('what lies on the ground', () => {
       if (o.kind === 'tree') expect(lies(LEAVES, o.x + o.scale, o.z)).toBeGreaterThan(0.8);
       if (o.kind === 'rock') expect(lies(STONES, o.x + o.r + 0.2, o.z)).toBeGreaterThan(0.6);
     }
+
     expect(share(LEAVES)).toBeLessThan(0.35);
   });
 
@@ -49,6 +50,7 @@ describe('what lies on the ground', () => {
         expect(field.terrainAt(x, z)).toBe(MUD);
       }
     }
+
     expect(pools).toBeGreaterThan(0);
   });
 
@@ -56,9 +58,16 @@ describe('what lies on the ground', () => {
     const tile = createDetailTile().image as unknown as { data: Uint8Array; width: number };
     const row = (a: number, b: number, channel: number) => {
       let sum = 0;
-      for (let y = 0; y < tile.width; y++) sum += Math.abs(tile.data[(y * tile.width + a) * 4 + channel]! - tile.data[(y * tile.width + b) * 4 + channel]!);
+      for (let y = 0; y < tile.width; y++)
+        sum += Math.abs(
+          tile.data[(y * tile.width + a) * 4 + channel]! -
+            tile.data[(y * tile.width + b) * 4 + channel]!,
+        );
+
       return sum / tile.width;
     };
-    for (let channel = 0; channel < 4; channel++) expect(row(0, tile.width - 1, channel)).toBeLessThan(row(100, 101, channel) * 2 + 2);
+
+    for (let channel = 0; channel < 4; channel++)
+      expect(row(0, tile.width - 1, channel)).toBeLessThan(row(100, 101, channel) * 2 + 2);
   });
 });

@@ -6,7 +6,8 @@ import { createDetailTile, TILE_METRES } from './groundDetail.ts';
 import type { LandUniforms } from './landMaps.ts';
 import type { SharedUniforms } from './materials.ts';
 
-// The ground goes on past the wall, under the bamboo and the trees, so the edge of the world is never on screen.
+// The ground goes on past the wall, under the bamboo and the trees, so the edge of the world is
+// never on screen.
 const MARGIN = 45;
 
 export class Ground {
@@ -14,6 +15,7 @@ export class Ground {
 
   constructor(land: LandUniforms, shared: SharedUniforms) {
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), createGroundMaterial(land, shared));
+
     // The ground is drawn last, so everything standing on it saves it from being shaded twice.
     this.mesh.renderOrder = 10;
     this.mesh.frustumCulled = false;
@@ -21,7 +23,13 @@ export class Ground {
 
   load(size: number): void {
     const side = size + MARGIN * 2;
-    const geometry = new THREE.PlaneGeometry(side, side, Math.round(side / 2), Math.round(side / 2));
+    const geometry = new THREE.PlaneGeometry(
+      side,
+      side,
+      Math.round(side / 2),
+      Math.round(side / 2),
+    );
+
     geometry.rotateX(-Math.PI / 2);
     geometry.translate(size / 2, 0, size / 2);
     this.mesh.geometry.dispose();
@@ -31,7 +39,13 @@ export class Ground {
 
 function createGroundMaterial(land: LandUniforms, shared: SharedUniforms): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { ...shared.night, ...land, uFrameSeed: shared.uFrameSeed, uDetail: { value: createDetailTile() } },
+    uniforms: {
+      ...shared.night,
+      ...land,
+      uFrameSeed: shared.uFrameSeed,
+      uDetail: { value: createDetailTile() },
+    },
+
     vertexShader: `
       ${NIGHT_GLSL}
       varying vec3 vPlace;
@@ -41,6 +55,7 @@ function createGroundMaterial(land: LandUniforms, shared: SharedUniforms): THREE
         vAir = vec2(cloudAt(position.xz), mistAt(position));
         gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
       }`,
+
     fragmentShader: `
       ${NIGHT_GLSL}
       ${FINISH_GLSL}

@@ -14,6 +14,7 @@ describe('the warning at the edge of the screen', () => {
   });
 
   it('gives nothing away about a monster that is not hunting', () => {
-    for (const state of ['wander', 'mimic', 'search'] as const) expect(warningLevel(state, 5)).toBe(0);
+    for (const state of ['wander', 'mimic', 'search'] as const)
+      expect(warningLevel(state, 5)).toBe(0);
   });
 });

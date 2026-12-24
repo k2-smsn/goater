@@ -1,7 +1,8 @@
 // NIGHT LIGHTING
-// Every surface in the game is lit by the same short piece of shader code: moonlight, the lantern at the base, and
-// the flashlight. It also darkens whatever the shepherd cannot see. No real lights or shadow maps are used. What
-// weakens or blocks the beam comes from the sight map, which knows this for every direction and distance.
+// Every surface in the game is lit by the same short piece of shader code: moonlight, the lantern
+// at the base, and the flashlight. It also darkens whatever the shepherd cannot see. No real lights
+// or shadow maps are used. What weakens or blocks the beam comes from the sight map, which knows
+// this for every direction and distance.
 
 import * as THREE from 'three';
 import { CONFIG } from '../config.ts';
@@ -9,42 +10,47 @@ import { smoothstep } from '../sim/maths.ts';
 import { FAN_LENGTH, RAYS, SHADOW_SCALE } from './sightFan.ts';
 
 // HOW DARK THE NIGHT IS
-// How much of the moonlight is left where the shepherd looks, first with the flashlight on and then without it, everywhere
-// else, and on the ground at the feet while the flashlight is on. A lower number for the unseen parts makes the whole
-// night darker, and the feet stay as they are.
+// How much of the moonlight is left where the shepherd looks, first with the flashlight on and then
+// without it, everywhere else, and on the ground at the feet while the flashlight is on. A lower
+// number for the unseen parts makes the whole night darker, and the feet stay as they are.
 const SEEN = 1.12;
 const SEEN_DARK = 0.33;
 const UNSEEN = 0.07;
+
 // How far past the edge of the view its light fades out without the flashlight, as a cosine.
 const FADES_PAST = 0.13;
 const AT_FEET = 0.476;
-// The lantern lights the ground by itself. With all of the moonlight as well, the feet would stand in a bright circle.
+
+// The lantern lights the ground by itself. With all of the moonlight as well, the feet would stand
+// in a bright circle.
 const AT_FEET_BY_LANTERN = 0.3;
 
 // THE LANTERN
-// How bright its light is, how many metres it reaches, and how fast it fades on the way. It still has to be noticed 11
-// metres away, because that is how close the monster comes.
+// How bright its light is, how many metres it reaches, and how fast it fades on the way. It still
+// has to be noticed 11 metres away, because that is how close the monster comes.
 const LAMP = { strength: 0.62, reach: 19, fade: 3.8 };
 
 // THE CONE OF THE FLASHLIGHT
-// It starts at the lens, but the light that wakes a goat is measured from the middle of the shepherd. The two agree best
-// when the middle of the cone points at the body of a goat at the end of the light, which is this high above the ground,
-// and when the cone is drawn this much wider.
+// It starts at the lens, but the light that wakes a goat is measured from the middle of the
+// shepherd. The two agree best when the middle of the cone points at the body of a goat at the end
+// of the light, which is this high above the ground, and when the cone is drawn this much wider.
 const GOAT_BODY = 0.7;
 export const DRAWN_WIDER = 1.08;
 
-// When the flashlight fails, eyes that are used to its light see hardly anything for a moment. This share of what they
-// would see is gone.
+// When the flashlight fails, eyes that are used to its light see hardly anything for a moment. This
+// share of what they would see is gone.
 const BLINDED = 0.92;
 
 // How much brighter than the unseen parts the ground at the feet is, from 0 to 1.
 export function feetLight(gapToLantern: number): number {
-  const wanted = AT_FEET_BY_LANTERN + (AT_FEET - AT_FEET_BY_LANTERN) * smoothstep(7, 16, gapToLantern);
+  const wanted =
+    AT_FEET_BY_LANTERN + (AT_FEET - AT_FEET_BY_LANTERN) * smoothstep(7, 16, gapToLantern);
   return Math.max(0, wanted - UNSEEN) / (SEEN - UNSEEN);
 }
 
 export interface NightUniforms {
   [name: string]: THREE.IUniform;
+
   uTime: THREE.IUniform<number>;
   uGust: THREE.IUniform<number>;
   uEye: THREE.IUniform<THREE.Vector2>;
@@ -67,29 +73,40 @@ export interface NightUniforms {
 export function createNightUniforms(): NightUniforms {
   return {
     uTime: { value: 0 },
+
     // How strong the wind blows, from 0 to 1.
     uGust: { value: 0 },
+
     // Where the shepherd stands and looks, on the ground plane.
     uEye: { value: new THREE.Vector2() },
     uAim: { value: new THREE.Vector2(0, 1) },
+
     // Where the light leaves the flashlight.
     uHand: { value: new THREE.Vector3(0, CONFIG.light.handHeight, 0) },
-    // Next to the light of the flashlight, everything around the shepherd looks darker. Goes from 0 to 1.
+
+    // Next to the light of the flashlight, everything around the shepherd looks darker. Goes from 0
+    // to 1.
     uGlare: { value: 0 },
+
     // How little the shepherd sees because the flashlight fails or is weak, from 0 to 1.
     uOut: { value: 0 },
     uFeet: { value: feetLight(Infinity) },
-    // Cosine of the inner angle, cosine of the outer angle, range, and radius of the circle that is always seen.
+
+    // Cosine of the inner angle, cosine of the outer angle, range, and radius of the circle that is
+    // always seen.
     uCone: { value: new THREE.Vector4(0.9, 0.8, 9, 3) },
+
     // Cosine of the inner angle, cosine of the outer angle, range, and brightness.
     uBeam: { value: new THREE.Vector4(0.97, 0.94, CONFIG.light.range, 0) },
     uSight: { value: null },
     uNoise: { value: null },
+
     // Position of the lantern, and its brightness.
     uLamp: { value: new THREE.Vector4(0, 2.4, 0, 1) },
     uReveal: { value: 0 },
     uMist: { value: 1 },
     uGrain: { value: 1 },
+
     // Rises while the monster hunts, and drains the colour out of the moonlight.
     uDread: { value: 0 },
   };
@@ -244,7 +261,8 @@ vec3 nightShade(vec3 albedo, vec3 normal, vec3 place, float open, Sight s, vec2 
 }
 `;
 
-// Turns light into screen colour. The faint grain also hides the banding that dark gradients would show.
+// Turns light into screen colour. The faint grain also hides the banding that dark gradients would
+// show.
 export const FINISH_GLSL = `
 uniform float uFrameSeed;
 uniform float uGrain;

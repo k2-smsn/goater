@@ -1,5 +1,6 @@
 // THE STARE, THE CHASE AND THE CATCH
-// A monster that has been lit or has seen the shepherd stands up and stares, growls, and then runs after their light.
+// A monster that has been lit or has seen the shepherd stands up and stares, growls, and then runs
+// after their light.
 
 import { describe, expect, it } from 'vitest';
 import { callLevel, insectLevel, windLevel } from '../src/audio/loudness.ts';
@@ -12,22 +13,38 @@ import { nextHint } from '../src/ui/hints.ts';
 import { HEADING_EAST, HEADING_SOUTH, run, scene, type SceneOptions } from './scene.ts';
 
 const { monster } = CONFIG;
-// Close enough to be seen without the flashlight, and too far for the monster to notice somebody behind it.
+
+// Close enough to be seen without the flashlight, and too far for the monster to notice somebody
+// behind it.
 const BEHIND = CONFIG.vision.darkRange - 1;
 const LIGHT = { toggleLight: true, aim: HEADING_SOUTH };
 const growls = (events: GameEvent[]) => events.filter((event) => event.kind === 'growl').length;
-const gapOf = (sim: Simulation) => distance(sim.monster.x, sim.monster.z, sim.player.x, sim.player.z);
+const gapOf = (sim: Simulation) =>
+  distance(sim.monster.x, sim.monster.z, sim.player.x, sim.player.z);
 
 // The shepherd stands in the dark and looks at the back of the monster, which has not noticed them.
 function behindIt(options: SceneOptions = {}, gap = BEHIND): Simulation {
-  const sim = scene({ player: { x: 50, z: 50 }, monster: { x: 50, z: 50 + gap }, goats: [{ x: 10, z: 20 }], ...options });
+  const sim = scene({
+    player: { x: 50, z: 50 },
+    monster: { x: 50, z: 50 + gap },
+    goats: [{ x: 10, z: 20 }],
+    ...options,
+  });
+
   Object.assign(sim.monster, { targetX: 50, targetZ: 50 + gap + 20, heading: HEADING_SOUTH });
   return sim;
 }
 
-function until(sim: Simulation, done: () => boolean, seconds: number, input: Partial<Input> = {}): GameEvent[] {
+function until(
+  sim: Simulation,
+  done: () => boolean,
+  seconds: number,
+  input: Partial<Input> = {},
+): GameEvent[] {
   const events: GameEvent[] = [];
-  for (let i = 0; i < seconds * 10 && !done() && sim.status === 'playing'; i++) events.push(...run(sim, 0.1, input));
+  for (let i = 0; i < seconds * 10 && !done() && sim.status === 'playing'; i++)
+    events.push(...run(sim, 0.1, input));
+
   return events;
 }
 
@@ -36,6 +53,7 @@ function hunted(gap = 9, options: SceneOptions = {}): Simulation {
   const sim = behindIt(options, gap);
   run(sim, 0.1, LIGHT);
   until(sim, () => sim.monster.state === 'chase' && sim.monster.growl <= 0, 4);
+
   expect(sim.monster.state).toBe('chase');
   return sim;
 }
@@ -44,6 +62,7 @@ describe('a monster that is seen first', () => {
   it('goes on as if nothing had happened', () => {
     const sim = behindIt();
     const events = run(sim, 2);
+
     expect(growls(events)).toBe(0);
     expect(sim.monster.state).toBe('wander');
     expect(sim.monster.hunts).toBe(false);
@@ -61,6 +80,7 @@ describe('the stare', () => {
   it('begins as soon as the flashlight is aimed at the monster, with red eyes', () => {
     const sim = behindIt();
     run(sim, 0.2, LIGHT);
+
     expect(sim.monster.state).toBe('stare');
     expect(sim.monster.hunts).toBe(true);
   });
@@ -69,6 +89,7 @@ describe('the stare', () => {
     const sim = behindIt({}, 10);
     sim.player.facing = HEADING_EAST;
     run(sim, 0.3, { toggleLight: true, aim: HEADING_EAST });
+
     expect(sim.monster.state).toBe('wander');
   });
 
@@ -77,8 +98,10 @@ describe('the stare', () => {
       const sim = behindIt({}, gap);
       sim.monster.move = () => {};
       run(sim, 0.3, LIGHT);
+
       return sim.monster.state;
     };
+
     expect(at(monster.aimedAtWhite - 0.5)).toBe('stare');
     expect(at(monster.aimedAtWhite + 0.5)).toBe('wander');
   });
@@ -87,6 +110,7 @@ describe('the stare', () => {
     const sim = behindIt({ rocks: [{ x: 50, z: 55, r: 1.2 }] }, 9);
     sim.monster.move = () => {};
     run(sim, 0.3, LIGHT);
+
     expect(sim.monster.state).toBe('wander');
   });
 
@@ -94,10 +118,14 @@ describe('the stare', () => {
     const sim = behindIt();
     run(sim, 0.1, LIGHT);
     run(sim, 0.5);
+
     const { x, z } = sim.monster;
     const events = run(sim, monster.stareSeconds - 0.8);
+
     expect(sim.monster.state).toBe('stare');
-    expect(events.filter((event) => event.kind === 'growl' || event.kind === 'notice')).toHaveLength(0);
+    expect(
+      events.filter((event) => event.kind === 'growl' || event.kind === 'notice'),
+    ).toHaveLength(0);
     expect(distance(sim.monster.x, sim.monster.z, x, z)).toBeLessThan(0.05);
     expect(Math.abs(angleDelta(sim.monster.heading, headingOf(50 - x, 50 - z)))).toBeLessThan(0.05);
   });
@@ -105,10 +133,13 @@ describe('the stare', () => {
   it('is followed by one growl and a chase', () => {
     const sim = behindIt();
     const events = run(sim, monster.stareSeconds + 0.4, LIGHT);
+
     expect(growls(events)).toBe(1);
     expect(sim.monster.state).toBe('chase');
+
     const gap = gapOf(sim);
     run(sim, monster.growlSeconds + 0.3);
+
     expect(gapOf(sim)).toBeLessThan(gap - 1);
   });
 
@@ -116,6 +147,7 @@ describe('the stare', () => {
     const sim = behindIt({}, 7);
     sim.monster.heading = Math.PI;
     run(sim, 0.2);
+
     expect(sim.monster.state).toBe('stare');
   });
 
@@ -125,12 +157,15 @@ describe('the stare', () => {
       until(sim, () => sim.monster.state === 'chase', 4);
       return sim.time - from;
     };
+
     const sim = behindIt();
     run(sim, 0.1, LIGHT);
+
     const first = lasts(sim);
     run(sim, 0.2);
     Object.assign(sim.monster, { state: 'wander', x: 50, z: 58 });
     run(sim, 0.1);
+
     expect(sim.monster.state).toBe('stare');
     expect(lasts(sim)).toBeLessThan(first * 0.75);
   });
@@ -138,18 +173,22 @@ describe('the stare', () => {
   it('gives a running shepherd a head start', () => {
     const sim = behindIt();
     run(sim, 0.1, LIGHT);
+
     const before = gapOf(sim);
     run(sim, monster.stareSeconds + monster.growlSeconds, { moveZ: -1, run: true });
+
     expect(gapOf(sim) - before).toBeGreaterThan(6);
   });
 
   it('lasts as long as somebody at the base lights the monster up, and then it leaves them alone', () => {
     const sim = scene({ player: { x: 50, z: 19 }, monster: { x: 50, z: 26 } });
     sim.monster.move = () => {};
+
     const events = run(sim, 5, LIGHT);
     expect(sim.isPlayerSafe()).toBe(true);
     expect(sim.monster.state).toBe('stare');
     events.push(...run(sim, 0.3, LIGHT));
+
     expect(sim.monster.state).toBe('wander');
     expect(growls(events)).toBe(0);
   });
@@ -171,12 +210,15 @@ describe('a chase', () => {
   it('is lost by turning the light off and going another way', () => {
     const sim = hunted();
     run(sim, 0.8, { moveZ: -1, run: true });
+
     const { x, z } = sim.player;
     run(sim, 0.1, { toggleLight: true, moveX: 1, run: true });
     until(sim, () => sim.monster.state !== 'chase', 6, { moveX: 1, run: true });
+
     expect(sim.monster.state).toBe('search');
     expect(distance(sim.monster.x, sim.monster.z, x, z)).toBeLessThan(monster.searchRadius);
     until(sim, () => sim.monster.state === 'wander', 15, { moveX: 1 });
+
     expect(sim.status).toBe('playing');
     expect(sim.monster.state).toBe('wander');
   });
@@ -186,35 +228,49 @@ describe('a chase', () => {
     until(sim, () => gapOf(sim) < monster.sightChase - 0.5, 5);
     run(sim, 0.1, { toggleLight: true, moveX: 1, run: true });
     until(sim, () => sim.monster.state !== 'chase', 5, { moveX: 1, run: true });
+
     expect(sim.status).toBe('caught');
   });
 
   it('ends at the place where the light went out, and the search begins around it', () => {
     const sim = hunted();
     run(sim, 0.1, { toggleLight: true });
+
     const { x, z } = sim.player;
     Object.assign(sim.player, { x: 20, z: 80 });
+
     let nearest = 99;
-    until(sim, () => {
-      nearest = Math.min(nearest, distance(sim.monster.x, sim.monster.z, x, z));
-      return sim.monster.state !== 'chase';
-    }, 6);
+    until(
+      sim,
+      () => {
+        nearest = Math.min(nearest, distance(sim.monster.x, sim.monster.z, x, z));
+        return sim.monster.state !== 'chase';
+      },
+      6,
+    );
+
     expect(sim.monster.state).toBe('search');
     expect(nearest).toBeLessThan(2);
+
     for (let i = 0; i < 60; i++) {
       run(sim, 0.1);
       if (sim.monster.state !== 'search') break;
-      expect(distance(sim.monster.targetX, sim.monster.targetZ, x, z)).toBeLessThan(monster.searchRadius + 1);
+
+      expect(distance(sim.monster.targetX, sim.monster.targetZ, x, z)).toBeLessThan(
+        monster.searchRadius + 1,
+      );
     }
   });
 
   it('is not led by noise', () => {
     const sim = hunted();
     run(sim, 0.1, { toggleLight: true });
+
     const { targetX, targetZ } = sim.monster;
     Object.assign(sim.player, { x: 62, z: 50 });
     sim.makeNoise(62, 50, 24);
     run(sim, 0.3);
+
     expect(sim.monster).toMatchObject({ state: 'chase', targetX, targetZ });
   });
 });
@@ -226,11 +282,13 @@ describe('the catch', () => {
     Object.assign(sim.monster, { heading, targetX: 50, targetZ: 50 + gap, ...changes });
     return sim;
   };
+
   const GRASS: SceneOptions = { patches: [{ x: 50, z: 50, radius: 4, terrain: TALL }] };
 
   it('comes at once when the monster notices somebody within a metre, without a stare or a growl', () => {
     const sim = beside(monster.catchRadius - 0.05, Math.PI);
     const events = run(sim, 0.1);
+
     expect(sim.status).toBe('caught');
     expect(growls(events)).toBe(0);
   });
@@ -239,11 +297,18 @@ describe('the catch', () => {
     const sim = behindIt({}, 4);
     run(sim, 0.1, LIGHT);
     run(sim, monster.stareSeconds - 0.2, { moveZ: 1, run: true });
+
     expect(sim.status).toBe('caught');
   });
 
   it('comes in a chase, also for somebody who hides', () => {
-    const sim = beside(0.9, Math.PI, { state: 'chase', lastSeenX: 50, lastSeenZ: 50, targetZ: 50 }, GRASS);
+    const sim = beside(
+      0.9,
+      Math.PI,
+      { state: 'chase', lastSeenX: 50, lastSeenZ: 50, targetZ: 50 },
+      GRASS,
+    );
+
     run(sim, 0.1, { crouch: true });
     expect(sim.status).toBe('caught');
   });
@@ -252,22 +317,29 @@ describe('the catch', () => {
     const sim = beside(0.9, HEADING_SOUTH);
     sim.monster.move = () => {};
     run(sim, 0.3);
+
     expect(sim.monster.state).toBe('stare');
     expect(sim.status).toBe('playing');
     sim.monster.heading = Math.PI;
     run(sim, 0.1);
+
     expect(sim.status).toBe('caught');
   });
 
-  it.each(['wander', 'investigate', 'search'] as const)('spares somebody who hides in %s, but only until they are noticed', (state) => {
-    const sim = beside(0.9, Math.PI, { state, searchLeft: 9, lookLeft: 9 }, GRASS);
-    sim.monster.move = () => {};
-    run(sim, 0.8, { crouch: true });
-    expect(sim.player.hidden).toBe(true);
-    expect(sim.status).toBe('playing');
-    run(sim, 2, { crouch: true });
-    expect(sim.status).toBe('caught');
-  });
+  it.each(['wander', 'investigate', 'search'] as const)(
+    'spares somebody who hides in %s, but only until they are noticed',
+    (state) => {
+      const sim = beside(0.9, Math.PI, { state, searchLeft: 9, lookLeft: 9 }, GRASS);
+      sim.monster.move = () => {};
+      run(sim, 0.8, { crouch: true });
+
+      expect(sim.player.hidden).toBe(true);
+      expect(sim.status).toBe('playing');
+      run(sim, 2, { crouch: true });
+
+      expect(sim.status).toBe('caught');
+    },
+  );
 });
 
 describe('the growl', () => {
@@ -278,6 +350,7 @@ describe('the growl', () => {
   });
 
   it('is much louder at the start of a chase than when the monster only comes to look', () => {
-    for (const away of [5, 20, 50]) expect(callLevel('attack', 1, away, 0)).toBeGreaterThan(callLevel('growl', 1, away, 0) * 2);
+    for (const away of [5, 20, 50])
+      expect(callLevel('attack', 1, away, 0)).toBeGreaterThan(callLevel('growl', 1, away, 0) * 2);
   });
 });

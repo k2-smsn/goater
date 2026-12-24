@@ -15,31 +15,44 @@ const SHAPES: [string, number, number][] = [
   ['a phone held upright', 390, 844],
 ];
 
-// The furthest a point on the ground gets towards the edge of the screen over all directions. 1 is the edge itself.
+// The furthest a point on the ground gets towards the edge of the screen over all directions. 1 is
+// the edge itself.
 function furthest(width: number, height: number, light: number, reach: number): number {
   const rig = new CameraRig();
   rig.resize(width, height);
+
   let worst = 0;
   for (let i = 0; i < 72; i++) {
     const heading = (i / 72) * Math.PI * 2;
     rig.jumpTo(50, 50);
+
     // One very long step lets the picture settle.
     rig.update(50, 50, heading, light, 0, 0, 60);
+
     const at = rig.screenPoint(50 + Math.sin(heading) * reach, 50 + Math.cos(heading) * reach);
     worst = Math.max(worst, Math.abs(at.x), Math.abs(at.y));
   }
+
   return worst;
 }
 
 const SIZE = 100;
 
 // A camera that has settled on a shepherd somewhere in the field.
-function settled(width: number, height: number, x: number, z: number, heading: number, light: number): CameraRig {
+function settled(
+  width: number,
+  height: number,
+  x: number,
+  z: number,
+  heading: number,
+  light: number,
+): CameraRig {
   const rig = new CameraRig();
   rig.resize(width, height);
   rig.keepInside(SIZE);
   rig.jumpTo(x, z);
   rig.update(x, z, heading, light, 0, 0, 60);
+
   return rig;
 }
 
@@ -67,30 +80,39 @@ describe('the camera at the edge of the field', () => {
         const px = x + Math.sin(heading) * reach;
         const pz = z + Math.cos(heading) * reach;
         if (px < 0 || pz < 0 || px > SIZE || pz > SIZE) break;
+
         const at = rig.screenPoint(px, pz);
         worst = Math.max(worst, Math.abs(at.x), Math.abs(at.y));
       }
     });
+
     expect(worst).toBeLessThan(1);
   });
 
-  it.each(SHAPES)('keeps the shepherd away from the sides of the screen on %s', (_, width, height) => {
-    let worst = 0;
-    eachPlaceAtTheEdge((x, z, heading) => {
-      for (const light of [0, 1]) {
-        const at = settled(width, height, x, z, heading, light).screenPoint(x, z);
-        worst = Math.max(worst, Math.abs(at.x), Math.abs(at.y));
-      }
-    });
-    expect(worst).toBeLessThan(0.8);
-  });
+  it.each(SHAPES)(
+    'keeps the shepherd away from the sides of the screen on %s',
+    (_, width, height) => {
+      let worst = 0;
+      eachPlaceAtTheEdge((x, z, heading) => {
+        for (const light of [0, 1]) {
+          const at = settled(width, height, x, z, heading, light).screenPoint(x, z);
+          worst = Math.max(worst, Math.abs(at.x), Math.abs(at.y));
+        }
+      });
+
+      expect(worst).toBeLessThan(0.8);
+    },
+  );
 
   // A phone held upright is too narrow for that, because the light would not fit beside the wall.
-  it.each(SHAPES.slice(0, -1))('shows hardly any ground beyond the lower wall on %s', (_, width, height) => {
-    const point = { x: 0, z: 0 };
-    settled(width, height, 50, SIZE - EDGE, 0, 1).groundPoint(0, -1, point);
-    expect(point.z).toBeLessThan(SIZE + 3);
-  });
+  it.each(SHAPES.slice(0, -1))(
+    'shows hardly any ground beyond the lower wall on %s',
+    (_, width, height) => {
+      const point = { x: 0, z: 0 };
+      settled(width, height, 50, SIZE - EDGE, 0, 1).groundPoint(0, -1, point);
+      expect(point.z).toBeLessThan(SIZE + 3);
+    },
+  );
 });
 
 describe('the camera', () => {
@@ -107,8 +129,10 @@ describe('the camera', () => {
     rig.resize(1920, 1080);
     rig.jumpTo(50, 50);
     rig.update(50, 50, 0, 1, 0, 0, 60);
+
     const point = { x: 0, z: 0 };
     rig.groundPoint(0.4, -0.3, point);
+
     const back = rig.focus.clone().set(point.x, 1, point.z).project(rig.camera);
     expect(back.x).toBeCloseTo(0.4);
     expect(back.y).toBeCloseTo(-0.3);

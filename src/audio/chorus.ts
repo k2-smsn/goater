@@ -1,6 +1,7 @@
 // THE CRICKETS
-// Three crickets take turns. One sings a phrase, all of them rest for a moment, and then another one answers. The
-// rests stay short, because a longer silence is how the field warns that the monster is near.
+// Three crickets take turns. One sings a phrase, all of them rest for a moment, and then another
+// one answers. The rests stay short, because a longer silence is how the field warns that the
+// monster is near.
 
 import type { Rng } from '../sim/rng.ts';
 
@@ -21,6 +22,7 @@ export interface Phrase {
 
 export class Chorus {
   private readonly rng: Rng;
+
   // How long each phrase of each cricket lasts, in seconds.
   private readonly lengths: readonly (readonly number[])[];
   private wait = 0;
@@ -35,11 +37,15 @@ export class Chorus {
   update(dt: number): Phrase | null {
     this.wait -= dt;
     if (this.wait > 0) return null;
+
     // A step of one or two places never lands on the cricket that has just sung.
-    const cricket = this.last < 0 ? 0 : (this.last + 1 + this.rng.int(CRICKETS.length - 1)) % CRICKETS.length;
+    const cricket =
+      this.last < 0 ? 0 : (this.last + 1 + this.rng.int(CRICKETS.length - 1)) % CRICKETS.length;
     const phrase = this.rng.int(this.lengths[cricket]!.length);
+
     this.last = cricket;
     this.wait = this.lengths[cricket]![phrase]! + this.rng.range(SHORTEST_REST, LONGEST_REST);
+
     return { cricket, phrase };
   }
 }

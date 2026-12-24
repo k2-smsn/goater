@@ -1,6 +1,6 @@
 // TOUCH CONTROLS
-// The left half of the screen walks and the right half looks. A stick appears wherever the thumb lands. The two big
-// buttons at the right edge switch the light and crouch.
+// The left half of the screen walks and the right half looks. A stick appears wherever the thumb
+// lands. The two big buttons at the right edge switch the light and crouch.
 
 export interface TouchState {
   moveX: number;
@@ -25,6 +25,7 @@ export class TouchControls {
   readonly state: TouchState = { moveX: 0, moveZ: 0, run: false, aim: null, crouch: false };
   onLight: () => void = () => {};
   onPause: () => void = () => {};
+
   private readonly root = document.createElement('div');
   private readonly sticks: { left: Stick; right: Stick };
   private readonly crouchButton: HTMLButtonElement;
@@ -33,15 +34,20 @@ export class TouchControls {
     this.root.className = 'touch';
     this.root.hidden = true;
     this.sticks = { left: this.createStick(), right: this.createStick() };
+
     const light = this.createButton('Lamp', 'lamp');
     this.crouchButton = this.createButton('Crouch', 'crouch');
+
     const pause = this.createButton('Pause', 'pause');
     light.addEventListener('pointerdown', () => this.onLight());
     pause.addEventListener('pointerdown', () => this.onPause());
     this.crouchButton.addEventListener('pointerdown', () => this.setCrouch(!this.state.crouch));
     this.root.addEventListener('pointerdown', (event) => this.down(event));
     this.root.addEventListener('pointermove', (event) => this.move(event));
-    for (const kind of ['pointerup', 'pointercancel'] as const) this.root.addEventListener(kind, (event) => this.up(event));
+
+    for (const kind of ['pointerup', 'pointercancel'] as const)
+      this.root.addEventListener(kind, (event) => this.up(event));
+
     parent.append(this.root);
   }
 
@@ -64,9 +70,11 @@ export class TouchControls {
   private createStick(): Stick {
     const element = document.createElement('div');
     const knob = document.createElement('i');
+
     element.className = 'stick';
     element.append(knob);
     this.root.append(element);
+
     return { pointer: -1, startX: 0, startY: 0, element, knob };
   }
 
@@ -76,13 +84,16 @@ export class TouchControls {
     button.className = `pad ${name}`;
     button.textContent = label;
     this.root.append(button);
+
     return button;
   }
 
   private down(event: PointerEvent): void {
     if ((event.target as HTMLElement).closest('button') !== null) return;
+
     const stick = event.clientX < window.innerWidth / 2 ? this.sticks.left : this.sticks.right;
     if (stick.pointer !== -1) return;
+
     stick.pointer = event.pointerId;
     stick.startX = event.clientX;
     stick.startY = event.clientY;
@@ -93,17 +104,21 @@ export class TouchControls {
 
   private move(event: PointerEvent): void {
     const { left, right } = this.sticks;
-    const stick = event.pointerId === left.pointer ? left : event.pointerId === right.pointer ? right : null;
+    const stick =
+      event.pointerId === left.pointer ? left : event.pointerId === right.pointer ? right : null;
     if (stick === null) return;
+
     const dx = (event.clientX - stick.startX) / REACH;
     const dy = (event.clientY - stick.startY) / REACH;
     const length = Math.hypot(dx, dy);
     const shown = Math.min(length, RUN_REACH) / Math.max(length, 0.001);
+
     stick.knob.style.transform = `translate(${dx * shown * REACH}px, ${dy * shown * REACH}px)`;
     if (stick === right) {
       if (length > 0.2) this.state.aim = Math.atan2(dx, dy);
       return;
     }
+
     const scale = length < 0.18 ? 0 : 1 / Math.max(1, length);
     this.state.moveX = dx * scale;
     this.state.moveZ = dy * scale;

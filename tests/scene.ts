@@ -1,5 +1,6 @@
 // A SMALL HAND MADE FIELD FOR TESTS
-// Everything is open short grass unless a test places something, so each rule can be checked on its own.
+// Everything is open short grass unless a test places something, so each rule can be checked on its
+// own.
 
 import { CONFIG } from '../src/config.ts';
 import { Field, type Terrain } from '../src/sim/field.ts';
@@ -31,16 +32,19 @@ export const HEADING_EAST = Math.PI / 2;
 export function scene(options: SceneOptions = {}): Simulation {
   const size = 100;
   const field = new Field(size);
+
   for (const patch of options.patches ?? []) paint(field, patch);
   for (const { x, z, r, height = 2 } of options.rocks ?? []) {
     field.addObstacle({ kind: 'rock', x, z, r, height, blocksSight: true, turn: 0, scale: 1 });
   }
+
   const base = {
     x: 50,
     z: 11,
     pen: { x: 54.6, z: 8.4, halfWidth: 4.2, halfDepth: 3.5, gate: 1.8 },
     lantern: { x: 50.05, z: 12.65 },
   };
+
   const layout: Layout = {
     seed: 1,
     rules: { ...nightRules(options.night ?? 1), calm: 1, quietStart: 0 },
@@ -52,6 +56,7 @@ export function scene(options: SceneOptions = {}): Simulation {
     goats: options.goats ?? [{ x: 50, z: 90 }],
     monster: options.monster ?? { x: 4, z: 96 },
   };
+
   return new Simulation(1, options.night ?? 1, layout);
 }
 
@@ -70,12 +75,14 @@ export function run(sim: Simulation, seconds: number, input: Partial<Input> = {}
   const seen: GameEvent[] = [];
   const steps = Math.round(seconds / CONFIG.time.step);
   const full = { ...idleInput(), aim: sim.player.facing, ...input };
+
   for (let i = 0; i < steps; i++) {
     sim.step(full);
     full.toggleLight = false;
     seen.push(...sim.events);
     sim.events.length = 0;
   }
+
   return seen;
 }
 

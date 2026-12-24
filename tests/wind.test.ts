@@ -8,12 +8,15 @@ describe('the wind', () => {
   it('is still most of the time, but blows again and again', () => {
     const still = strengths.filter((strength) => strength < 0.1).length / strengths.length;
     expect(still).toBeGreaterThan(0.5);
+
     let longest = 0;
     let calm = 0;
+
     for (const strength of strengths) {
       calm = strength > 0.3 ? 0 : calm + STEP;
       longest = Math.max(longest, calm);
     }
+
     expect(longest).toBeLessThan(75);
   });
 

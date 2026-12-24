@@ -1,5 +1,6 @@
 // TEXT DURING PLAY
-// Hints at the bottom, one line at the start of a night, and captions that show where a sound came from.
+// Hints at the bottom, one line at the start of a night, and captions that show where a sound came
+// from.
 
 import { CONFIG } from '../config.ts';
 import type { CameraRig } from '../render/cameraRig.ts';
@@ -33,6 +34,7 @@ export class Hud {
   private urgent = false;
   private quiet = 0;
   private introLeft = 0;
+
   showCaptions = false;
 
   constructor(parent: HTMLElement) {
@@ -40,6 +42,7 @@ export class Hud {
     this.hint.setAttribute('role', 'status');
     this.intro.className = 'intro';
     parent.append(this.intro, this.hint);
+
     for (let i = 0; i < 6; i++) {
       const element = document.createElement('span');
       element.className = 'caption';
@@ -51,8 +54,10 @@ export class Hud {
   startNight(sim: Simulation): void {
     const { night, goats } = sim.rules;
     const heading = document.createElement('h2');
+
     heading.textContent = `Night ${night}`;
     const line = document.createElement('p');
+
     line.textContent = nightIntro(night, goats);
     this.intro.replaceChildren(heading, line);
     this.intro.classList.add('on');
@@ -65,6 +70,7 @@ export class Hud {
     this.hideHint();
     this.introLeft = 0;
     this.intro.classList.remove('on');
+
     for (const caption of this.captions) {
       caption.left = 0;
       caption.element.classList.remove('on');
@@ -83,19 +89,24 @@ export class Hud {
     this.updateCaptions(dt);
     this.hintLeft -= dt;
     this.quiet -= dt;
+
     const danger = sim.monster.isAfterPlayer || sim.monster.state === 'investigate';
     const busy = this.hintLeft > 0;
     if (busy && (this.urgent || !danger)) return null;
+
     this.hint.classList.remove('on');
     this.hintLeft = 0;
     if (this.quiet > 0 && !danger) return null;
+
     const next = nextHint(sim, shown);
     if (next === null || (danger && next.urgent !== true)) return null;
+
     this.urgent = next.urgent === true;
     this.hint.textContent = touch ? (next.touchText ?? next.text) : next.text;
     this.hint.classList.add('on');
     this.hintLeft = HINT_SECONDS;
     this.quiet = HINT_SECONDS + 1.5;
+
     return next.id;
   }
 
@@ -105,14 +116,23 @@ export class Hud {
     if (event.kind === 'caught') this.clear();
     const kind = CAPTIONS[event.kind];
     if (!this.showCaptions || kind === undefined) return;
+
     const dx = event.x - sim.player.x;
     const dz = event.z - sim.player.z;
     const away = Math.hypot(dx, dz);
     if (away > kind.reach || away < 1) return;
+
     // A sound that is still showing is moved instead of shown twice.
-    const caption = this.captions.find((c) => c.left > 0 && c.element.textContent === kind.text) ?? this.captions.find((c) => c.left <= 0);
+    const caption =
+      this.captions.find((c) => c.left > 0 && c.element.textContent === kind.text) ??
+      this.captions.find((c) => c.left <= 0);
     if (caption === undefined) return;
-    const at = camera.screenPoint(sim.player.x + (dx / away) * Math.min(away, 60), sim.player.z + (dz / away) * Math.min(away, 60));
+
+    const at = camera.screenPoint(
+      sim.player.x + (dx / away) * Math.min(away, 60),
+      sim.player.z + (dz / away) * Math.min(away, 60),
+    );
+
     const spread = Math.max(1, Math.abs(at.x) / 0.88, Math.abs(at.y) / 0.84);
     caption.element.style.left = `${(at.x / spread + 1) * 50}%`;
     caption.element.style.top = `${(1 - at.y / spread) * 50}%`;

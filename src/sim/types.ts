@@ -2,7 +2,8 @@
 
 import type { Terrain } from './field.ts';
 
-// What the player wants to do during one step. Movement is in field directions, not screen directions.
+// What the player wants to do during one step. Movement is in field directions, not screen
+// directions.
 export interface Input {
   moveX: number;
   moveZ: number;
@@ -42,6 +43,7 @@ export interface GameEvent {
   x: number;
   z: number;
   terrain: Terrain;
+
   // How strong it was, from 0 to 1.
   amount: number;
 }

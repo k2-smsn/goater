@@ -10,25 +10,33 @@ import { createLayout } from '../src/sim/layout.ts';
 function reach(shape: THREE.BufferGeometry, low: number, high: number): number {
   const position = shape.getAttribute('position');
   let far = 0;
+
   for (let i = 0; i < position.count; i++) {
-    if (position.getY(i) >= low && position.getY(i) <= high) far = Math.max(far, Math.hypot(position.getX(i), position.getZ(i)));
+    if (position.getY(i) >= low && position.getY(i) <= high)
+      far = Math.max(far, Math.hypot(position.getX(i), position.getZ(i)));
   }
+
   return far;
 }
 
 describe('a new night', () => {
-  const copies = (scenery: Scenery) => scenery.group.children.filter((child) => child instanceof THREE.InstancedMesh);
+  const copies = (scenery: Scenery) =>
+    scenery.group.children.filter((child) => child instanceof THREE.InstancedMesh);
 
   it('uses the shapes again and lets go of the old places', () => {
     const scenery = new Scenery({ night: createNightUniforms(), uFrameSeed: { value: 0 } });
     const first = createLayout(3, 1);
+
     scenery.load(first.field, first.base);
     const before = copies(scenery);
     let freed = 0;
+
     for (const mesh of before) mesh.addEventListener('dispose', () => freed++);
     const second = createLayout(4, 6);
+
     scenery.load(second.field, second.base);
     const after = copies(scenery);
+
     expect(before.length).toBeGreaterThan(10);
     expect(freed).toBe(before.length);
     expect(after.every((mesh, i) => mesh.geometry === before[i]!.geometry)).toBe(true);
@@ -42,6 +50,7 @@ describe('rocks and trees', () => {
       rock.computeBoundingBox();
       expect(rock.boundingBox!.max.y).toBeGreaterThan(0.85);
       expect(rock.boundingBox!.max.y).toBeLessThan(1.2);
+
       // Whoever walks past stops 0.95 from the middle. Only low stones may lie further out.
       expect(reach(rock, 0.4, 2)).toBeGreaterThan(0.75);
       expect(reach(rock, 0.4, 2)).toBeLessThan(1.1);
@@ -53,6 +62,7 @@ describe('rocks and trees', () => {
       const { wood, leaves } = treeGeometry(variant);
       expect(reach(wood, 0.5, 0.95)).toBeLessThan(0.42);
       leaves.computeBoundingBox();
+
       expect(leaves.boundingBox!.max.y).toBeGreaterThan(3);
     }
   });

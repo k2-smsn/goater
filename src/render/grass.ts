@@ -1,7 +1,8 @@
 // GRASS
-// Blades are drawn in square chunks around the camera. Every chunk uses the same blade pattern, and the terrain map
-// decides in the shader how tall each blade is, so a new night needs no new geometry. Lighting is worked out per
-// blade corner instead of per pixel, because there are far fewer corners than pixels.
+// Blades are drawn in square chunks around the camera. Every chunk uses the same blade pattern, and
+// the terrain map decides in the shader how tall each blade is, so a new night needs no new
+// geometry. Lighting is worked out per blade corner instead of per pixel, because there are far
+// fewer corners than pixels.
 
 import * as THREE from 'three';
 import { CONFIG } from '../config.ts';
@@ -13,16 +14,21 @@ import { FINISH_GLSL, NIGHT_GLSL } from './nightShader.ts';
 import { TRAIL_SIZE } from './trailMap.ts';
 
 const CHUNK = 8;
+
 // Beyond this distance from the middle of the screen, chunks use fewer and simpler blades.
 const DETAIL_RADIUS = 12.5;
 const DETAIL_CHUNK = DETAIL_RADIUS + CHUNK * 0.71;
 const FAR_SHARE = 0.55;
-// The share of the light that reaches the roots. Tall grass keeps most of it out, and the ground below it gets as little.
+
+// The share of the light that reaches the roots. Tall grass keeps most of it out, and the ground
+// below it gets as little.
 const AT_ROOTS_TALL = 0.3;
 const AT_ROOTS_SHORT = 0.9;
+
 // The tallest blade there is, in metres, with some room for the wind.
 const TALLEST = 2;
 const POOL = 64;
+
 // Short grass grows in tufts of this many blades.
 const TUFT = 4;
 
@@ -33,31 +39,49 @@ export interface GrassQuality {
 
 type Kind = 'tall' | 'short';
 
-// Animals that can be seen thin out the grass in front of them, or the tall blades would hide them. This is how many there
-// can be at once, which is every goat and the monster.
+// Animals that can be seen thin out the grass in front of them, or the tall blades would hide them.
+// This is how many there can be at once, which is every goat and the monster.
 const ANIMALS = CONFIG.nights.maxGoats + 1;
 
 export class Grass {
   readonly group = new THREE.Group();
+
   private readonly layers: GrassLayer[];
   private readonly frustum = new THREE.Frustum();
   private readonly matrix = new THREE.Matrix4();
   private readonly box = new THREE.Box3();
   private readonly focus = { value: new THREE.Vector2() };
+
   // The place of each animal and how well it can be seen, from 0 to 1.
   private readonly animals = { value: Array.from({ length: ANIMALS }, () => new THREE.Vector3()) };
   private animalCount = 0;
+
   // Where somebody hides, and how far the grass has closed over them, from 0 to 1.
   private readonly hiding = { value: new THREE.Vector3() };
   private tallChunks = new Uint8Array(0);
   private perSide = 0;
 
-  constructor(land: LandUniforms, trail: THREE.Texture, shared: SharedUniforms, quality: GrassQuality) {
-    const uniforms = { ...shared.night, ...land, uFrameSeed: shared.uFrameSeed, uTrail: { value: trail }, uFocus: this.focus, uAnimals: this.animals, uHiding: this.hiding };
+  constructor(
+    land: LandUniforms,
+    trail: THREE.Texture,
+    shared: SharedUniforms,
+    quality: GrassQuality,
+  ) {
+    const uniforms = {
+      ...shared.night,
+      ...land,
+      uFrameSeed: shared.uFrameSeed,
+      uTrail: { value: trail },
+      uFocus: this.focus,
+      uAnimals: this.animals,
+      uHiding: this.hiding,
+    };
+
     this.layers = [
       new GrassLayer('tall', quality.tallPerMetre, uniforms),
       new GrassLayer('short', quality.shortPerMetre, uniforms),
     ];
+
     for (const layer of this.layers) this.group.add(new THREE.Group().add(...layer.meshes));
   }
 
@@ -66,7 +90,9 @@ export class Grass {
     this.tallChunks = new Uint8Array(this.perSide * this.perSide);
     for (let cz = 0; cz < this.perSide; cz++) {
       for (let cx = 0; cx < this.perSide; cx++) {
-        this.tallChunks[cz * this.perSide + cx] = hasTallGrass(field, cx * CHUNK, cz * CHUNK) ? 1 : 0;
+        this.tallChunks[cz * this.perSide + cx] = hasTallGrass(field, cx * CHUNK, cz * CHUNK)
+          ? 1
+          : 0;
       }
     }
   }
@@ -90,22 +116,28 @@ export class Grass {
     this.focus.value.set(focusX, focusZ);
     this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.matrix);
+
     for (const layer of this.layers) layer.begin();
     const middleX = Math.floor(focusX / CHUNK);
     const middleZ = Math.floor(focusZ / CHUNK);
+
     for (let cz = middleZ - 5; cz <= middleZ + 4; cz++) {
       for (let cx = middleX - 5; cx <= middleX + 5; cx++) this.place(cx, cz, focusX, focusZ);
     }
+
     for (const layer of this.layers) layer.end();
   }
 
   private place(cx: number, cz: number, focusX: number, focusZ: number): void {
     if (cx < 0 || cz < 0 || cx >= this.perSide || cz >= this.perSide) return;
+
     const x = cx * CHUNK;
     const z = cz * CHUNK;
+
     this.box.min.set(x - 0.5, 0, z - 0.5);
     this.box.max.set(x + CHUNK + 0.5, TALLEST, z + CHUNK + 0.5);
     if (!this.frustum.intersectsBox(this.box)) return;
+
     const far = Math.hypot(x + CHUNK / 2 - focusX, z + CHUNK / 2 - focusZ) > DETAIL_CHUNK;
     if (this.tallChunks[cz * this.perSide + cx] === 1) this.layers[0]!.add(x, z, far);
     this.layers[1]!.add(x, z, far);
@@ -113,8 +145,8 @@ export class Grass {
 }
 
 function hasTallGrass(field: Field, x: number, z: number): boolean {
-  // The terrain map blurs and shifts patch edges by up to a metre, and lower grass grows around them, so the search goes a
-  // little wider.
+  // The terrain map blurs and shifts patch edges by up to a metre, and lower grass grows around
+  // them, so the search goes a little wider.
   for (let dz = -2; dz <= CHUNK + 1; dz++) {
     for (let dx = -2; dx <= CHUNK + 1; dx++) {
       const px = x + dx + 0.5;
@@ -123,26 +155,34 @@ function hasTallGrass(field: Field, x: number, z: number): boolean {
       if (field.terrainAt(px, pz) === TALL) return true;
     }
   }
+
   return false;
 }
 
 class GrassLayer {
   readonly meshes: THREE.Mesh[];
+
   private readonly near: THREE.InstancedBufferGeometry;
   private readonly far: THREE.InstancedBufferGeometry;
   private used = 0;
 
   constructor(kind: Kind, perMetre: number, uniforms: Record<string, THREE.IUniform>) {
     const count = Math.round(perMetre * CHUNK * CHUNK);
-    const blades = new THREE.InstancedBufferAttribute(createPattern(count, kind === 'tall' ? 1 : TUFT), 4);
+    const blades = new THREE.InstancedBufferAttribute(
+      createPattern(count, kind === 'tall' ? 1 : TUFT),
+      4,
+    );
+
     this.near = bladeGeometry(kind === 'tall' ? 3 : 2, blades, count);
     this.far = bladeGeometry(1, blades, Math.round(count * FAR_SHARE));
+
     const material = createGrassMaterial(kind, uniforms, count);
     this.meshes = Array.from({ length: POOL }, () => {
       const mesh = new THREE.Mesh(this.near, material);
       mesh.frustumCulled = false;
       mesh.renderOrder = 5;
       mesh.visible = false;
+
       return mesh;
     });
   }
@@ -154,6 +194,7 @@ class GrassLayer {
   add(x: number, z: number, far: boolean): void {
     const mesh = this.meshes[this.used];
     if (mesh === undefined) return;
+
     this.used++;
     mesh.visible = true;
     mesh.geometry = far ? this.far : this.near;
@@ -165,55 +206,77 @@ class GrassLayer {
   }
 }
 
-// Place in the chunk, a random number, and a rank from 0 to 1. Blades with a high rank are left out far away. Several blades
-// can share one root and make a tuft.
+// Place in the chunk, a random number, and a rank from 0 to 1. Blades with a high rank are left out
+// far away. Several blades can share one root and make a tuft.
 function createPattern(count: number, tuft: number): Float32Array {
   const rng = new Rng(901);
   const data = new Float32Array(count * 4);
   let x = 0;
   let z = 0;
+
   for (let i = 0; i < count; i++) {
     if (i % tuft === 0) {
       x = rng.next() * CHUNK;
       z = rng.next() * CHUNK;
     }
+
     const apart = tuft > 1 ? 0.045 : 0;
     data[i * 4] = x + rng.range(-apart, apart);
     data[i * 4 + 1] = z + rng.range(-apart, apart);
     data[i * 4 + 2] = rng.next();
     data[i * 4 + 3] = i / count;
   }
+
   return data;
 }
 
-// A blade is a narrow strip that ends in a point. The x value is the side and the y value the share of the height.
-function bladeGeometry(segments: number, blades: THREE.InstancedBufferAttribute, count: number): THREE.InstancedBufferGeometry {
+// A blade is a narrow strip that ends in a point. The x value is the side and the y value the share
+// of the height.
+function bladeGeometry(
+  segments: number,
+  blades: THREE.InstancedBufferAttribute,
+  count: number,
+): THREE.InstancedBufferGeometry {
   const corners: number[] = [];
   for (let i = 0; i < segments; i++) {
     const t = i / segments;
     corners.push(-1 + t * 0.35, t, 0, 1 - t * 0.35, t, 0);
   }
+
   corners.push(0, 1, 0);
   const faces: number[] = [];
+
   for (let i = 0; i < segments - 1; i++) {
     const a = i * 2;
     faces.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
   }
+
   const top = (segments - 1) * 2;
   faces.push(top, top + 1, top + 2);
+
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(corners), 3));
   geometry.setAttribute('blade', blades);
   geometry.setIndex(faces);
   geometry.instanceCount = count;
+
   return geometry;
 }
 
-function createGrassMaterial(kind: Kind, uniforms: Record<string, THREE.IUniform>, count: number): THREE.ShaderMaterial {
+function createGrassMaterial(
+  kind: Kind,
+  uniforms: Record<string, THREE.IUniform>,
+  count: number,
+): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms,
     side: THREE.DoubleSide,
-    defines: kind === 'tall' ? { TALL_GRASS: 1, ROOTS: AT_ROOTS_TALL, LEANS: '0.24' } : { ROOTS: AT_ROOTS_SHORT, LEANS: '0.62', TUFTS: Math.round(count / TUFT) },
+
+    defines:
+      kind === 'tall'
+        ? { TALL_GRASS: 1, ROOTS: AT_ROOTS_TALL, LEANS: '0.24' }
+        : { ROOTS: AT_ROOTS_SHORT, LEANS: '0.62', TUFTS: Math.round(count / TUFT) },
+
     vertexShader: `
       ${NIGHT_GLSL}
       attribute vec4 blade;
@@ -322,6 +385,7 @@ function createGrassMaterial(kind: Kind, uniforms: Record<string, THREE.IUniform
         vColor = nightShade(albedo * mix(1.0, deep, 0.5), normal, place, land.b * deep, s, vec2(cloudAt(root), mist));
         gl_Position = projectionMatrix * viewMatrix * vec4(place, 1.0);
       }`,
+
     fragmentShader: `
       ${FINISH_GLSL}
       varying vec3 vColor;

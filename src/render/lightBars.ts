@@ -4,11 +4,13 @@
 import * as THREE from 'three';
 
 const MAX_BARS = 6;
+
 // How high a bar floats over the ground, in metres.
 export const BAR_HEIGHT = 1.72;
 
 export class LightBars {
   readonly mesh: THREE.Mesh;
+
   private readonly places = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BARS * 3), 3);
   private readonly looks = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BARS * 2), 2);
   private readonly geometry = new THREE.InstancedBufferGeometry();
@@ -20,10 +22,12 @@ export class LightBars {
     this.geometry.setAttribute('position', quad.getAttribute('position'));
     this.geometry.setAttribute('place', this.places);
     this.geometry.setAttribute('look', this.looks);
+
     const material = new THREE.ShaderMaterial({
       transparent: true,
       depthTest: false,
       depthWrite: false,
+
       vertexShader: `
         attribute vec3 place;
         attribute vec2 look;
@@ -36,6 +40,7 @@ export class LightBars {
           centre.xy += position.xy * vec2(1.25, 0.15);
           gl_Position = projectionMatrix * centre;
         }`,
+
       fragmentShader: `
         varying vec2 vAt;
         varying vec2 vLook;
@@ -50,6 +55,7 @@ export class LightBars {
           gl_FragColor = vec4(color, vLook.y * mix(0.55, 0.95, full));
         }`,
     });
+
     this.mesh = new THREE.Mesh(this.geometry, material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 60;
@@ -61,6 +67,7 @@ export class LightBars {
 
   add(x: number, y: number, z: number, fill: number, alpha: number): void {
     if (alpha < 0.01 || this.used >= MAX_BARS) return;
+
     this.places.setXYZ(this.used, x, y, z);
     this.looks.setXY(this.used, fill, alpha);
     this.used++;

@@ -1,5 +1,6 @@
 // MENUS
-// Plain text screens over the dark field. Each screen is built when it is opened and removed when it is left.
+// Plain text screens over the dark field. Each screen is built when it is opened and removed when
+// it is left.
 
 import type { QualityName } from '../render/quality.ts';
 import type { SaveData } from '../save.ts';
@@ -15,7 +16,8 @@ export interface MenuActions {
 
 export type EndInfo = { won: boolean; night: number; seconds: number; best: boolean };
 
-// The name of the game. The horns belong to its second letter, and a screen reader only hears the word.
+// The name of the game. The horns belong to its second letter, and a screen reader only hears the
+// word.
 function heading(): HTMLElement {
   const title = make('h1', '', 'G', make('span', 'horned', 'o'), 'ater');
   title.setAttribute('aria-label', 'Goater');
@@ -56,7 +58,11 @@ export class Menus {
     return true;
   }
 
-  private show(kind: string, back: (() => void) | null, ...children: (HTMLElement | string)[]): void {
+  private show(
+    kind: string,
+    back: (() => void) | null,
+    ...children: (HTMLElement | string)[]
+  ): void {
     this.root.className = `menu ${kind}`;
     this.back = back;
     this.root.replaceChildren(make('div', 'panel', ...children));
@@ -68,14 +74,28 @@ export class Menus {
     this.save = save;
     const begun = save.night > 1;
     const again = () => this.title(this.save);
-    const list = make('nav', 'choices', button(begun ? `Continue, night ${save.night}` : 'Go out into the field', this.actions.start));
+
+    const list = make(
+      'nav',
+      'choices',
+      button(begun ? `Continue, night ${save.night}` : 'Go out into the field', this.actions.start),
+    );
+
     if (begun) list.append(this.startOverButton());
-    list.append(button('Settings', () => this.settings(again)), button('Controls', () => this.controls(again)));
+    list.append(
+      button('Settings', () => this.settings(again)),
+      button('Controls', () => this.controls(again)),
+    );
+
     this.show(
       'title',
       null,
       heading(),
-      make('p', 'lead', 'Your flashlight is the only thing that gets the goat home. It is also what gives you away.'),
+      make(
+        'p',
+        'lead',
+        'Your flashlight is the only thing that gets the goat home. It is also what gives you away.',
+      ),
       list,
       make('p', 'small', 'Best with headphones, in a dark room.'),
     );
@@ -85,15 +105,18 @@ export class Menus {
   private startOverButton(): HTMLButtonElement {
     const label = 'Start again from night 1';
     let sure = false;
+
     const element = button(label, () => {
       if (sure) this.actions.startOver();
       sure = true;
       element.textContent = `Press again to go back from night ${this.save.night} to night 1`;
     });
+
     element.addEventListener('blur', () => {
       sure = false;
       element.textContent = label;
     });
+
     return element;
   }
 
@@ -120,12 +143,18 @@ export class Menus {
     const text = info.won
       ? `Night ${info.night} took ${time}${info.best ? ', your best so far' : ''}.`
       : 'The night starts again, and the field will not be the same.';
+
     this.show(
       info.won ? 'won' : 'lost',
       null,
       make('h2', '', heading),
       make('p', 'lead', text),
-      make('nav', 'choices', button(info.won ? `Go on to night ${info.night + 1}` : 'Try again', this.actions.start), button('Back to the title', this.actions.leave)),
+      make(
+        'nav',
+        'choices',
+        button(info.won ? `Go on to night ${info.night + 1}` : 'Try again', this.actions.start),
+        button('Back to the title', this.actions.leave),
+      ),
     );
   }
 
@@ -134,37 +163,80 @@ export class Menus {
       this.save = { ...this.save, ...part };
       this.actions.change(part);
     };
-    const levels: [QualityName, string][] = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']];
+
+    const levels: [QualityName, string][] = [
+      ['low', 'Low'],
+      ['medium', 'Medium'],
+      ['high', 'High'],
+    ];
+
     const quality = make('div', 'options');
     quality.setAttribute('role', 'group');
     quality.setAttribute('aria-label', 'Picture quality');
+
     for (const [name, label] of levels) {
       const option = button(label, () => {
-        for (const other of quality.children) other.setAttribute('aria-pressed', String(other === option));
+        for (const other of quality.children)
+          other.setAttribute('aria-pressed', String(other === option));
+
         change({ quality: name });
       });
+
       option.setAttribute('aria-pressed', String(this.save.quality === name));
       quality.append(option);
     }
+
     const volume = make('input');
-    Object.assign(volume, { type: 'range', min: '0', max: '1', step: '0.05', value: String(this.save.volume), id: 'volume' });
+    Object.assign(volume, {
+      type: 'range',
+      min: '0',
+      max: '1',
+      step: '0.05',
+      value: String(this.save.volume),
+      id: 'volume',
+    });
+
     volume.addEventListener('input', () => change({ volume: Number(volume.value) }));
     const captions = button(this.save.captions ? 'On' : 'Off', () => {
       change({ captions: !this.save.captions });
       captions.textContent = this.save.captions ? 'On' : 'Off';
       captions.setAttribute('aria-pressed', String(this.save.captions));
     });
+
     captions.setAttribute('aria-pressed', String(this.save.captions));
     captions.setAttribute('aria-label', 'Show sounds on screen');
+
     const volumeLabel = make('label', '', 'Volume');
     volumeLabel.htmlFor = 'volume';
+
     const rows = [
       make('div', 'row', make('span', '', 'Picture quality'), quality),
       make('div', 'row', volumeLabel, volume),
-      make('div', 'row', make('span', '', 'Show sounds on screen'), make('div', 'options', captions)),
+      make(
+        'div',
+        'row',
+        make('span', '', 'Show sounds on screen'),
+        make('div', 'options', captions),
+      ),
     ];
-    if (document.fullscreenEnabled) rows.push(make('div', 'row', make('span', '', 'Full screen'), make('div', 'options', button('Switch', toggleFullscreen))));
-    this.show('dim', back, make('h2', '', 'Settings'), ...rows, make('nav', 'choices', button('Back', back)));
+
+    if (document.fullscreenEnabled)
+      rows.push(
+        make(
+          'div',
+          'row',
+          make('span', '', 'Full screen'),
+          make('div', 'options', button('Switch', toggleFullscreen)),
+        ),
+      );
+
+    this.show(
+      'dim',
+      back,
+      make('h2', '', 'Settings'),
+      ...rows,
+      make('nav', 'choices', button('Back', back)),
+    );
   }
 
   private controls(back: () => void): void {
@@ -183,16 +255,26 @@ export class Menus {
           ['Space or C', 'Hold Space to crouch, or press C to stay down'],
           ['Esc', 'Pause'],
         ];
+
     const list = make('dl', 'keys');
     for (const [key, use] of keys) list.append(make('dt', '', key), make('dd', '', use));
-    this.show('dim', back, make('h2', '', 'Controls'), list, make('nav', 'choices', button('Back', back)));
+
+    this.show(
+      'dim',
+      back,
+      make('h2', '', 'Controls'),
+      list,
+      make('nav', 'choices', button('Back', back)),
+    );
   }
 
   private moveFocus(event: KeyboardEvent): void {
     const step = event.code === 'ArrowDown' ? 1 : event.code === 'ArrowUp' ? -1 : 0;
     if (step === 0) return;
+
     const buttons = [...this.root.querySelectorAll<HTMLElement>('button, input')];
     const at = buttons.indexOf(document.activeElement as HTMLElement);
+
     buttons[(at + step + buttons.length) % buttons.length]?.focus();
     event.preventDefault();
   }

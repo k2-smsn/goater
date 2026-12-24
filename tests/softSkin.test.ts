@@ -6,16 +6,31 @@ import { restPlaces, softSkin } from '../src/render/softSkin.ts';
 
 // An arm that hangs down from its shoulder, with the elbow half way.
 const ELBOW = 0.5;
-const ARM: Vec[] = [[0, 1, 0], [0, ELBOW, 0]];
-const arm = (hollow = false) => softSkin([
-  { at: [0, 1, 0], wide: 0.05, deep: 0.05, follows: 0 },
-  { at: [0, 0.6, 0], wide: 0.05, deep: 0.05, follows: 0 },
-  { at: [0, 0.4, 0], wide: 0.05, deep: 0.05, follows: 1 },
-  { at: [0, 0, 0], wide: 0.05, deep: 0.05, follows: 1 },
-], [1, 1, 1], [0, 1], ARM, { hollow });
+
+const ARM: Vec[] = [
+  [0, 1, 0],
+  [0, ELBOW, 0],
+];
+
+const arm = (hollow = false) =>
+  softSkin(
+    [
+      { at: [0, 1, 0], wide: 0.05, deep: 0.05, follows: 0 },
+      { at: [0, 0.6, 0], wide: 0.05, deep: 0.05, follows: 0 },
+      { at: [0, 0.4, 0], wide: 0.05, deep: 0.05, follows: 1 },
+      { at: [0, 0, 0], wide: 0.05, deep: 0.05, follows: 1 },
+    ],
+    [1, 1, 1],
+    [0, 1],
+    ARM,
+    { hollow },
+  );
 
 function corners(geometry: THREE.BufferGeometry) {
-  const [position, second, bone, blend] = ['position', 'second', 'bone', 'blend'].map((name) => geometry.getAttribute(name)) as [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute];
+  const [position, second, bone, blend] = ['position', 'second', 'bone', 'blend'].map((name) =>
+    geometry.getAttribute(name),
+  ) as [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute];
+
   return Array.from({ length: position.count }, (_, i) => ({
     one: new THREE.Vector3().fromBufferAttribute(position, i),
     two: new THREE.Vector3().fromBufferAttribute(second, i),
@@ -46,8 +61,10 @@ describe('a soft skin', () => {
   it('only turns hollow ends away from the moon', () => {
     const up = (hollow: boolean) => {
       const normal = arm(hollow).getAttribute('normal');
-      return Array.from({ length: normal.count }, (_, i) => normal.getY(i)).filter((y) => y > 0.9).length;
+      return Array.from({ length: normal.count }, (_, i) => normal.getY(i)).filter((y) => y > 0.9)
+        .length;
     };
+
     expect(up(false)).toBeGreaterThan(0);
     expect(up(true)).toBe(0);
   });
@@ -57,12 +74,18 @@ describe('the body of the shepherd', () => {
   it('is in the same place for both bones of every corner while standing', () => {
     const rest = restPlaces(BONES);
     let bending = 0;
+
     for (const { one, two, bones, share } of corners(shepherdGeometry())) {
       expect(share >= 0 && share <= 1).toBe(true);
-      const apart = one.add(new THREE.Vector3(...rest[bones[0]]!)).distanceTo(two.add(new THREE.Vector3(...rest[bones[1]]!)));
-      if (apart > 1e-5) throw new Error(`A corner is ${apart} m apart between the bones ${bones.join(' and ')}.`);
+      const apart = one
+        .add(new THREE.Vector3(...rest[bones[0]]!))
+        .distanceTo(two.add(new THREE.Vector3(...rest[bones[1]]!)));
+      if (apart > 1e-5)
+        throw new Error(`A corner is ${apart} m apart between the bones ${bones.join(' and ')}.`);
+
       if (share > 0.05 && share < 0.95) bending++;
     }
+
     expect(bending).toBeGreaterThan(500);
   });
 });

@@ -1,8 +1,9 @@
 // GLOWS
-// Small points of light: the eyes of goats and of the monster, the lens of the flashlight and the halo of the lantern.
-// Clouds of breath are drawn here as well, without a bright middle.
-// In the dark, the eyes of a goat and of a calm monster glow the same, and `eyes.ts` says how. Only the eyes of a goat shine
-// back at the flashlight, which is one of the signs that tell the two apart.
+// Small points of light: the eyes of goats and of the monster, the lens of the flashlight and the
+// halo of the lantern. Clouds of breath are drawn here as well, without a bright middle.
+// In the dark, the eyes of a goat and of a calm monster glow the same, and `eyes.ts` says how. Only
+// the eyes of a goat shine back at the flashlight, which is one of the signs that tell the two
+// apart.
 
 import * as THREE from 'three';
 
@@ -10,8 +11,10 @@ const MAX_GLOWS = 64;
 
 export class Glows {
   readonly points: THREE.Points;
+
   private readonly places = new THREE.BufferAttribute(new Float32Array(MAX_GLOWS * 3), 3);
   private readonly looks = new THREE.BufferAttribute(new Float32Array(MAX_GLOWS * 4), 4);
+
   // The size in metres, and how bright the middle is.
   private readonly sizes = new THREE.BufferAttribute(new Float32Array(MAX_GLOWS * 2), 2);
   private readonly geometry = new THREE.BufferGeometry();
@@ -23,12 +26,14 @@ export class Glows {
     this.geometry.setAttribute('position', this.places);
     this.geometry.setAttribute('look', this.looks);
     this.geometry.setAttribute('size', this.sizes);
+
     const material = new THREE.ShaderMaterial({
       uniforms: { uPixels: this.pixels },
       transparent: true,
       depthWrite: false,
       depthTest: !onTop,
       blending: THREE.AdditiveBlending,
+
       vertexShader: `
         attribute vec4 look;
         attribute vec2 size;
@@ -42,6 +47,7 @@ export class Glows {
           gl_Position = projectionMatrix * place;
           gl_PointSize = size.x * uPixels / -place.z;
         }`,
+
       fragmentShader: `
         varying vec4 vLook;
         varying float vCore;
@@ -52,6 +58,7 @@ export class Glows {
           gl_FragColor = vec4(vLook.rgb * (soft * 0.55 + core * vCore) * vLook.a, 1.0);
         }`,
     });
+
     this.points = new THREE.Points(this.geometry, material);
     this.points.frustumCulled = false;
     this.points.renderOrder = onTop ? 101 : 40;
@@ -65,8 +72,19 @@ export class Glows {
     this.used = 0;
   }
 
-  add(x: number, y: number, z: number, size: number, r: number, g: number, b: number, power: number, core = 0.9): void {
+  add(
+    x: number,
+    y: number,
+    z: number,
+    size: number,
+    r: number,
+    g: number,
+    b: number,
+    power: number,
+    core = 0.9,
+  ): void {
     if (power < 0.01 || this.used >= MAX_GLOWS) return;
+
     this.places.setXYZ(this.used, x, y, z);
     this.looks.setXYZW(this.used, r, g, b, power);
     this.sizes.setXY(this.used, size, core);

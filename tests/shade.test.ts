@@ -18,7 +18,8 @@ function average(places: number[][]): number {
 }
 
 const { pen } = base;
-const inBarn = (x: number, z: number) => Math.abs(x - pen.x) < pen.halfWidth + 1 && Math.abs(z - pen.z) < pen.halfDepth + 1;
+const inBarn = (x: number, z: number) =>
+  Math.abs(x - pen.x) < pen.halfWidth + 1 && Math.abs(z - pen.z) < pen.halfDepth + 1;
 const inside = (x: number, z: number) => x > 8 && z > 8 && x < field.size - 8 && z < field.size - 8;
 const solid = field.obstacles.filter((o) => o.kind !== 'post');
 
@@ -26,31 +27,41 @@ describe('shade on the ground', () => {
   it('leaves most of the field in the moonlight', () => {
     let open = 0;
     let all = 0;
+
     for (let z = 0.5; z < field.size; z++) {
       for (let x = 0.5; x < field.size; x++) {
         all++;
         if (light(x, z) > 0.8) open++;
       }
     }
+
     expect(open / all).toBeGreaterThan(0.6);
   });
 
   it('is clearly there under every tree', () => {
     for (const tree of solid.filter((o) => o.kind === 'tree')) {
-      const around = Array.from({ length: 12 }, (_, i) => [tree.x + Math.sin(i / 1.91) * tree.scale, tree.z + Math.cos(i / 1.91) * tree.scale]);
-      const onField = around.filter(([x, z]) => x! > 0 && z! > 0 && x! < field.size && z! < field.size);
+      const around = Array.from({ length: 12 }, (_, i) => [
+        tree.x + Math.sin(i / 1.91) * tree.scale,
+        tree.z + Math.cos(i / 1.91) * tree.scale,
+      ]);
+
+      const onField = around.filter(
+        ([x, z]) => x! > 0 && z! > 0 && x! < field.size && z! < field.size,
+      );
       expect(average(onField)).toBeLessThan(0.8);
     }
   });
 
   it('is darkest at the foot of rocks and trunks', () => {
-    for (const o of solid.filter((o) => inside(o.x, o.z))) expect(light(o.x, o.z)).toBeLessThan(0.4);
+    for (const o of solid.filter((o) => inside(o.x, o.z)))
+      expect(light(o.x, o.z)).toBeLessThan(0.4);
   });
 
   it('is wide along the walls the moon comes over and narrow along the others', () => {
     const along = Array.from({ length: 60 }, (_, i) => 20 + i);
     const moonSide = average(along.map((z) => [2.5, z]));
     const farSide = average(along.map((z) => [field.size - 2.5, z]));
+
     expect(moonSide).toBeLessThan(0.8);
     expect(farSide).toBeGreaterThan(moonSide + 0.1);
     expect(average(along.map((z) => [field.size - 0.8, z]))).toBeLessThan(0.8);

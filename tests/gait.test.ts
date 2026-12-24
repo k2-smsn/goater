@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ankleAhead, ankleUp, bootDepth, Gait, heelFor, legLength, type Swing } from '../src/render/gait.ts';
+import {
+  ankleAhead,
+  ankleUp,
+  bootDepth,
+  Gait,
+  heelFor,
+  legLength,
+  type Swing,
+} from '../src/render/gait.ts';
 import { SCALE, SHANK, SOLE, THIGH } from '../src/render/shepherdBody.ts';
 
 // The same steps as in the game.
@@ -28,10 +36,18 @@ describe('the foot on the ground', () => {
 
   it('lifts its heel just as far as the leg needs', () => {
     const length = legLength(0.05);
-    for (const [ahead, aside, up] of [[0.45, 0, 0.92], [0.55, 0.08, 0.9], [0.6, 0, 0.88]] as const) {
+    for (const [ahead, aside, up] of [
+      [0.45, 0, 0.92],
+      [0.55, 0.08, 0.9],
+      [0.6, 0, 0.88],
+    ] as const) {
       const pitch = heelFor(ahead, aside, up, length);
       expect(pitch).toBeGreaterThan(0);
-      expect(Math.hypot(ahead - ankleAhead(pitch), aside, up - ankleUp(pitch))).toBeCloseTo(length, 6);
+
+      expect(Math.hypot(ahead - ankleAhead(pitch), aside, up - ankleUp(pitch))).toBeCloseTo(
+        length,
+        6,
+      );
     }
   });
 
@@ -45,10 +61,16 @@ describe('the gait', () => {
   it.each([...WALKS, ...RUNS])('carries the hips smoothly in %s of %s m/s', (_, speed, runs) => {
     const gait = gaitOf(speed, runs);
     const heights = Array.from({ length: 401 }, (_, i) => gait.height(i / 400));
-    heights.slice(1).forEach((height, i) => expect(Math.abs(height - heights[i]!)).toBeLessThan(0.008));
+
+    heights
+      .slice(1)
+      .forEach((height, i) => expect(Math.abs(height - heights[i]!)).toBeLessThan(0.008));
+
     expect(heights[400]).toBeCloseTo(heights[0]!, 6);
     expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(0.09);
-    // The legs are nearly stretched, so somebody who walks is hardly lower than somebody who stands.
+
+    // The legs are nearly stretched, so somebody who walks is hardly lower than somebody who
+    // stands.
     expect(Math.max(...heights)).toBeGreaterThan(0.91);
   });
 
@@ -57,20 +79,26 @@ describe('the gait', () => {
     for (const [, speed, runs] of RUNS) expect(gaitOf(speed, runs).grounded).toBeLessThan(0.45);
   });
 
-  it.each([...WALKS, ...RUNS])('swings the foot from where it leaves the ground to where it lands in %s of %s m/s', (_, speed, runs) => {
-    const gait = gaitOf(speed, runs);
-    const swing: Swing = { ahead: 0, up: 0, pitch: 0 };
-    const read = (part: number) => ({ ...gait.swing(part, swing) });
-    const [leaves, lands] = [read(0), read(1)];
-    expect(gait.hipHeight(gait.grounded) + leaves.up).toBeCloseTo(ankleUp(leaves.pitch), 6);
-    expect(gait.hipHeight(0) + lands.up).toBeCloseTo(ankleUp(lands.pitch), 6);
-    expect(leaves.pitch).toBeGreaterThan(0.2);
-    expect(lands.pitch).toBeLessThan(0);
-    // The body moves a whole round while the foot is on its way.
-    expect(lands.ahead - leaves.ahead).toBeGreaterThan(gait.round * gait.grounded * 0.8);
-    for (let part = 0; part <= 1; part += 0.05) {
-      const { ahead, up } = read(part);
-      expect(Math.hypot(ahead, up)).toBeLessThan(legLength(0) + 0.03);
-    }
-  });
+  it.each([...WALKS, ...RUNS])(
+    'swings the foot from where it leaves the ground to where it lands in %s of %s m/s',
+    (_, speed, runs) => {
+      const gait = gaitOf(speed, runs);
+      const swing: Swing = { ahead: 0, up: 0, pitch: 0 };
+      const read = (part: number) => ({ ...gait.swing(part, swing) });
+      const [leaves, lands] = [read(0), read(1)];
+
+      expect(gait.hipHeight(gait.grounded) + leaves.up).toBeCloseTo(ankleUp(leaves.pitch), 6);
+      expect(gait.hipHeight(0) + lands.up).toBeCloseTo(ankleUp(lands.pitch), 6);
+      expect(leaves.pitch).toBeGreaterThan(0.2);
+      expect(lands.pitch).toBeLessThan(0);
+
+      // The body moves a whole round while the foot is on its way.
+      expect(lands.ahead - leaves.ahead).toBeGreaterThan(gait.round * gait.grounded * 0.8);
+
+      for (let part = 0; part <= 1; part += 0.05) {
+        const { ahead, up } = read(part);
+        expect(Math.hypot(ahead, up)).toBeLessThan(legLength(0) + 0.03);
+      }
+    },
+  );
 });

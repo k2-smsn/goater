@@ -15,17 +15,28 @@ describe('saving', () => {
 
   it('reads back what was written', () => {
     const box = storage();
-    const save = { ...defaultSave(false), night: 4, best: { 1: 201 }, volume: 0.3, captions: true, hints: ['move'] };
+    const save = {
+      ...defaultSave(false),
+      night: 4,
+      best: { 1: 201 },
+      volume: 0.3,
+      captions: true,
+      hints: ['move'],
+    };
+
     writeSave(box, save);
     expect(readSave(box, false)).toEqual(save);
   });
 
-  it.each(['not json', 'null', '7', '[]', '{"night":-2,"volume":9,"quality":"ultra","best":{"1":"x"},"hints":5}'])(
-    'survives a damaged save: %s',
-    (text) => {
-      expect(readSave(storage(text), false)).toEqual(defaultSave(false));
-    },
-  );
+  it.each([
+    'not json',
+    'null',
+    '7',
+    '[]',
+    '{"night":-2,"volume":9,"quality":"ultra","best":{"1":"x"},"hints":5}',
+  ])('survives a damaged save: %s', (text) => {
+    expect(readSave(storage(text), false)).toEqual(defaultSave(false));
+  });
 
   it('does not fail when the browser refuses storage', () => {
     const refusing = {
@@ -33,6 +44,7 @@ describe('saving', () => {
         throw new Error('refused');
       },
     };
+
     expect(() => writeSave(refusing, defaultSave(false))).not.toThrow();
   });
 
@@ -42,8 +54,10 @@ describe('saving', () => {
         throw new Error('SecurityError');
       },
     };
+
     vi.stubGlobal('window', blocked);
     const box = browserStorage();
+
     expect(box).toBeNull();
     expect(readSave(box, false)).toEqual(defaultSave(false));
     expect(() => writeSave(box, defaultSave(false))).not.toThrow();

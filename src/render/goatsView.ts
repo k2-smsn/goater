@@ -18,16 +18,20 @@ export const GOAT_SHADOW = { halfWidth: 0.5, halfLength: 0.9, height: 1.2 };
 interface Shown {
   model: GoatModel;
   eyes: DarkEyes;
+
   // How well it can be seen, from 0 to 1.
   fade: number;
 }
 
 export class GoatsView {
   readonly group = new THREE.Group();
+
   private readonly shared: SharedUniforms;
   private readonly eyesight: Eyesight;
   private readonly around: Surroundings;
-  // One shape for each goat there can be. They are built when they are first needed, and then stay for the next nights.
+
+  // One shape for each goat there can be. They are built when they are first needed, and then stay
+  // for the next nights.
   private readonly shapes: THREE.BufferGeometry[] = [];
   private shown: Shown[] = [];
   private readonly face = createFace();
@@ -47,7 +51,13 @@ export class GoatsView {
   load(goats: readonly Goat[]): void {
     this.group.clear();
     for (const { model } of this.shown) model.dispose();
-    this.shown = goats.map(({ id }) => ({ model: new GoatModel(id, this.shapeOf(id), this.shared), eyes: new DarkEyes(), fade: 0 }));
+
+    this.shown = goats.map(({ id }) => ({
+      model: new GoatModel(id, this.shapeOf(id), this.shared),
+      eyes: new DarkEyes(),
+      fade: 0,
+    }));
+
     for (const { model } of this.shown) this.group.add(model.rig.mesh);
   }
 
@@ -70,8 +80,11 @@ export class GoatsView {
     const x = lerp(goat.prevX, goat.x, alpha);
     const z = lerp(goat.prevZ, goat.z, alpha);
     const heading = goat.prevHeading + angleDelta(goat.prevHeading, goat.heading) * alpha;
-    const seen = goat.home ? 1 : eyesight.visibility(sim.field, x, z, CONFIG.vision.animalGrassDepth);
+    const seen = goat.home
+      ? 1
+      : eyesight.visibility(sim.field, x, z, CONFIG.vision.animalGrassDepth);
     const fade = approach(shown.fade, seen, dt * 7);
+
     shown.fade = fade;
     model.rig.show(fade);
     model.rig.standOn(floorAt(base, x, z), dt);
@@ -80,25 +93,52 @@ export class GoatsView {
     this.addEyeShine(sim.player, model, fade);
     if (goat.speed > 0.2) around.trail.push(x, z, 0.55, 0.8);
     if (goat.home) return;
+
     around.grass.openFor(x, z, fade);
-    if (mauling === null) shown.eyes.draw(around.eyeGlows, model.face(this.face), { x, z }, onlooker, 0, eyesight.beamAt(sim.field, x, z), dt);
+    if (mauling === null)
+      shown.eyes.draw(
+        around.eyeGlows,
+        model.face(this.face),
+        { x, z },
+        onlooker,
+        0,
+        eyesight.beamAt(sim.field, x, z),
+        dt,
+      );
+
     eyesight.castShadow(x, z, 0.3, fade);
     const wanted = herd.awake || goat.lit || herd.bar > 0.02 ? 1 : 0;
+
     around.bars.add(x, BAR_HEIGHT + model.rig.lift, z, herd.bar, clamp(fade * wanted, 0, 1));
   }
 
   // Eyes shine back at the flashlight, a little further than the beam can wake a goat.
   private addEyeShine(player: Player, model: GoatModel, fade: number): void {
     if (this.eyesight.light < 0.5 || fade < 0.1) return;
+
     const head = model.rig.bone(GOAT_HEAD).matrixWorld;
     this.facing.set(0, 0, 1).transformDirection(head);
     this.spot.setFromMatrixPosition(head);
+
     const dx = player.x - this.spot.x;
     const dz = player.z - this.spot.z;
     const away = Math.hypot(dx, dz);
-    const inBeam = smoothstep(0.92, 0.97, -(dx * Math.sin(player.facing) + dz * Math.cos(player.facing)) / Math.max(away, 0.01));
-    const towards = smoothstep(-0.1, 0.45, (this.facing.x * dx + this.facing.z * dz) / Math.max(away, 0.01));
-    const power = inBeam * towards * fade * smoothstep(1.5, 4, away) * this.shared.night.uBeam.value.w;
+
+    const inBeam = smoothstep(
+      0.92,
+      0.97,
+      -(dx * Math.sin(player.facing) + dz * Math.cos(player.facing)) / Math.max(away, 0.01),
+    );
+
+    const towards = smoothstep(
+      -0.1,
+      0.45,
+      (this.facing.x * dx + this.facing.z * dz) / Math.max(away, 0.01),
+    );
+
+    const power =
+      inBeam * towards * fade * smoothstep(1.5, 4, away) * this.shared.night.uBeam.value.w;
+
     for (const side of [-0.085, 0.085]) {
       this.spot.set(side, 0.05, 0.1).applyMatrix4(head);
       this.around.glows.add(this.spot.x, this.spot.y, this.spot.z, 0.42, ...EYE_SHINE, power);

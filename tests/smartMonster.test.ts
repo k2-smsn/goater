@@ -7,7 +7,13 @@ import { idleInput } from '../src/sim/types.ts';
 import { HEADING_SOUTH, kinds, run, scene } from './scene.ts';
 
 function mimicAt(gap: number) {
-  const sim = scene({ night: 4, player: { x: 50, z: 40 }, monster: { x: 50, z: 40 + gap }, goats: [{ x: 20, z: 90 }] });
+  const sim = scene({
+    night: 4,
+    player: { x: 50, z: 40 },
+    monster: { x: 50, z: 40 + gap },
+    goats: [{ x: 20, z: 90 }],
+  });
+
   Object.assign(sim.monster, { state: 'mimic', mimicLeft: 20 });
   return sim;
 }
@@ -16,6 +22,7 @@ describe('mimicry', () => {
   it('stands still like a goat and ignores noise', () => {
     const sim = mimicAt(14);
     run(sim, 3, { moveX: 0.6, run: true });
+
     expect(sim.monster.state).toBe('mimic');
     expect(sim.monster.z).toBe(54);
   });
@@ -23,9 +30,11 @@ describe('mimicry', () => {
   it('breaks when it is lit for too long, but not at once', () => {
     const sim = mimicAt(12);
     run(sim, 1, { toggleLight: true, aim: HEADING_SOUTH });
+
     expect(sim.monster.state).toBe('mimic');
     expect(sim.monster.lit).toBe(true);
     run(sim, 1.2, { aim: HEADING_SOUTH });
+
     expect(sim.monster.state).toBe('stare');
     expect(kinds(run(sim, 1.2, { aim: HEADING_SOUTH }))).toContain('growl');
     expect(sim.monster.state).toBe('chase');
@@ -56,8 +65,10 @@ describe('mimicry', () => {
           was = sim.monster.state;
         }
       }
+
       return count;
     };
+
     expect(mimics(3)).toBe(0);
     expect(mimics(4)).toBeGreaterThan(2);
   });
@@ -68,18 +79,33 @@ describe('the smarter monster', () => {
     const grassShare = (night: number) => {
       let tall = 0;
       let all = 0;
+
       for (let seed = 0; seed < 40; seed++) {
         const patches = [{ x: 44, z: 60, radius: 7, terrain: TALL }] as const;
-        const sim = scene({ night, player: { x: 90, z: 20 }, monster: { x: 50, z: 60 }, patches: [...patches] });
+        const sim = scene({
+          night,
+          player: { x: 90, z: 20 },
+          monster: { x: 50, z: 60 },
+          patches: [...patches],
+        });
+
         for (let i = 0; i < seed; i++) sim.rng.next();
-        const monster = sim.monster as unknown as { startSearch(s: Simulation, x: number, z: number, effort: number): void };
+        const monster = sim.monster as unknown as {
+          startSearch(s: Simulation, x: number, z: number, effort: number): void;
+        };
+
         monster.startSearch(sim, 50, 60, 1);
         all++;
         if (sim.isTall(sim.monster.targetX, sim.monster.targetZ)) tall++;
-        expect(distance(sim.monster.targetX, sim.monster.targetZ, 50, 60)).toBeLessThanOrEqual(CONFIG.smart.searchRadius + 0.1);
+
+        expect(distance(sim.monster.targetX, sim.monster.targetZ, 50, 60)).toBeLessThanOrEqual(
+          CONFIG.smart.searchRadius + 0.1,
+        );
       }
+
       return tall / all;
     };
+
     expect(grassShare(4)).toBeGreaterThan(grassShare(1) + 0.2);
   });
 });

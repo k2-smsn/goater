@@ -27,7 +27,9 @@ export type SoundName = keyof typeof RECIPES | keyof typeof RECORDINGS;
 
 // These have to be heard at the very moment when a foot moves.
 const STEPS: readonly string[] = ['mud', 'mudLift', 'wood'];
-// The wind recording is this much longer than its loop. The rest is blended into the start, so no seam is heard.
+
+// The wind recording is this much longer than its loop. The rest is blended into the start, so no
+// seam is heard.
 const WIND_OVERLAP = 2.5;
 
 export class SoundBank {
@@ -49,22 +51,37 @@ export class SoundBank {
       const file = await fetch(address);
       const recorded = await context.decodeAudioData(await file.arrayBuffer());
       const data = recorded.getChannelData(0);
-      return bufferOf(context, toStandard(STEPS.includes(name) ? withoutSilence(data) : data), recorded.sampleRate);
+
+      return bufferOf(
+        context,
+        toStandard(STEPS.includes(name) ? withoutSilence(data) : data),
+        recorded.sampleRate,
+      );
     };
+
     const kinds = Object.entries(RECORDINGS).map(async ([name, addresses]) => {
       try {
-        this.buffers.set(name as SoundName, await Promise.all(addresses.map((address) => load(address, name))));
+        this.buffers.set(
+          name as SoundName,
+          await Promise.all(addresses.map((address) => load(address, name))),
+        );
       } catch (problem) {
         console.warn(`The recording of the ${name} could not be loaded.`, problem);
       }
     });
+
     await Promise.all(kinds);
   }
 
-  // Working out all sounds at once would freeze the page for a moment, so there is a pause after each kind.
+  // Working out all sounds at once would freeze the page for a moment, so there is a pause after
+  // each kind.
   private async makeSounds(context: AudioContext): Promise<void> {
     for (const [name, recipes] of Object.entries(RECIPES)) {
-      this.buffers.set(name as SoundName, recipes.map((recipe) => bufferOf(context, recipe(), synth.RATE)));
+      this.buffers.set(
+        name as SoundName,
+        recipes.map((recipe) => bufferOf(context, recipe(), synth.RATE)),
+      );
+
       await new Promise((resolve) => setTimeout(resolve));
     }
   }
@@ -72,12 +89,20 @@ export class SoundBank {
   private closeWindLoop(context: AudioContext): void {
     const recorded = this.versions('wind')[0];
     if (recorded === undefined) return;
-    const data = toStandard(synth.loop(recorded.getChannelData(0), recorded.duration - WIND_OVERLAP, 1));
+
+    const data = toStandard(
+      synth.loop(recorded.getChannelData(0), recorded.duration - WIND_OVERLAP, 1),
+    );
+
     this.buffers.set('wind', [bufferOf(context, data, recorded.sampleRate)]);
   }
 }
 
-function bufferOf(context: AudioContext, data: Float32Array<ArrayBuffer>, rate: number): AudioBuffer {
+function bufferOf(
+  context: AudioContext,
+  data: Float32Array<ArrayBuffer>,
+  rate: number,
+): AudioBuffer {
   const buffer = context.createBuffer(1, data.length, rate);
   buffer.copyToChannel(data, 0);
   return buffer;

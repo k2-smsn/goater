@@ -1,6 +1,6 @@
 // THE GAME AROUND THE NIGHTS
-// Switches between the title, playing, pausing and the end of a night, and connects the simulation to picture,
-// sound, controls and text.
+// Switches between the title, playing, pausing and the end of a night, and connects the simulation
+// to picture, sound, controls and text.
 
 import { Soundscape } from './audio/soundscape.ts';
 import { CONFIG } from './config.ts';
@@ -18,10 +18,11 @@ import { TouchControls } from './ui/touch.ts';
 
 type Mode = 'title' | 'playing' | 'paused' | 'over';
 
-// How long the picture goes on after the end of a night, in seconds. Being caught shows the mauling first, which can be
-// skipped with any key or tap after a moment.
+// How long the picture goes on after the end of a night, in seconds. Being caught shows the mauling
+// first, which can be skipped with any key or tap after a moment.
 const END_PAUSE = { won: 1.6, caught: 2.9 };
 const SKIP_AFTER = 1;
+
 // Every night is played on one of this many fields.
 const FIELDS = 1_000_000;
 
@@ -31,6 +32,7 @@ export class Game {
   mode: Mode = 'title';
   readonly stats = new FrameStats();
   readonly sound = new Soundscape();
+
   private readonly options: GameOptions;
   private readonly stage: HTMLElement;
   private readonly controls: Controls;
@@ -63,6 +65,7 @@ export class Game {
     if (options.debug) this.debug.toggle();
     if (options.skipTitle) this.begin();
     else this.showTitle();
+
     requestAnimationFrame((now) => this.frame(now));
   }
 
@@ -71,29 +74,44 @@ export class Game {
   private createView(): View {
     const canvas = document.createElement('canvas');
     this.stage.replaceChildren(canvas);
+
     const view = new View(canvas, { ...QUALITY[this.save.quality], ...this.options.quality });
     view.cameraRig.still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     view.framing = this.mode === 'title' ? 1 : 0;
     this.resolution = new AdaptiveResolution();
+
     return view;
   }
 
   private createNight(): Simulation {
-    const sim = new Simulation(this.options.seed ?? Math.floor(Math.random() * FIELDS), this.options.night ?? this.save.night);
+    const sim = new Simulation(
+      this.options.seed ?? Math.floor(Math.random() * FIELDS),
+      this.options.night ?? this.save.night,
+    );
+
     this.view.load(sim);
     this.resize();
     this.behind = 0;
+
     return sim;
   }
 
   private listen(): void {
     window.addEventListener('resize', () => this.resize());
+
     // Leaving the window pauses the game, except while a check is driving it.
     window.addEventListener('blur', () => !this.options.debug && this.pause());
-    document.addEventListener('visibilitychange', () => document.hidden && !this.options.debug && this.pause());
-    // A tap only counts once the finger leaves the screen, and a browser may also stop the sound again later. So every press
-    // starts it, and not only the first one.
-    for (const kind of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(kind, () => this.sound.start());
+
+    document.addEventListener(
+      'visibilitychange',
+      () => document.hidden && !this.options.debug && this.pause(),
+    );
+
+    // A tap only counts once the finger leaves the screen, and a browser may also stop the sound
+    // again later. So every press starts it, and not only the first one.
+    for (const kind of ['pointerdown', 'pointerup', 'keydown'])
+      window.addEventListener(kind, () => this.sound.start());
+
     window.addEventListener('keydown', (event) => !event.repeat && this.skipEnd());
     window.addEventListener('pointerdown', () => this.skipEnd());
     this.controls.onCommand = (code) => this.command(code);
@@ -109,6 +127,7 @@ export class Game {
       if (this.mode === 'playing') this.pause();
       else if (this.mode === 'paused') this.resume();
     }
+
     if (code === 'F3') this.debug.toggle();
     if (code === 'KeyR' && this.debug.open) this.view.eyesight.reveal = !this.view.eyesight.reveal;
   }
@@ -116,17 +135,21 @@ export class Game {
   private menuActions() {
     return {
       start: () => this.startNext(),
+
       startOver: () => {
         this.change({ night: 1 });
         this.sim = this.createNight();
         this.begin();
       },
+
       resume: () => this.resume(),
+
       leave: () => {
         this.sim = this.createNight();
         this.sound.resume();
         this.showTitle();
       },
+
       change: (part: Partial<SaveData>) => this.change(part),
     };
   }
@@ -137,7 +160,9 @@ export class Game {
     writeSave(this.storage, this.save);
     this.applySettings();
     if (!rebuild) return;
-    // Edge smoothing can only be chosen when a picture is first set up, so a new quality gets a new one.
+
+    // Edge smoothing can only be chosen when a picture is first set up, so a new quality gets a new
+    // one.
     this.view.dispose();
     this.view = this.createView();
     this.view.load(this.sim);
@@ -153,6 +178,7 @@ export class Game {
     const limit = this.options.quality?.maxRatio ?? QUALITY[this.save.quality].maxRatio;
     const { innerWidth, innerHeight, devicePixelRatio } = window;
     const ratio = pixelRatio(limit, innerWidth, innerHeight, devicePixelRatio);
+
     this.view.resize(innerWidth, innerHeight, ratio * this.resolution.scale);
   }
 
@@ -170,8 +196,8 @@ export class Game {
     this.begin();
   }
 
-  // The first night teaches the game, so its hints come back whenever it is started from the title. Trying again after
-  // being caught does not repeat them.
+  // The first night teaches the game, so its hints come back whenever it is started from the title.
+  // Trying again after being caught does not repeat them.
   private begin(): void {
     if (this.mode === 'title' && this.sim.rules.night === 1) this.change({ hints: [] });
     this.menus.close();
@@ -182,6 +208,7 @@ export class Game {
 
   private pause(): void {
     if (this.mode !== 'playing' || this.sim.status !== 'playing') return;
+
     this.setMode('paused');
     this.sound.pause();
     this.menus.pause();
@@ -198,10 +225,12 @@ export class Game {
     const won = status === 'won';
     const before = this.save.best[rules.night];
     const best = won && (before === undefined || time < before);
+
     if (won) {
       const times = best ? { ...this.save.best, [rules.night]: Math.round(time) } : this.save.best;
       this.change({ night: rules.night + 1, best: times });
     }
+
     this.setMode('over');
     this.hud.clear();
     this.menus.end({ won, night: rules.night, seconds: time, best: best && before !== undefined });
@@ -225,9 +254,15 @@ export class Game {
     const started = performance.now();
     const gap = Math.min(now - this.last, 250);
     const dt = gap / 1000;
+
     this.last = now;
     if (this.mode === 'playing') this.play(dt);
-    this.view.draw(this.mode === 'playing' && this.sim.status === 'playing' ? this.behind / CONFIG.time.step : 1, this.mode === 'paused' ? 0 : dt);
+
+    this.view.draw(
+      this.mode === 'playing' && this.sim.status === 'playing' ? this.behind / CONFIG.time.step : 1,
+      this.mode === 'paused' ? 0 : dt,
+    );
+
     this.debug.update(this.sim, this.view, this.stats, dt);
     this.stats.add(gap, performance.now() - started);
     if (!this.options.fixedResolution && this.resolution.update(this.stats, dt)) this.resize();
@@ -237,24 +272,33 @@ export class Game {
   private play(dt: number): void {
     const { sim } = this;
     const { step, maxStepsPerFrame } = CONFIG.time;
-    this.behind = Math.min(this.behind + dt * this.options.speed, step * maxStepsPerFrame * this.options.speed);
+
+    this.behind = Math.min(
+      this.behind + dt * this.options.speed,
+      step * maxStepsPerFrame * this.options.speed,
+    );
+
     const input = this.controls.read(this.view.cameraRig, sim.player.x, sim.player.z);
     while (this.behind >= step) {
       sim.step(input);
       input.toggleLight = false;
       this.behind -= step;
     }
+
     // A light switch pressed between two steps is kept for the next one.
     if (input.toggleLight) this.controls.keepLightPress();
+
     for (const event of sim.events) {
       this.sound.react(event);
       this.hud.react(event, sim, this.view.cameraRig);
     }
+
     sim.events.length = 0;
     if (sim.status === 'playing') {
       this.showHints(dt);
       return;
     }
+
     this.sinceEnd += dt;
     if (this.skipped || this.sinceEnd >= END_PAUSE[sim.status]) this.finish();
   }

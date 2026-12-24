@@ -1,10 +1,19 @@
 // THE MONSTER
-// It hunts the shepherd by light, sound and sight. It cannot be fought or stopped, only avoided. Choices are made
-// a few times per second in think, and the body moves every step in move.
+// It hunts the shepherd by light, sound and sight. It cannot be fought or stopped, only avoided.
+// Choices are made a few times per second in think, and the body moves every step in move.
 
 import { CONFIG } from '../config.ts';
 import { MUD, TALL } from './field.ts';
-import { angleDelta, clamp, DEG, distance, headingOf, lerp, smoothstep, turnTowards } from './maths.ts';
+import {
+  angleDelta,
+  clamp,
+  DEG,
+  distance,
+  headingOf,
+  lerp,
+  smoothstep,
+  turnTowards,
+} from './maths.ts';
 import type { Simulation } from './simulation.ts';
 
 export type MonsterState = 'wander' | 'mimic' | 'investigate' | 'stare' | 'chase' | 'search';
@@ -19,18 +28,23 @@ export class Monster {
   speed = 0;
   walked = 0;
   state: MonsterState = 'wander';
+
   // How sure it is that there is light somewhere, from 0 to 1. It goes to look at 1.
   alert = 0;
+
   // Where it is in the rise and drop of the chase, counted in full cycles.
   bobPhase = 0;
   prevBobPhase = 0;
+
   // Seconds left of the growl that begins a chase. It stands still for that long.
   growl = 0;
   seesPlayer = false;
+
   // How well the beam works on it, from 0 to 1.
   light = 0;
   targetX: number;
   targetZ: number;
+
   // Where the shepherd was when it last saw them or their light.
   private lastSeenX = 0;
   private lastSeenZ = 0;
@@ -59,29 +73,32 @@ export class Monster {
     return this.light > 0;
   }
 
-  // True as long as it knows of the shepherd: when it has noticed light or noise, sees them, stares at them, chases them or
-  // searches for them. Otherwise it roams, or pretends to be a goat.
+  // True as long as it knows of the shepherd: when it has noticed light or noise, sees them, stares
+  // at them, chases them or searches for them. Otherwise it roams, or pretends to be a goat.
   get hunts(): boolean {
     return this.seesPlayer || (this.state !== 'wander' && this.state !== 'mimic');
   }
 
-  // True once it has picked out the shepherd and stares at them or chases them. From then on it goes by the flashlight.
+  // True once it has picked out the shepherd and stares at them or chases them. From then on it
+  // goes by the flashlight.
   get isAfterPlayer(): boolean {
     return this.state === 'stare' || this.state === 'chase';
   }
 
-  // Whether the flashlight is aimed at it. That counts for as far as its eyes can be seen, also where the light has ended.
+  // Whether the flashlight is aimed at it. That counts for as far as its eyes can be seen, also
+  // where the light has ended.
   isAimedAt(sim: Simulation): boolean {
     const { radius, aimedAtRed, aimedAtWhite } = CONFIG.monster;
     return sim.aimedLight(this.x, this.z, radius, this.hunts ? aimedAtRed : aimedAtWhite) > 0;
   }
 
-  // Whether it gets the shepherd. It has to see them or be after them, and to face them. Somebody who hides is safe from a
-  // monster that only searches, until it notices them.
+  // Whether it gets the shepherd. It has to see them or be after them, and to face them. Somebody
+  // who hides is safe from a monster that only searches, until it notices them.
   catches({ player }: Simulation): boolean {
     const { catchRadius, catchHalfAngle, touchRadius } = CONFIG.monster;
     const away = distance(this.x, this.z, player.x, player.z);
     if ((!this.seesPlayer && !this.isAfterPlayer) || away > catchRadius) return false;
+
     const turn = angleDelta(this.heading, headingOf(player.x - this.x, player.z - this.z));
     return Math.abs(turn) < catchHalfAngle * DEG || away < touchRadius / 2;
   }
@@ -93,15 +110,19 @@ export class Monster {
     this.sinceChase += dt;
     this.calm = Math.max(0, this.calm - dt);
     this.light = sim.beamOn(this.x, this.z, CONFIG.monster.radius);
+
     if (this.state === 'mimic') {
       this.mimic(sim, dt);
       return;
     }
+
     this.senseHidden(sim, dt);
     this.seesPlayer = this.canSee(sim);
+
     const found = this.seesPlayer || this.isAimedAt(sim);
     if (found) this.rememberPlayer(sim);
     else this.sinceSeen += dt;
+
     if (found && !this.isAfterPlayer) this.startStare();
     this.noticeLight(sim, dt);
     if (this.state === 'wander') this.wander(sim);
@@ -109,6 +130,7 @@ export class Monster {
     else if (this.state === 'stare') this.stare(sim, dt);
     else if (this.state === 'chase') this.chase(sim);
     else this.search(sim, dt);
+
     if (this.state === 'chase' || this.speed > 1) this.scareGoats(sim);
   }
 
@@ -123,12 +145,15 @@ export class Monster {
     const m = CONFIG.monster;
     const { player } = sim;
     const away = distance(this.x, this.z, player.x, player.z);
+
     if (!player.hidden || away > m.noticeHiddenRadius) {
       this.suspicion = Math.max(0, this.suspicion - dt * 0.5);
       return;
     }
+
     const seconds = player.moving ? m.noticeMovingSeconds : m.noticeStillSeconds;
     const closeness = smoothstep(m.noticeHiddenRadius, m.touchRadius, away);
+
     this.suspicion = Math.min(1, this.suspicion + (closeness * dt) / seconds);
   }
 
@@ -136,25 +161,34 @@ export class Monster {
     const m = CONFIG.monster;
     const { player } = sim;
     if (sim.isPlayerSafe()) return false;
+
     const away = distance(this.x, this.z, player.x, player.z);
     if (away < m.touchRadius || this.suspicion >= 1) return true;
+
     // Once it is after the shepherd, it follows their light through grass and around rocks.
     if (this.isAfterPlayer && player.lightOn) return away < m.lightRange;
     if (player.hidden || away > this.sightRange(sim)) return false;
-    const turn = Math.abs(angleDelta(this.heading, headingOf(player.x - this.x, player.z - this.z)));
+
+    const turn = Math.abs(
+      angleDelta(this.heading, headingOf(player.x - this.x, player.z - this.z)),
+    );
     if (turn > m.sightHalfAngle * DEG && away > m.sightBehind) return false;
+
     const depth = player.lightOn ? m.sightLitGrassDepth : m.sightGrassDepth;
     return sim.field.clearLine(this.x, this.z, player.x, player.z, depth);
   }
 
-  // Once it is after the shepherd, it goes by their light, so without one they are only seen from close by. That is how they
-  // get away.
+  // Once it is after the shepherd, it goes by their light, so without one they are only seen from
+  // close by. That is how they get away.
   private sightRange(sim: Simulation): number {
     const m = CONFIG.monster;
     const { player } = sim;
     if (this.isAfterPlayer) return m.sightChase;
     if (player.lightOn) return m.sightLit;
-    const dark = player.gait === 'run' ? m.sightRun : player.crouching ? m.sightCrouch : m.sightWalk;
+
+    const dark =
+      player.gait === 'run' ? m.sightRun : player.crouching ? m.sightCrouch : m.sightWalk;
+
     return this.state === 'search' ? dark * m.searchSenses : dark;
   }
 
@@ -162,22 +196,28 @@ export class Monster {
     const m = CONFIG.monster;
     const { player } = sim;
     const away = distance(this.x, this.z, player.x, player.z);
+
     if (!player.lightOn || away > m.lightRange || sim.isPlayerSafe()) {
       this.alert = Math.max(0, this.alert - dt * 0.12);
       return;
     }
+
     const seconds = lerp(m.lightNoticeNear, m.lightNoticeFar, away / m.lightRange);
     const senses = (this.calm > 0 ? m.calmSenses : 1) / sim.rules.calm;
     const dazzled = lerp(1, 2.5, this.light);
+
     this.alert = Math.min(1, this.alert + (dt / seconds) * senses * dazzled);
     if (this.alert >= 1 && !this.isAfterPlayer) this.goAndLook(sim, player.x, player.z);
   }
 
-  // Noise does not lead it in a chase, and draws it less while it searches, or running away in the dark would be useless.
+  // Noise does not lead it in a chase, and draws it less while it searches, or running away in the
+  // dark would be useless.
   hear(sim: Simulation, x: number, z: number, radius: number): void {
     if (this.state === 'mimic' || this.isAfterPlayer) return;
+
     const senses = (this.calm > 0 ? 0.6 : 1) / Math.sqrt(sim.rules.calm);
     const searching = this.state === 'search' ? CONFIG.monster.searchSenses : 1;
+
     if (distance(this.x, this.z, x, z) <= radius * senses * searching) this.goAndLook(sim, x, z);
   }
 
@@ -186,6 +226,7 @@ export class Monster {
       this.enter('investigate');
       sim.emit('notice', this.x, this.z, 1);
     }
+
     const error = distance(this.x, this.z, x, z) * CONFIG.monster.guessError;
     this.lookLeft = CONFIG.monster.lookSeconds;
     this.aimAt(sim, x + sim.rng.range(-error, error), z + sim.rng.range(-error, error));
@@ -207,19 +248,25 @@ export class Monster {
   }
 
   // WANDER
-  // It roams in a wide ring around the shepherd, so the field never feels empty and it never starts on screen.
+  // It roams in a wide ring around the shepherd, so the field never feels empty and it never starts
+  // on screen.
   private wander(sim: Simulation): void {
     this.leaving = sim.time < sim.rules.quietStart && this.keepAway(sim);
     if (this.leaving) return;
+
     const arrived = this.atTarget(1.5);
     if (!arrived && this.stuck < 1 && this.stateTime < 25) return;
+
     if (arrived && this.wantsToMimic && this.canStartMimic(sim)) {
       this.startMimic(sim);
       return;
     }
+
     this.stateTime = 0;
     this.stuck = 0;
-    this.wantsToMimic = sim.rules.smartMonster && this.calm <= 0 && sim.rng.chance(CONFIG.smart.mimicChance);
+    this.wantsToMimic =
+      sim.rules.smartMonster && this.calm <= 0 && sim.rng.chance(CONFIG.smart.mimicChance);
+
     const { smart, monster } = CONFIG;
     if (this.wantsToMimic) this.pickRoamPoint(sim, smart.mimicNear, smart.mimicFar);
     else this.pickRoamPoint(sim, monster.roamNear, monster.roamFar);
@@ -230,22 +277,32 @@ export class Monster {
     const { player, field } = sim;
     const gap = CONFIG.nights.quietGap;
     if (distance(this.x, this.z, player.x, player.z) > gap) return false;
+
     // The way it is going is fine when it leads away from the shepherd.
-    const outward = (this.targetX - this.x) * (this.x - player.x) + (this.targetZ - this.z) * (this.z - player.z) > 0;
+    const outward =
+      (this.targetX - this.x) * (this.x - player.x) +
+        (this.targetZ - this.z) * (this.z - player.z) >
+      0;
+
     if (this.leaving && outward && !this.atTarget(1.5) && this.stuck < 1) return true;
+
     let best = 0;
     const away = headingOf(this.x - player.x, this.z - player.z);
+
     for (let i = 0; i < 12; i++) {
       const heading = away + (i / 12) * Math.PI * 2;
       const x = clamp(this.x + Math.sin(heading) * 18, 3, field.size - 3);
       const z = clamp(this.z + Math.cos(heading) * 18, 3, field.size - 3);
       const reach = distance(x, z, player.x, player.z);
       if (reach <= best || field.isBlocked(x, z, 0.6)) continue;
+
       best = reach;
       this.aimAt(sim, x, z);
     }
+
     this.stateTime = 0;
     this.stuck = 0;
+
     return true;
   }
 
@@ -266,11 +323,14 @@ export class Monster {
   private mimic(sim: Simulation, dt: number): void {
     const { smart } = CONFIG;
     const { player } = sim;
+
     this.seesPlayer = false;
     this.mimicLeft -= dt;
     this.litFor = this.lit ? this.litFor + dt * this.light : Math.max(0, this.litFor - dt * 0.5);
+
     const close = distance(this.x, this.z, player.x, player.z) < smart.mimicBreakRadius;
     const exposed = this.litFor > smart.mimicLitSeconds || (close && !player.hidden);
+
     if (exposed && !sim.isPlayerSafe()) {
       this.rememberPlayer(sim);
       this.startStare();
@@ -288,23 +348,29 @@ export class Monster {
       const x = player.x + Math.sin(angle) * reach;
       const z = player.z + Math.cos(angle) * reach;
       if (x < 3 || z < 3 || x > field.size - 3 || z > field.size - 3) continue;
-      if (field.isBlocked(x, z, 0.8) || sim.baseDistance(x, z) < CONFIG.monster.baseRadius + 3) continue;
+      if (field.isBlocked(x, z, 0.8) || sim.baseDistance(x, z) < CONFIG.monster.baseRadius + 3)
+        continue;
+
       this.aimAt(sim, x, z);
       return;
     }
+
     this.aimAt(sim, rng.range(4, field.size - 4), rng.range(field.size * 0.4, field.size - 4));
   }
 
   // INVESTIGATE
   private investigate(sim: Simulation, dt: number): void {
     if (!this.atTarget(1.6) && this.stuck < 1.2 && this.stateTime < 30) return;
+
     this.lookLeft -= dt;
     if (this.lookLeft > 0) return;
+
     this.startSearch(sim, this.x, this.z, 0.65);
   }
 
   // STARE
-  // Before a chase it stands up and looks at the shepherd without a sound, which gives them a moment to get away.
+  // Before a chase it stands up and looks at the shepherd without a sound, which gives them a
+  // moment to get away.
   private startStare(): void {
     const m = CONFIG.monster;
     this.enter('stare');
@@ -317,13 +383,16 @@ export class Monster {
     this.targetZ = this.lastSeenZ;
     this.stareLeft -= dt;
     if (this.stareLeft > 0) return;
+
     if (!sim.isPlayerSafe()) this.startChase(sim);
-    // It cannot come into the light of the base, so it looks at the shepherd from outside for as long as they light it up.
+    // It cannot come into the light of the base, so it looks at the shepherd from outside for as
+    // long as they light it up.
     else if (!this.isAimedAt(sim)) this.giveUp(sim);
   }
 
   // CHASE
-  // It runs to the light of the shepherd. When that goes out, it runs to where it last saw it and searches around there.
+  // It runs to the light of the shepherd. When that goes out, it runs to where it last saw it and
+  // searches around there.
   private startChase(sim: Simulation): void {
     this.enter('chase');
     this.bobPhase = 0;
@@ -336,12 +405,16 @@ export class Monster {
     this.sinceChase = 0;
     this.targetX = this.lastSeenX;
     this.targetZ = this.lastSeenZ;
+
     if (sim.isPlayerSafe()) {
       this.giveUp(sim);
       return;
     }
+
     const arrived = this.sinceSeen > 0 && this.atTarget(0.8);
-    const stopped = this.sinceSeen > CONFIG.monster.loseSightSeconds || (this.sinceSeen > 0 && this.stuck > 0.8);
+    const stopped =
+      this.sinceSeen > CONFIG.monster.loseSightSeconds || (this.sinceSeen > 0 && this.stuck > 0.8);
+
     if (arrived || stopped) this.startSearch(sim, this.lastSeenX, this.lastSeenZ, 1);
   }
 
@@ -350,7 +423,11 @@ export class Monster {
     this.enter('search');
     this.lastSeenX = x;
     this.lastSeenZ = z;
-    const seconds = sim.rules.smartMonster ? CONFIG.smart.searchSeconds : CONFIG.monster.searchSeconds;
+
+    const seconds = sim.rules.smartMonster
+      ? CONFIG.smart.searchSeconds
+      : CONFIG.monster.searchSeconds;
+
     this.searchLeft = seconds * effort;
     this.pickSearchPoint(sim);
   }
@@ -361,7 +438,9 @@ export class Monster {
       this.giveUp(sim);
       return;
     }
+
     if (!this.atTarget(0.9) && this.stuck < 0.8) return;
+
     this.lookLeft -= dt;
     if (this.lookLeft <= 0) this.pickSearchPoint(sim);
   }
@@ -372,8 +451,10 @@ export class Monster {
     const smart = sim.rules.smartMonster;
     const radius = smart ? CONFIG.smart.searchRadius : CONFIG.monster.searchRadius;
     if (smart && rng.chance(CONFIG.smart.searchHunch) && this.followHunch(sim)) return;
+
     this.lookLeft = CONFIG.monster.searchPointSeconds;
     this.stuck = 0;
+
     let bestScore = -1;
     for (let i = 0; i < 8; i++) {
       const angle = rng.range(0, Math.PI * 2);
@@ -381,9 +462,11 @@ export class Monster {
       const x = this.lastSeenX + Math.sin(angle) * reach;
       const z = this.lastSeenZ + Math.cos(angle) * reach;
       if (field.isBlocked(x, z, 0.6)) continue;
+
       const cover = smart && field.terrainAt(x, z) === TALL ? CONFIG.smart.grassPreference : 0;
       const score = cover + rng.next() * 0.9;
       if (score <= bestScore) continue;
+
       bestScore = score;
       this.aimAt(sim, x, z);
     }
@@ -393,10 +476,13 @@ export class Monster {
   private followHunch(sim: Simulation): boolean {
     const x = sim.player.x + sim.rng.range(-4.5, 4.5);
     const z = sim.player.z + sim.rng.range(-4.5, 4.5);
+
     this.lookLeft = CONFIG.monster.searchPointSeconds;
     this.stuck = 0;
+
     const near = distance(x, z, this.lastSeenX, this.lastSeenZ) < CONFIG.smart.searchRadius;
     if (!near || !sim.isTall(x, z) || sim.field.isBlocked(x, z, 0.6)) return false;
+
     this.aimAt(sim, x, z);
     return true;
   }
@@ -433,19 +519,27 @@ export class Monster {
   private steer(sim: Simulation, dt: number): void {
     const away = distance(this.x, this.z, this.targetX, this.targetZ);
     const wanted = this.wantedSpeed(sim, away);
+
     this.speed += clamp(wanted - this.speed, -16 * dt, 11 * dt);
     if (away < 0.05 || this.state === 'mimic') return;
+
     const wish = headingOf(this.targetX - this.x, this.targetZ - this.z);
-    const heading = this.state === 'stare' ? wish : sim.field.openHeading(this.x, this.z, wish, away, CONFIG.monster.radius);
+    const heading =
+      this.state === 'stare'
+        ? wish
+        : sim.field.openHeading(this.x, this.z, wish, away, CONFIG.monster.radius);
+
     this.heading = turnTowards(this.heading, heading, CONFIG.monster.turnSpeed * DEG * dt);
   }
 
   private wantedSpeed(sim: Simulation, away: number): number {
     const m = CONFIG.monster;
     if (this.growl > 0 || this.state === 'stare' || this.state === 'mimic') return 0;
+
     const terrain = sim.field.terrainAt(this.x, this.z);
     const ground = terrain === TALL ? m.grassFactor : terrain === MUD ? m.mudFactor : 1;
     const arriving = this.state === 'chase' ? 1 : smoothstep(0.2, 1.2, away);
+
     return this.stateSpeed(terrain !== TALL) * ground * arriving * sim.rules.monsterSpeed;
   }
 
@@ -455,6 +549,7 @@ export class Monster {
     if (this.state === 'investigate') return m.investigateSpeed;
     if (this.state === 'search') return m.searchSpeed;
     if (inOpen) return m.openWanderSpeed;
+
     return this.leaving ? m.investigateSpeed : m.wanderSpeed;
   }
 
@@ -463,6 +558,7 @@ export class Monster {
     const away = distance(this.x, this.z, base.x, base.z);
     const limit = CONFIG.monster.baseRadius;
     if (away >= limit) return;
+
     this.x = base.x + ((this.x - base.x) / away) * limit;
     this.z = base.z + ((this.z - base.z) / away) * limit;
   }
@@ -470,9 +566,15 @@ export class Monster {
   private countSteps(sim: Simulation, dt: number): void {
     const moved = Math.hypot(this.x - this.prevX, this.z - this.prevZ);
     this.walked += moved;
-    this.stuck = moved < this.speed * dt * 0.25 && this.speed > 0.5 ? this.stuck + dt : Math.max(0, this.stuck - dt);
+
+    this.stuck =
+      moved < this.speed * dt * 0.25 && this.speed > 0.5
+        ? this.stuck + dt
+        : Math.max(0, this.stuck - dt);
+
     this.sinceStep += moved;
     if (this.sinceStep < 0.7) return;
+
     this.sinceStep = 0;
     sim.emit('monsterStep', this.x, this.z, clamp(this.speed / CONFIG.monster.chaseSpeed, 0.15, 1));
   }

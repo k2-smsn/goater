@@ -7,14 +7,17 @@ export interface NightRules {
   night: number;
   size: number;
   goats: number;
+
   // The closest and the furthest a goat may start from the base.
   goatNear: number;
   goatFar: number;
   smartMonster: boolean;
   battery: boolean;
   monsterSpeed: number;
+
   // How dull the senses of the monster are. 1 is normal and higher is duller.
   calm: number;
+
   // How long the monster keeps its distance at the start, in seconds.
   quietStart: number;
 }
@@ -23,6 +26,7 @@ export function nightRules(night: number): NightRules {
   const n = CONFIG.nights;
   const beyond = Math.max(0, night - 5);
   const size = nightSize(night, beyond);
+
   return {
     night,
     size,

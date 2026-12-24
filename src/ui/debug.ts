@@ -1,5 +1,6 @@
 // DEBUG OVERLAY
-// Shows frame time, draw calls, the seed and what the monster is doing. F3 opens it and R reveals the whole map.
+// Shows frame time, draw calls, the seed and what the monster is doing. F3 opens it and R reveals
+// the whole map.
 
 import type { FrameStats } from '../render/frameStats.ts';
 import type { View } from '../render/view.ts';
@@ -7,6 +8,7 @@ import type { Simulation } from '../sim/simulation.ts';
 
 export class DebugOverlay {
   open = false;
+
   private readonly box: HTMLPreElement;
   private wait = 0;
 
@@ -25,12 +27,14 @@ export class DebugOverlay {
   update(sim: Simulation, view: View, stats: FrameStats, dt: number): void {
     this.wait -= dt;
     if (!this.open || this.wait > 0) return;
+
     this.wait = 0.25;
     const { monster, player, herds, layout } = sim;
     const frame = stats.summary();
     const { calls, triangles } = view.renderer.info.render;
     const away = Math.hypot(monster.x - player.x, monster.z - player.z);
     const size = view.renderer.domElement;
+
     this.box.textContent = [
       `frame   ${frame.mean.toFixed(1)} ms (${frame.fps.toFixed(0)} fps), slowest 5% ${frame.p95.toFixed(1)} ms, script ${frame.work.toFixed(1)} ms`,
       `draw    ${calls} calls, ${(triangles / 1000).toFixed(0)}k triangles, ${size.width} x ${size.height}`,

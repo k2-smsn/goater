@@ -1,5 +1,6 @@
 // MATERIALS
-// A handful of materials cover the whole game. All of them share the same lighting code and the same uniforms.
+// A handful of materials cover the whole game. All of them share the same lighting code and the
+// same uniforms.
 
 import * as THREE from 'three';
 import { FINISH_GLSL, NIGHT_GLSL, type NightUniforms } from './nightShader.ts';
@@ -13,7 +14,9 @@ float dots() {
   return fract(cell.x * 0.4375 + cell.y * 0.8125 + cell.x * cell.y * 0.3125);
 }
 `;
-// The share of a crown that disappears in front of something in full sight. A little is left, so it is still a tree.
+
+// The share of a crown that disappears in front of something in full sight. A little is left, so it
+// is still a tree.
 const CROWN_OPENS = '0.78';
 
 export interface SharedUniforms {
@@ -21,28 +24,43 @@ export interface SharedUniforms {
   uFrameSeed: THREE.IUniform<number>;
 }
 
-// Plants bend in the wind, and their leaves can be seen from both sides. A crown stands between the camera and the field,
-// so it also opens up wherever it would hide something the shepherd can see. A roof is made of rusty sheets with waves in
-// them, and opens up as a whole. A room stands under such a roof, so its inside is darker.
+// Plants bend in the wind, and their leaves can be seen from both sides. A crown stands between the
+// camera and the field, so it also opens up wherever it would hide something the shepherd can see.
+// A roof is made of rusty sheets with waves in them, and opens up as a whole. A room stands under
+// such a roof, so its inside is darker.
 export type SceneryKind = 'solid' | 'plant' | 'crown' | 'roof' | 'room' | 'stone' | 'bark';
 
 // The share of the moonlight that is left in the middle of a room.
 const IN_ROOM = '0.25';
 
 // Scenery drawn many times: rocks, trees, fence posts, walls and plants.
-export function createSceneryMaterial(shared: SharedUniforms, bias: number, kind: SceneryKind = 'solid'): THREE.ShaderMaterial {
+export function createSceneryMaterial(
+  shared: SharedUniforms,
+  bias: number,
+  kind: SceneryKind = 'solid',
+): THREE.ShaderMaterial {
   const defines: Record<string, number> = {};
   const plant = kind === 'plant' || kind === 'crown';
+
   if (plant) defines.PLANT = 1;
   if (kind === 'crown') defines.CROWN = 1;
   if (kind === 'roof') defines.ROOF = 1;
   if (kind === 'room') defines.ROOM = 1;
   if (kind === 'stone') defines.STONE = 1;
   if (kind === 'bark') defines.BARK = 1;
+
   return new THREE.ShaderMaterial({
     side: plant ? THREE.DoubleSide : THREE.FrontSide,
     defines,
-    uniforms: { ...shared.night, uFrameSeed: shared.uFrameSeed, uBias: { value: bias }, uOpen: { value: 0 }, uRoom: { value: new THREE.Vector4() } },
+
+    uniforms: {
+      ...shared.night,
+      uFrameSeed: shared.uFrameSeed,
+      uBias: { value: bias },
+      uOpen: { value: 0 },
+      uRoom: { value: new THREE.Vector4() },
+    },
+
     vertexShader: `
       ${NIGHT_GLSL}
       attribute vec3 color;
@@ -71,6 +89,7 @@ export function createSceneryMaterial(shared: SharedUniforms, bias: number, kind
         vAir = vec2(cloudAt(place.xz), mistAt(place.xyz));
         gl_Position = projectionMatrix * viewMatrix * place;
       }`,
+
     fragmentShader: `
       ${NIGHT_GLSL}
       ${FINISH_GLSL}
@@ -160,6 +179,7 @@ export function createSceneryMaterial(shared: SharedUniforms, bias: number, kind
 
 export interface BodyUniforms {
   [name: string]: THREE.IUniform;
+
   uBones: THREE.IUniform<THREE.Matrix4[]>;
   uFade: THREE.IUniform<number>;
   uTint: THREE.IUniform<THREE.Vector3>;
@@ -169,25 +189,33 @@ export interface BodyUniforms {
   uInDark: THREE.IUniform<number>;
 }
 
-// Bodies made of stiff parts. Each corner follows one bone, so a whole animal is a single draw call. In a soft body, a corner
-// near a joint follows two bones.
-export function createBodyMaterial(shared: SharedUniforms, soft = false): THREE.ShaderMaterial & { uniforms: BodyUniforms } {
+// Bodies made of stiff parts. Each corner follows one bone, so a whole animal is a single draw
+// call. In a soft body, a corner near a joint follows two bones.
+export function createBodyMaterial(
+  shared: SharedUniforms,
+  soft = false,
+): THREE.ShaderMaterial & { uniforms: BodyUniforms } {
   const own: BodyUniforms = {
     uBones: { value: Array.from({ length: MAX_BONES }, () => new THREE.Matrix4()) },
     uFade: { value: 1 },
     uTint: { value: new THREE.Vector3(1, 1, 1) },
     uRim: { value: 0.25 },
+
     // How much of the lit mist lies over the body. It makes dark things look pale.
     uHaze: { value: 1 },
+
     // How much a wet skin shines, from 0 to 1.
     uWet: { value: 0 },
+
     // How much of its brightness a body keeps while the flashlight is off, from 0 to 1.
     uInDark: { value: 0.06 },
   };
+
   const defines: Record<string, number> = soft ? { SOFT: 1 } : {};
   return new THREE.ShaderMaterial({
     defines,
     uniforms: { ...shared.night, uFrameSeed: shared.uFrameSeed, ...own },
+
     vertexShader: `
       attribute vec3 color;
       attribute float bone;
@@ -220,6 +248,7 @@ export function createBodyMaterial(shared: SharedUniforms, soft = false): THREE.
         vColor = color;
         gl_Position = projectionMatrix * viewMatrix * place;
       }`,
+
     fragmentShader: `
       ${NIGHT_GLSL}
       ${FINISH_GLSL}

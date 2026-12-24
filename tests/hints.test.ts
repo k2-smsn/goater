@@ -10,6 +10,7 @@ describe('hints', () => {
     const sim = scene();
     parkMonster(sim);
     run(sim, 2);
+
     expect(nextHint(sim, [])?.id).toBe('move');
   });
 
@@ -18,6 +19,7 @@ describe('hints', () => {
     parkMonster(sim);
     run(sim, 2);
     sim.monster.state = 'investigate';
+
     expect(nextHint(sim, [])?.id).toBe('hide');
   });
 
@@ -25,6 +27,7 @@ describe('hints', () => {
     const sim = scene({ player: { x: 50, z: 50 }, goats: [{ x: 50, z: 62 }] });
     parkMonster(sim);
     run(sim, 1, { toggleLight: true, aim: HEADING_SOUTH });
+
     expect(nextHint(sim, except('wake', 'lead'))?.id).toBe('wake');
   });
 
@@ -32,6 +35,7 @@ describe('hints', () => {
     const sim = scene();
     parkMonster(sim);
     run(sim, 40);
+
     expect(nextHint(sim, all)).toBeNull();
   });
 

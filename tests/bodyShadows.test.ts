@@ -13,6 +13,7 @@ function heights(shadows: BodyShadows): number[] {
   shadows.end();
   const corners = shadows.mesh.geometry.getAttribute('position');
   const count = (shadows.mesh.geometry.drawRange.count / 6) * 4;
+
   return Array.from({ length: count }, (_, i) => corners.getY(i));
 }
 
@@ -20,6 +21,7 @@ function drawn(add: (shadows: BodyShadows) => void): number[] {
   const shadows = new BodyShadows();
   shadows.begin();
   add(shadows);
+
   return heights(shadows);
 }
 
@@ -28,6 +30,7 @@ describe('shadows under bodies', () => {
     const shadows = new BodyShadows();
     shadows.begin();
     shadows.add(base, 50, 60, 0, 0, shape, 0, 1);
+
     expect(heights(shadows)).toHaveLength(0);
     expect(shadows.mesh.visible).toBe(false);
   });
@@ -46,12 +49,16 @@ describe('shadows under bodies', () => {
 
   it('follow the slope of the ramp', () => {
     const z = front + 1.4;
-    const corners = drawn((shadows) => shadows.add(base, pen.x, z, 0, floorAt(base, pen.x, z), shape, 1, 0));
+    const corners = drawn((shadows) =>
+      shadows.add(base, pen.x, z, 0, floorAt(base, pen.x, z), shape, 1, 0),
+    );
     expect(Math.max(...corners) - Math.min(...corners)).toBeGreaterThan(0.3);
   });
 
   it('do not hang down where the floor ends', () => {
-    const corners = drawn((shadows) => shadows.add(base, pen.x + pen.halfWidth - 0.3, pen.z, 0, FLOOR, shape, 1, 0));
+    const corners = drawn((shadows) =>
+      shadows.add(base, pen.x + pen.halfWidth - 0.3, pen.z, 0, FLOOR, shape, 1, 0),
+    );
     for (const y of corners) expect(y).toBeCloseTo(FLOOR + 0.03);
   });
 

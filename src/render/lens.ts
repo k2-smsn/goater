@@ -1,7 +1,7 @@
 // THE EDGE OF THE PICTURE
-// Darkens the corners, closes in when the monster is near or the shepherd hides, and shows a warm glow at the edge
-// of the screen in the direction of home. A faint red one shows where a hunting monster comes from. It is one layer
-// over the finished picture, not a second drawing pass.
+// Darkens the corners, closes in when the monster is near or the shepherd hides, and shows a warm
+// glow at the edge of the screen in the direction of home. A faint red one shows where a hunting
+// monster comes from. It is one layer over the finished picture, not a second drawing pass.
 
 import * as THREE from 'three';
 import { monsterDread } from '../sim/dread.ts';
@@ -9,8 +9,8 @@ import { approach, lerp, smoothstep } from '../sim/maths.ts';
 import type { MonsterState } from '../sim/monster.ts';
 import type { Moment } from './surroundings.ts';
 
-// How strong the red warning is, from 0 to 1. It only shows while the monster is on its way to the shepherd. A mimic
-// or a monster that has lost the trail must not be given away.
+// How strong the red warning is, from 0 to 1. It only shows while the monster is on its way to the
+// shepherd. A mimic or a monster that has lost the trail must not be given away.
 export function warningLevel(state: MonsterState, away: number): number {
   if (state !== 'chase' && state !== 'stare' && state !== 'investigate') return 0;
   return (state === 'chase' ? 1 : 0.7) * lerp(1, 0.5, smoothstep(6, 34, away));
@@ -24,15 +24,21 @@ export class Lens {
     uCaught: { value: 0 },
     uPulse: { value: 0 },
     uAspect: { value: 1 },
+
     // The direction of home on the screen, and how strong the glow is.
     uHome: { value: new THREE.Vector3(0, 1, 0) },
+
     // The same for the monster.
     uThreat: { value: new THREE.Vector3(0, 1, 0) },
   };
 
   constructor() {
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+    geometry.setAttribute(
+      'position',
+      new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3),
+    );
+
     const material = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       transparent: true,
@@ -41,12 +47,14 @@ export class Lens {
       blending: THREE.CustomBlending,
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
+
       vertexShader: `
         varying vec2 vAt;
         void main() {
           vAt = position.xy;
           gl_Position = vec4(position.xy, 0.0, 1.0);
         }`,
+
       fragmentShader: `
         uniform float uDread;
         uniform float uHidden;
@@ -71,6 +79,7 @@ export class Lens {
           gl_FragColor = vec4(glow + vec3(0.018, 0.0, 0.002) * uDread * dark, dark);
         }`,
     });
+
     this.mesh = new THREE.Mesh(geometry, material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 100;
@@ -93,16 +102,29 @@ export class Lens {
     const toMonsterZ = sim.monster.z - onlooker.shepherd.z;
     const away = Math.hypot(toMonsterX, toMonsterZ);
     const warning = playing ? warningLevel(sim.monster.state, away) : 0;
-    uThreat.value.set(toMonsterX / Math.max(away, 0.01), -toMonsterZ / Math.max(away, 0.01), approach(uThreat.value.z, warning, dt * 1.4));
+
+    uThreat.value.set(
+      toMonsterX / Math.max(away, 0.01),
+      -toMonsterZ / Math.max(away, 0.01),
+      approach(uThreat.value.z, warning, dt * 1.4),
+    );
+
     uDread.value = approach(uDread.value, playing ? monsterDread(sim, away) : 0, dt * 0.9);
     uHidden.value = approach(uHidden.value, sim.player.hidden ? 1 : 0, dt * 2.5);
     uCaught.value = mauling === null ? approach(uCaught.value, 0, dt * 9) : mauling.dark * 0.95;
     uPulse.value = Math.sin(time * 6.5) ** 2;
-    // The base is far away on most of the field, so its light is hinted at from the edge of the screen.
+
+    // The base is far away on most of the field, so its light is hinted at from the edge of the
+    // screen.
     const { base } = sim.layout;
     const dx = base.x - focus.x;
     const dz = base.z - focus.z;
     const gap = Math.hypot(dx, dz);
-    uHome.value.set(dx / gap, -dz / gap, smoothstep(13, 22, gap) * lerp(0.3, 0.13, smoothstep(30, 110, gap)));
+
+    uHome.value.set(
+      dx / gap,
+      -dz / gap,
+      smoothstep(13, 22, gap) * lerp(0.3, 0.13, smoothstep(30, 110, gap)),
+    );
   }
 }

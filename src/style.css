@@ -64,11 +64,15 @@ body {
 }
 
 .menu.won {
-  background: radial-gradient(120% 90% at 100% 0%, rgb(120 62 18 / 26%), transparent 60%), linear-gradient(90deg, rgb(3 5 8 / 86%), rgb(3 5 8 / 35%));
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgb(120 62 18 / 26%), transparent 60%),
+    linear-gradient(90deg, rgb(3 5 8 / 86%), rgb(3 5 8 / 35%));
 }
 
 .menu.lost {
-  background: radial-gradient(130% 110% at 60% 45%, transparent 30%, rgb(46 6 4 / 42%) 100%), linear-gradient(90deg, rgb(3 5 8 / 88%), rgb(3 5 8 / 45%));
+  background:
+    radial-gradient(130% 110% at 60% 45%, transparent 30%, rgb(46 6 4 / 42%) 100%),
+    linear-gradient(90deg, rgb(3 5 8 / 88%), rgb(3 5 8 / 45%));
 }
 
 .panel {
@@ -105,10 +109,13 @@ body {
   line-height: 1;
   letter-spacing: -0.02em;
   color: transparent;
-  background: linear-gradient(100deg, #b9b5ac 0 38%, #fff3d6 50%, #b9b5ac 62% 100%) 100% 0 / 300% 100%;
+  background:
+    linear-gradient(100deg, #b9b5ac 0 38%, #fff3d6 50%, #b9b5ac 62% 100%) 100% 0 / 300% 100%;
   background-clip: text;
   -webkit-background-clip: text;
-  animation: appear 0.7s backwards, light-passes 11s 1.2s ease-in-out infinite;
+  animation:
+    appear 0.7s backwards,
+    light-passes 11s 1.2s ease-in-out infinite;
 }
 
 @keyframes light-passes {
@@ -134,7 +141,9 @@ body {
   width: 0.52em;
   height: 0.35em;
   transform: translateX(-50%);
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 62 42'%3E%3Cpath d='M24 42C20 30 15 22 3 17 2 9 5 3 9 0c0 8 3 12 9 16 7 5 11 13 13 25zM38 42c4-12 9-20 21-25 1-8-2-14-6-17 0 8-3 12-9 16-7 5-11 13-13 25z' fill='%23b9b5ac'/%3E%3C/svg%3E") center / contain no-repeat;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 62 42'%3E%3Cpath d='M24 42C20 30 15 22 3 17 2 9 5 3 9 0c0 8 3 12 9 16 7 5 11 13 13 25zM38 42c4-12 9-20 21-25 1-8-2-14-6-17 0 8-3 12-9 16-7 5-11 13-13 25z' fill='%23b9b5ac'/%3E%3C/svg%3E")
+    center / contain no-repeat;
 }
 
 .menu h2 {
@@ -173,7 +182,9 @@ body {
   font-size: 1.22rem;
   text-align: left;
   cursor: pointer;
-  transition: color 0.2s, transform 0.2s;
+  transition:
+    color 0.2s,
+    transform 0.2s;
 }
 
 /* A small flame stands beside the entry that would be chosen. */
@@ -287,7 +298,9 @@ body {
   width: min(34em, calc(100% - 48px));
   text-align: center;
   text-wrap: balance;
-  text-shadow: 0 1px 8px #000, 0 0 2px #000;
+  text-shadow:
+    0 1px 8px #000,
+    0 0 2px #000;
   opacity: 0;
   transform: translateX(-50%);
   transition: opacity 0.7s;
@@ -382,7 +395,9 @@ body {
   border-radius: 50%;
   background: rgb(5 7 10 / 55%);
   color: var(--text);
-  font: 0.88rem Georgia, serif;
+  font:
+    0.88rem Georgia,
+    serif;
 }
 
 .pad.lamp {
@@ -416,7 +431,10 @@ body {
   padding: 8px 11px;
   background: rgb(4 6 9 / 78%);
   color: #a9c4b0;
-  font: 12px/1.5 Consolas, Menlo, monospace;
+  font:
+    12px / 1.5 Consolas,
+    Menlo,
+    monospace;
 }
 
 /* SMALL SCREENS */

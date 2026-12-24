@@ -1,6 +1,6 @@
 // SOUND SYNTHESIS
-// The sounds that are not recordings are worked out here as plain numbers. Each function returns samples between
-// -1 and 1. Sounds that loop end where they began.
+// The sounds that are not recordings are worked out here as plain numbers. Each function returns
+// samples between -1 and 1. Sounds that loop end where they began.
 
 import { Rng } from '../sim/rng.ts';
 
@@ -37,6 +37,7 @@ class Filter {
     const alpha = Math.sin(w) / (2 * sharpness);
     const cos = Math.cos(w);
     const a0 = 1 + alpha;
+
     if (this.kind === 'band') {
       this.b0 = alpha / a0;
       this.b1 = 0;
@@ -46,16 +47,20 @@ class Filter {
       this.b0 = this.b2 = edge / 2 / a0;
       this.b1 = (this.kind === 'low' ? edge : -edge) / a0;
     }
+
     this.a1 = (-2 * cos) / a0;
     this.a2 = (1 - alpha) / a0;
   }
 
   run(x: number): number {
-    const y = this.b0 * x + this.b1 * this.x1 + this.b2 * this.x2 - this.a1 * this.y1 - this.a2 * this.y2;
+    const y =
+      this.b0 * x + this.b1 * this.x1 + this.b2 * this.x2 - this.a1 * this.y1 - this.a2 * this.y2;
+
     this.x2 = this.x1;
     this.x1 = x;
     this.y2 = this.y1;
     this.y1 = y;
+
     return y;
   }
 }
@@ -70,26 +75,38 @@ function saw(phase: number): number {
 }
 
 // Scales a sound so its loudest point has the given height, and softens its first and last moments.
-function finish(out: Float32Array<ArrayBuffer>, peak: number, looped = false): Float32Array<ArrayBuffer> {
+function finish(
+  out: Float32Array<ArrayBuffer>,
+  peak: number,
+  looped = false,
+): Float32Array<ArrayBuffer> {
   let loudest = 1e-6;
   for (const value of out) loudest = Math.max(loudest, Math.abs(value));
+
   const edge = looped ? 0 : Math.min(160, out.length / 8);
   for (let i = 0; i < out.length; i++) {
     const soft = edge === 0 ? 1 : Math.min(1, i / edge, (out.length - 1 - i) / edge);
     out[i] = (out[i]! / loudest) * peak * soft;
   }
+
   return out;
 }
 
 // Blends the end of a longer sound into its beginning, so it can repeat without a seam.
-export function loop(source: Float32Array, seconds: number, peak: number): Float32Array<ArrayBuffer> {
+export function loop(
+  source: Float32Array,
+  seconds: number,
+  peak: number,
+): Float32Array<ArrayBuffer> {
   const out = samples(seconds);
   const overlap = source.length - out.length;
+
   for (let i = 0; i < out.length; i++) {
     const t = Math.min(1, i / overlap);
     const tail = i < overlap ? source[out.length + i]! * Math.cos((t * Math.PI) / 2) : 0;
     out[i] = source[i]! * Math.sin((t * Math.PI) / 2) + tail;
   }
+
   return finish(out, peak, true);
 }
 
@@ -104,21 +121,32 @@ export function stepTall(seed: number): Float32Array<ArrayBuffer> {
 }
 
 // Grass is many tiny rubs that start and stop at random, over a dull thud from the foot.
-function brushed(seed: number, seconds: number, tone: number, thud: number, thudPitch: number): Float32Array<ArrayBuffer> {
+function brushed(
+  seed: number,
+  seconds: number,
+  tone: number,
+  thud: number,
+  thudPitch: number,
+): Float32Array<ArrayBuffer> {
   const rng = new Rng(seed);
   const out = samples(seconds);
   const hiss = new Filter('band', tone, 0.7);
   const air = new Filter('high', tone * 0.7, 0.7);
   let rub = 0;
   let target = 0;
+
   for (let i = 0; i < out.length; i++) {
     const t = i / RATE;
     if (i % 190 === 0) target = rng.next() ** 2;
     rub += (target - rub) * 0.02;
+
     const noise = air.run(hiss.run(rng.next() - 0.5));
     const envelope = Math.min(1, t / 0.03) * Math.exp((-t * 4.2) / seconds);
-    out[i] = noise * rub * envelope * 6 + Math.sin(TURN * thudPitch * t) * Math.exp(-t * 42) * thud * 0.25;
+
+    out[i] =
+      noise * rub * envelope * 6 + Math.sin(TURN * thudPitch * t) * Math.exp(-t * 42) * thud * 0.25;
   }
+
   return finish(out, 0.7);
 }
 
@@ -126,10 +154,14 @@ export function hoof(seed: number): Float32Array<ArrayBuffer> {
   const rng = new Rng(seed);
   const out = samples(0.1);
   const dull = new Filter('low', 700, 0.8);
+
   for (let i = 0; i < out.length; i++) {
     const t = i / RATE;
-    out[i] = dull.run(rng.next() - 0.5) * Math.exp(-t * 55) + Math.sin(TURN * 140 * t) * Math.exp(-t * 60) * 0.5;
+    out[i] =
+      dull.run(rng.next() - 0.5) * Math.exp(-t * 55) +
+      Math.sin(TURN * 140 * t) * Math.exp(-t * 60) * 0.5;
   }
+
   return finish(out, 0.55);
 }
 
@@ -137,11 +169,13 @@ export function click(low: boolean): Float32Array<ArrayBuffer> {
   const rng = new Rng(low ? 5 : 6);
   const out = samples(0.06);
   const body = new Filter('band', low ? 1500 : 2500, 2.5);
+
   for (let i = 0; i < out.length; i++) {
     const t = i / RATE;
     const second = t > 0.018 ? Math.exp(-(t - 0.018) * 420) * 0.6 : 0;
     out[i] = body.run((rng.next() - 0.5) * (Math.exp(-t * 520) + second));
   }
+
   return finish(out, 0.45);
 }
 
@@ -149,29 +183,45 @@ export function heartbeat(): Float32Array<ArrayBuffer> {
   const out = samples(0.5);
   for (let i = 0; i < out.length; i++) {
     const t = i / RATE;
-    for (const [start, force] of [[0, 1], [0.19, 0.7]] as const) {
+    for (const [start, force] of [
+      [0, 1],
+      [0.19, 0.7],
+    ] as const) {
       if (t < start) continue;
       const s = t - start;
-      out[i]! += Math.sin(TURN * (62 - s * 70) * s) * Math.exp(-s * 21) * Math.min(1, s / 0.008) * force;
+      out[i]! +=
+        Math.sin(TURN * (62 - s * 70) * s) * Math.exp(-s * 21) * Math.min(1, s / 0.008) * force;
     }
   }
+
   return finish(out, 0.9);
 }
 
 // Shaky breathing through the nose, heard while hiding.
-export function breathLoop(seed: number, low: number, high: number, cycle: number, rasp: number): Float32Array<ArrayBuffer> {
+export function breathLoop(
+  seed: number,
+  low: number,
+  high: number,
+  cycle: number,
+  rasp: number,
+): Float32Array<ArrayBuffer> {
   const rng = new Rng(seed);
   const out = samples(cycle);
   const inward = new Filter('band', high, 1.4);
   const outward = new Filter('band', low, 1.1);
+
   for (let i = 0; i < out.length; i++) {
     const at = i / out.length;
     const noise = rng.next() - 0.5;
     const drawIn = at > 0.04 && at < 0.4 ? Math.sin(((at - 0.04) / 0.36) * Math.PI) ** 1.5 : 0;
     const letOut = at > 0.48 && at < 0.95 ? Math.sin(((at - 0.48) / 0.47) * Math.PI) ** 0.8 : 0;
-    const rough = 1 - rasp * (0.5 + 0.5 * Math.sin((TURN * 27 * i) / RATE + Math.sin((TURN * 3 * i) / RATE) * 2));
+    const rough =
+      1 -
+      rasp * (0.5 + 0.5 * Math.sin((TURN * 27 * i) / RATE + Math.sin((TURN * 3 * i) / RATE) * 2));
+
     out[i] = (inward.run(noise) * drawIn * 0.8 + outward.run(noise) * letOut * 1.3) * rough;
   }
+
   return finish(out, 0.7, true);
 }
 
@@ -185,16 +235,20 @@ export function throatClicks(): Float32Array<ArrayBuffer> {
   const mouth = new Filter('band', 1250, 4);
   let next = 0;
   let pulse = 0;
+
   for (let i = 0; i < out.length; i++) {
     const t = i / RATE;
     if (t >= next) {
       pulse = 1;
       next = t + 0.034 + t * 0.045 + rng.next() * 0.012;
     }
+
     pulse *= 0.985;
     const noise = (rng.next() - 0.5) * pulse;
+
     out[i] = (throat.run(noise) * 2 + mouth.run(noise)) * swell(1.1, 0.05, 0.4)(t);
   }
+
   return finish(out, 0.7);
 }
 
@@ -204,13 +258,20 @@ export function chaseLoop(): Float32Array<ArrayBuffer> {
   const rng = new Rng(12);
   const dark = new Filter('low', 260, 0.9);
   const thin = new Filter('band', 620, 5);
+
   for (let i = 0; i < source.length; i++) {
     const t = i / RATE;
     const throb = 0.55 + 0.45 * Math.sin(TURN * 2 * t - 1.2) ** 3;
     const low = saw(41 * t) + saw(43.25 * t) + saw(61.5 * t) * 0.5;
-    const high = Math.sin(TURN * 311 * t) + Math.sin(TURN * 329.5 * t) + Math.sin(TURN * 466 * t) * 0.6;
-    source[i] = dark.run(low) * throb + high * 0.06 * (0.6 + 0.4 * Math.sin(TURN * 0.5 * t)) + thin.run(rng.next() - 0.5) * 0.5;
+    const high =
+      Math.sin(TURN * 311 * t) + Math.sin(TURN * 329.5 * t) + Math.sin(TURN * 466 * t) * 0.6;
+
+    source[i] =
+      dark.run(low) * throb +
+      high * 0.06 * (0.6 + 0.4 * Math.sin(TURN * 0.5 * t)) +
+      thin.run(rng.next() - 0.5) * 0.5;
   }
+
   return loop(source, seconds, 0.8);
 }
 
@@ -221,19 +282,34 @@ export function homeChime(): Float32Array<ArrayBuffer> {
   const seconds = 4.2;
   const out = samples(seconds);
   const chord = [146.8, 220, 293.7, 370];
-  const bells = [[0.1, 587.3], [0.55, 740], [1.05, 880]] as const;
+
+  const bells = [
+    [0.1, 587.3],
+    [0.55, 740],
+    [1.05, 880],
+  ] as const;
+
   for (let i = 0; i < out.length; i++) {
     const t = i / RATE;
     let sum = 0;
-    for (const note of chord) sum += Math.sin(TURN * note * t + Math.sin(TURN * 4.5 * t) * 0.2) * 0.12;
+
+    for (const note of chord)
+      sum += Math.sin(TURN * note * t + Math.sin(TURN * 4.5 * t) * 0.2) * 0.12;
+
     sum *= swell(seconds, 0.9, 2.4)(t);
     for (const [start, note] of bells) {
       if (t < start) continue;
       const s = t - start;
-      sum += (Math.sin(TURN * note * s) + Math.sin(TURN * note * 2.76 * s) * 0.3 * Math.exp(-s * 5)) * Math.exp(-s * 2.1) * 0.3;
+
+      sum +=
+        (Math.sin(TURN * note * s) + Math.sin(TURN * note * 2.76 * s) * 0.3 * Math.exp(-s * 5)) *
+        Math.exp(-s * 2.1) *
+        0.3;
     }
+
     out[i] = sum;
   }
+
   return finish(out, 0.6);
 }
 
@@ -242,9 +318,11 @@ export function echoTail(): Float32Array<ArrayBuffer> {
   const seconds = 1.8;
   const out = samples(seconds);
   const dull = new Filter('low', 1700, 0.7);
+
   for (let i = 0; i < out.length; i++) {
     const t = i / RATE;
     out[i] = dull.run(rng.next() - 0.5) * Math.exp(-t * 3.4) * Math.min(1, t / 0.02);
   }
+
   return finish(out, 0.5);
 }

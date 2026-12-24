@@ -1,6 +1,6 @@
 // THE FIELD
-// A square of one metre cells, each with a terrain type, and round obstacles standing on it. The corner of the
-// field is at 0, 0. The base sits at the low z edge, which is the top of the screen.
+// A square of one metre cells, each with a terrain type, and round obstacles standing on it. The
+// corner of the field is at 0, 0. The base sits at the low z edge, which is the top of the screen.
 
 import { CONFIG } from '../config.ts';
 import { clamp, DEG } from './maths.ts';
@@ -8,6 +8,7 @@ import { clamp, DEG } from './maths.ts';
 export const SHORT = 0;
 export const TALL = 1;
 export const MUD = 2;
+
 export type Terrain = typeof SHORT | typeof TALL | typeof MUD;
 
 export type ObstacleKind = 'rock' | 'tree' | 'post';
@@ -29,6 +30,7 @@ export const EDGE = 1.2;
 const BUCKET = 4;
 const BUCKET_MARGIN = 1;
 export const SIGHT_STEP = 0.5;
+
 // The turns an animal tries, in degrees, when something solid is in its way.
 const TURNS = [0, 25, -25, 50, -50, 80, -80, 115, -115];
 const LOOK_AHEAD = 2.2;
@@ -38,6 +40,7 @@ export class Field {
   readonly terrain: Uint8Array;
   readonly obstacles: Obstacle[] = [];
   readonly sightBlockers: Obstacle[] = [];
+
   private readonly buckets: Obstacle[][];
   private readonly bucketCount: number;
 
@@ -57,12 +60,14 @@ export class Field {
   addObstacle(obstacle: Obstacle): void {
     this.obstacles.push(obstacle);
     if (obstacle.blocksSight) this.sightBlockers.push(obstacle);
+
     const reach = obstacle.r + BUCKET_MARGIN;
     const last = this.bucketCount - 1;
     const x0 = clamp(Math.floor((obstacle.x - reach) / BUCKET), 0, last);
     const x1 = clamp(Math.floor((obstacle.x + reach) / BUCKET), 0, last);
     const z0 = clamp(Math.floor((obstacle.z - reach) / BUCKET), 0, last);
     const z1 = clamp(Math.floor((obstacle.z + reach) / BUCKET), 0, last);
+
     for (let bz = z0; bz <= z1; bz++) {
       for (let bx = x0; bx <= x1; bx++) this.buckets[bz * this.bucketCount + bx]!.push(obstacle);
     }
@@ -73,6 +78,7 @@ export class Field {
     const last = this.bucketCount - 1;
     const bx = clamp(Math.floor(x / BUCKET), 0, last);
     const bz = clamp(Math.floor(z / BUCKET), 0, last);
+
     return this.buckets[bz * this.bucketCount + bx]!;
   }
 
@@ -84,6 +90,7 @@ export class Field {
       const dz = z - o.z;
       if (dx * dx + dz * dz < reach * reach) return true;
     }
+
     return false;
   }
 
@@ -95,10 +102,12 @@ export class Field {
       const dz = body.z - o.z;
       const squared = dx * dx + dz * dz;
       if (squared >= reach * reach) continue;
+
       const length = Math.sqrt(squared) || 0.001;
       body.x = o.x + (dx / length) * reach;
       body.z = o.z + (dz / length) * reach;
     }
+
     body.x = clamp(body.x, EDGE, this.size - EDGE);
     body.z = clamp(body.z, EDGE, this.size - EDGE);
   }
@@ -112,20 +121,23 @@ export class Field {
       const uz = Math.cos(heading);
       const near = this.isBlocked(x + ux * look * 0.5, z + uz * look * 0.5, radius);
       if (near || this.isBlocked(x + ux * look, z + uz * look, radius)) continue;
+
       return heading;
     }
+
     return wanted;
   }
 
   // EYES
-  // True when nothing solid, and no more than the given depth of tall grass, lies between two points.
+  // True when nothing solid, and no more than the given depth of tall grass, lies between two
+  // points.
   clearLine(ax: number, az: number, bx: number, bz: number, grassDepth: number): boolean {
     return !this.hitsSolid(ax, az, bx, bz, 0) && this.grassBetween(ax, az, bx, bz) <= grassDepth;
   }
 
   // LIGHT
-  // How much of the flashlight is left between two points, from 0 to 1. It shines over low rocks, and tall grass only
-  // makes it weaker.
+  // How much of the flashlight is left between two points, from 0 to 1. It shines over low rocks,
+  // and tall grass only makes it weaker.
   lightBetween(ax: number, az: number, bx: number, bz: number): number {
     if (this.hitsSolid(ax, az, bx, bz, CONFIG.light.lowRock)) return 0;
     return lightAfterGrass(this.grassBetween(ax, az, bx, bz));
@@ -135,16 +147,21 @@ export class Field {
   private hitsSolid(ax: number, az: number, bx: number, bz: number, minHeight: number): boolean {
     const length = Math.hypot(bx - ax, bz - az);
     if (length < 0.01) return false;
+
     const ux = (bx - ax) / length;
     const uz = (bz - az) / length;
+
     for (const o of this.sightBlockers) {
       if (o.height < minHeight) continue;
+
       const along = (o.x - ax) * ux + (o.z - az) * uz;
       if (along < 0 || along > length) continue;
+
       const px = ax + ux * along - o.x;
       const pz = az + uz * along - o.z;
       if (px * px + pz * pz < o.r * o.r) return true;
     }
+
     return false;
   }
 
@@ -152,9 +169,12 @@ export class Field {
   private grassBetween(ax: number, az: number, bx: number, bz: number): number {
     const length = Math.hypot(bx - ax, bz - az);
     let depth = 0;
+
     for (let t = SIGHT_STEP * 0.5; t < length; t += SIGHT_STEP) {
-      if (this.terrainAt(ax + ((bx - ax) / length) * t, az + ((bz - az) / length) * t) === TALL) depth += SIGHT_STEP;
+      if (this.terrainAt(ax + ((bx - ax) / length) * t, az + ((bz - az) / length) * t) === TALL)
+        depth += SIGHT_STEP;
     }
+
     return depth;
   }
 }

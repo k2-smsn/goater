@@ -15,8 +15,10 @@ describe('the light bar', () => {
   it('fills in about the configured time while the beam is on the goat', () => {
     const sim = goatAhead();
     run(sim, CONFIG.goat.fillSeconds - 0.3, lit);
+
     expect(sim.herds[0]!.state).toBe('waking');
     expect(sim.herds[0]!.bar).toBeGreaterThan(0.8);
+
     const events = run(sim, 0.6, { aim: HEADING_SOUTH });
     expect(kinds(events)).toContain('wake');
     expect(sim.herds[0]!.state).toBe('walking');
@@ -27,14 +29,17 @@ describe('the light bar', () => {
     sim.herds[0]!.bar = 1;
     sim.herds[0]!.awake = true;
     run(sim, CONFIG.goat.drainSeconds / 2);
+
     expect(sim.herds[0]!.bar).toBeCloseTo(0.5, 1);
     run(sim, CONFIG.goat.drainSeconds / 2 + 0.2);
+
     expect(sim.herds[0]!.bar).toBe(0);
   });
 
   it('does not fill when the beam points elsewhere', () => {
     const sim = goatAhead();
     run(sim, 2, { toggleLight: true, aim: HEADING_EAST });
+
     // The player starts out facing the goat, so a moment of light while turning is allowed.
     expect(sim.herds[0]!.bar).toBeLessThan(0.1);
   });
@@ -53,9 +58,13 @@ describe('the light bar', () => {
 
   it('fills over a low rock as fast as in the open', () => {
     const open = goatAhead();
-    const sim = goatAhead({ rocks: [{ x: 50, z: 55, r: 0.6, height: CONFIG.light.lowRock - 0.1 }] });
+    const sim = goatAhead({
+      rocks: [{ x: 50, z: 55, r: 0.6, height: CONFIG.light.lowRock - 0.1 }],
+    });
+
     run(open, 2, lit);
     run(sim, 2, lit);
+
     expect(sim.herds[0]!.bar).toBeCloseTo(open.herds[0]!.bar, 5);
   });
 
@@ -65,6 +74,7 @@ describe('the light bar', () => {
       run(sim, 2, lit);
       return sim.herds[0]!.bar;
     };
+
     const [open, little, more, deep] = [0, 1.5, 3, 4].map(barBehind);
     expect(little).toBeCloseTo(open!, 5);
     expect(more).toBeLessThan(open! - 0.1);
@@ -76,8 +86,10 @@ describe('the light bar', () => {
     const goats = [{ x: 50, z: 50 + CONFIG.light.range }];
     const open = goatAhead({ goats });
     const deep = goatAhead({ goats, patches: [{ x: 50, z: 56, radius: 7, terrain: TALL }] });
+
     run(open, 2, lit);
     run(deep, 2, lit);
+
     expect(open.herds[0]!.bar).toBeGreaterThan(0.5);
     expect(deep.herds[0]!.bar).toBe(0);
   });

@@ -1,6 +1,6 @@
 // HINTS
-// Short lines that teach the game while it is played. Each one appears once, when it first becomes useful, and again
-// when the first night is started from the title.
+// Short lines that teach the game while it is played. Each one appears once, when it first becomes
+// useful, and again when the first night is started from the title.
 
 import { distance } from '../sim/maths.ts';
 import { shepherdSees } from '../sim/sight.ts';
@@ -10,13 +10,18 @@ export interface Hint {
   id: string;
   text: string;
   touchText?: string;
+
   // Urgent hints replace a calm one that is still on the screen.
   urgent?: boolean;
   when: (sim: Simulation) => boolean;
 }
 
 const nearestGoat = (sim: Simulation) =>
-  Math.min(...sim.goats.filter((goat) => !goat.home).map((goat) => distance(goat.x, goat.z, sim.player.x, sim.player.z)));
+  Math.min(
+    ...sim.goats
+      .filter((goat) => !goat.home)
+      .map((goat) => distance(goat.x, goat.z, sim.player.x, sim.player.z)),
+  );
 
 // The order matters. When several hints are useful at once, the first one is shown.
 export const HINTS: readonly Hint[] = [
@@ -37,7 +42,8 @@ export const HINTS: readonly Hint[] = [
     id: 'unnoticed',
     text: 'That is not a goat, and it has not noticed you. Keep your light off it and stay away.',
     urgent: true,
-    when: (sim) => sim.monster.state === 'wander' && shepherdSees(sim, sim.monster.x, sim.monster.z),
+    when: (sim) =>
+      sim.monster.state === 'wander' && shepherdSees(sim, sim.monster.x, sim.monster.z),
   },
   {
     id: 'still',
@@ -48,7 +54,8 @@ export const HINTS: readonly Hint[] = [
   {
     id: 'move',
     text: 'Walk with W A S D and look with the mouse. A goat is standing still somewhere out there. Listen for its bleat.',
-    touchText: 'Walk with your left thumb and look with your right. A goat is standing still out there. Listen for its bleat.',
+    touchText:
+      'Walk with your left thumb and look with your right. A goat is standing still out there. Listen for its bleat.',
     when: (sim) => sim.time > 1.5,
   },
   {
@@ -70,7 +77,9 @@ export const HINTS: readonly Hint[] = [
   {
     id: 'again',
     text: 'Without light it stands still and soon freezes. Light it again.',
-    when: (sim) => sim.monster.state === 'wander' && sim.herds.some((herd) => herd.state === 'lost' && herd.bar < 0.4),
+    when: (sim) =>
+      sim.monster.state === 'wander' &&
+      sim.herds.some((herd) => herd.state === 'lost' && herd.bar < 0.4),
   },
   {
     id: 'run',
@@ -81,7 +90,9 @@ export const HINTS: readonly Hint[] = [
   {
     id: 'gather',
     text: 'Lead it to another goat and wake that one too. Then they stay together.',
-    when: (sim) => sim.herds.some((herd) => herd.state === 'walking') && sim.herds.filter((herd) => herd.state !== 'home').length > 1,
+    when: (sim) =>
+      sim.herds.some((herd) => herd.state === 'walking') &&
+      sim.herds.filter((herd) => herd.state !== 'home').length > 1,
   },
   {
     id: 'battery',
@@ -104,5 +115,6 @@ export function nightIntro(night: number, goats: number): string {
     'Not everything with horns is a goat.',
     'The flashlight will not last. It charges at the barn.',
   ];
+
   return lines[night - 1] ?? `${goats} goats are out, and it knows this field by now.`;
 }

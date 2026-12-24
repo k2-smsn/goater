@@ -1,16 +1,19 @@
 // THE BEAM IN THE AIR
-// The light that shines through the mist on its way from the flashlight to the ground. It is a flat sheet at the height
-// of the lens, which is where the cone of the flashlight is measured. So the light in the air and the light on the ground
-// have the same outline from whatever side they are seen.
+// The light that shines through the mist on its way from the flashlight to the ground. It is a flat
+// sheet at the height of the lens, which is where the cone of the flashlight is measured. So the
+// light in the air and the light on the ground have the same outline from whatever side they are
+// seen.
 
 import * as THREE from 'three';
 import type { SharedUniforms } from './materials.ts';
 import { NIGHT_GLSL } from './nightShader.ts';
 
 const SPREAD = 12;
-// The sheet is this much wider on each side than the light, in radians, because the middle of the cone is not exactly where
-// the shepherd aims.
+
+// The sheet is this much wider on each side than the light, in radians, because the middle of the
+// cone is not exactly where the shepherd aims.
 const WIDER = 0.12;
+
 // How bright the glow is at the lens, and how fast it fades on the way to the end of the beam.
 const BRIGHTNESS = 0.1;
 const FADES = 1.5;
@@ -27,17 +30,21 @@ function createSheet(shared: SharedUniforms): THREE.Mesh {
   // The first value of a corner is the side it is on, and the second how far out it is.
   const corners: number[] = [0, 0, 0];
   const faces: number[] = [];
+
   for (let i = 0; i <= SPREAD; i++) corners.push((i / SPREAD) * 2 - 1, 1, 0);
   for (let i = 1; i <= SPREAD; i++) faces.push(0, i, i + 1);
+
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(corners), 3));
   geometry.setIndex(faces);
+
   const material = new THREE.ShaderMaterial({
     uniforms: { ...shared.night },
     side: THREE.DoubleSide,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
+
     vertexShader: `
       ${NIGHT_GLSL}
       varying vec3 vPlace;
@@ -46,6 +53,7 @@ function createSheet(shared: SharedUniforms): THREE.Mesh {
         vPlace = uHand + vec3(sin(turn), 0.0, cos(turn)) * position.y * uBeam.z * 1.05;
         gl_Position = projectionMatrix * viewMatrix * vec4(vPlace, 1.0);
       }`,
+
     fragmentShader: `
       ${NIGHT_GLSL}
       varying vec3 vPlace;
@@ -62,8 +70,10 @@ function createSheet(shared: SharedUniforms): THREE.Mesh {
         gl_FragColor = vec4(BEAM_COLOR * air, 1.0);
       }`,
   });
+
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
   mesh.renderOrder = 30;
+
   return mesh;
 }
