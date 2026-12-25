@@ -289,6 +289,91 @@ body {
   margin: 0;
 }
 
+/* CREDITS */
+/* The window scrolls as a whole, and its button stays at the lower edge. */
+.credits {
+  box-sizing: border-box;
+  width: min(620px, 100% - 32px);
+  max-height: min(680px, 100% - 32px);
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid rgb(205 212 220 / 16%);
+  border-radius: 6px;
+  background: #0a0e13;
+  color: var(--text);
+  scrollbar-color: rgb(205 212 220 / 28%) transparent;
+  touch-action: pan-y;
+  animation: appear 0.3s;
+}
+
+.credits::backdrop {
+  background: rgb(3 5 8 / 66%);
+}
+
+.credits-text {
+  padding: 1.8rem 2rem 1.4rem;
+  line-height: 1.45;
+}
+
+.credits p {
+  margin: 0.8rem 0 0;
+}
+
+.credits h3 {
+  margin: 1.7rem 0 0;
+  color: var(--lamp);
+  font-size: 1.05rem;
+  font-weight: 400;
+}
+
+.credits ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.credits li {
+  padding: 0.55rem 0;
+  overflow-wrap: anywhere;
+}
+
+.credits li + li {
+  border-top: 1px solid rgb(205 212 220 / 9%);
+}
+
+.credits span {
+  display: block;
+  color: var(--quiet);
+  font-size: 0.92rem;
+}
+
+.credits a {
+  color: inherit;
+  text-decoration-color: rgb(205 212 220 / 32%);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.credits a:hover,
+.credits a:focus-visible {
+  color: var(--lamp);
+}
+
+.credits a:focus-visible {
+  outline: 1px solid var(--lamp);
+  outline-offset: 3px;
+}
+
+.credits .choices {
+  position: sticky;
+  bottom: 0;
+  margin: 0;
+  padding: 0.5rem 2rem;
+  border-top: 1px solid rgb(205 212 220 / 16%);
+  background: inherit;
+}
+
 /* TEXT DURING PLAY */
 .hint,
 .intro {
@@ -457,7 +542,8 @@ body {
   }
 
   .panel > *,
-  .menu h1 {
+  .menu h1,
+  .credits {
     animation: none;
   }
 }

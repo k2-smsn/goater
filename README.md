@@ -119,4 +119,4 @@ F3 opens an overlay with the frame time and the state of the monster. `?debug` i
 
 ## Credits
 
-The recordings come from [Freesound](https://freesound.org). [CREDITS.md](CREDITS.md) lists every one with its author and licence.
+The recordings come from [Freesound](https://freesound.org). [CREDITS.md](CREDITS.md) lists every one with its author and licence, and so does the title screen of the game.

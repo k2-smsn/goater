@@ -22,3 +22,11 @@ export function button(label: string, onClick: () => void): HTMLButtonElement {
 
   return element;
 }
+
+// Another site opens in a new tab, so the game stays open, and it cannot reach back into the game.
+export function link(label: string, url: string): HTMLAnchorElement {
+  const element = make('a', '', label);
+  Object.assign(element, { href: url, target: '_blank', rel: 'noopener noreferrer' });
+
+  return element;
+}

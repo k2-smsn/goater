@@ -4,6 +4,7 @@
 
 import type { QualityName } from '../render/quality.ts';
 import type { SaveData } from '../save.ts';
+import { openCredits } from './creditsWindow.ts';
 import { button, make } from './elements.ts';
 
 export interface MenuActions {
@@ -112,6 +113,7 @@ export class Menus {
     list.append(
       button('Settings', () => this.settings(again)),
       button('Controls', () => this.controls(again)),
+      button('Credits', () => openCredits(this.root)),
     );
 
     this.show(
@@ -255,6 +257,9 @@ export class Menus {
   private moveFocus(event: KeyboardEvent): void {
     const step = event.code === 'ArrowDown' ? 1 : event.code === 'ArrowUp' ? -1 : 0;
     if (step === 0) return;
+
+    // An open window scrolls with these keys instead.
+    if (this.root.querySelector('dialog') !== null) return;
 
     const buttons = [...this.root.querySelectorAll<HTMLElement>('button, input')];
     const at = buttons.indexOf(document.activeElement as HTMLElement);
